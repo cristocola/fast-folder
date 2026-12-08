@@ -473,6 +473,7 @@ impl App {
     }
 
     fn reload(&mut self) -> Vec<Effect> {
+        self.release_desk_hold();
         let mut effects = vec![self.discover(), Effect::LoadSummary];
         // And the pane: F5 is the key a person presses after editing
         // the file in another window.

@@ -310,6 +310,9 @@ impl App {
         } else if self.status.level == StatusLevel::Warn && self.status.expires_at.is_some() {
             self.status = Status::default();
         }
+        // A query is a filter: the desk's card under the cursor goes where
+        // the narrowed rows place it.
+        self.desk.release();
         self.recompute();
         self.after_rows_changed()
     }
@@ -356,6 +359,9 @@ impl App {
     /// reports and every search keystroke run through: those change what is
     /// on screen without anyone having asked for a reorder.
     pub(super) fn reordered(&mut self) -> Vec<Effect> {
+        // The desk's card under the cursor goes where the new order or
+        // filter places it, the cursor following it by path.
+        self.desk.release();
         self.recompute();
         self.pulse_selected();
         self.after_rows_changed()
@@ -385,6 +391,11 @@ impl App {
                 // frame after is identical to the frame before except for ten
                 // cells nobody was looking at.
                 self.pulses.start(project.path.clone(), self.elapsed_ms);
+                // A rename: the desk's cursor stays on the card at its new
+                // path rather than falling to its neighbour.
+                if was != project.path {
+                    self.desk.renamed(&was, &project);
+                }
                 if !self.library.patch(&was, *project) {
                     effects.push(self.discover());
                 }

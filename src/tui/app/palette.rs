@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use super::{App, Focus};
+use super::{App, Focus, Screen};
 use crate::tui::app::data::TemplateCard;
 use crate::tui::app::library::LibraryState;
 use crate::tui::app::modal::Modal;
@@ -324,6 +324,9 @@ impl App {
                     if !self.library.select_path(&path) {
                         self.show_its_base_alone(&path);
                     }
+                }
+                if self.screen == Screen::Desk {
+                    return self.desk_jump_to(&path);
                 }
                 self.after_selection_change()
             }

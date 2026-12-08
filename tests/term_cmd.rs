@@ -369,9 +369,9 @@ fn agent_runs_the_configured_line_in_the_project_folder() {
         &failing.program.display().to_string(),
     ]);
     let out = sb.command().args(["agent", "ID0001"]).output().unwrap();
-    assert!(!out.status.success(), "{out:?}");
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("exited with"), "{err}");
+    assert_eq!(out.status.code(), Some(3), "{err}");
+    assert!(!err.contains("error:"), "the agent spoke for itself: {err}");
 }
 
 /// An agent typed with quotes around the whole of it is the command inside

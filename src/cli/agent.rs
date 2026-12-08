@@ -5,7 +5,8 @@
 //! is one shell line, the shape a `post_create` command has, and it runs the
 //! way one does — the project as its working folder, `FASTF_PROJECT_PATH`
 //! set, `{path}` rewritten — in the terminal this was typed in, and exits
-//! with the agent's status. What the agent does with `PROJECT_INFO.md` is
+//! with the agent's status ([`AgentExited`]), the Ctrl-C typed meanwhile
+//! left to the agent. What the agent does with `PROJECT_INFO.md` is
 //! between the user and the agent's own prompt: the folder is whole, and the
 //! raw file is all it needs to leave its trace.
 //!
@@ -24,6 +25,47 @@ use crate::util::paths;
 /// The refusal with no agent configured, in one place: the command and the
 /// app's dimmed verb say the same thing.
 pub const NO_AGENT: &str = "no agent configured — `fastf config set agent claude` names one";
+
+/// The agent ended other than with success. `main` exits with [`code`] and
+/// prints nothing of its own: the agent has said what it had to, and a
+/// script reads the agent's status as it would have without fastf between.
+///
+/// [`code`]: AgentExited::code
+#[derive(Debug)]
+pub struct AgentExited {
+    /// The agent's own exit code; 128 plus the signal on unix when a signal
+    /// ended it; 130 for a Ctrl-C on Windows, as a shell would say it.
+    pub code: i32,
+}
+
+impl std::fmt::Display for AgentExited {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "the agent exited with status {}", self.code)
+    }
+}
+
+impl std::error::Error for AgentExited {}
+
+/// Windows' exit status for a console program ended by Ctrl-C.
+#[cfg(windows)]
+const STATUS_CONTROL_C_EXIT: u32 = 0xC000_013A;
+
+/// The code a shell would give for `status`.
+fn exit_code(status: std::process::ExitStatus) -> i32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return 128 + signal;
+        }
+    }
+    match status.code() {
+        #[cfg(windows)]
+        Some(code) if code as u32 == STATUS_CONTROL_C_EXIT => 130,
+        Some(code) => code,
+        None => 1,
+    }
+}
 
 /// Resolve `query` and run the agent in the project's folder.
 pub fn run(query: &str) -> Result<()> {
@@ -62,10 +104,33 @@ pub fn run(query: &str) -> Result<()> {
         line.bold(),
         shown.dimmed()
     );
-    let status = crate::core::post_create::run_line_in(&line, &project.path)
-        .with_context(|| format!("starting `{line}`"))?;
+    // The terminal is the agent's while it runs: a Ctrl-C typed there is its
+    // own (an agent may take two to quit), never fastf's to stop under it.
+    let status = {
+        let _held = crate::util::interrupt::hand_over();
+        crate::core::post_create::run_line_in(&line, &project.path)
+            .with_context(|| format!("starting `{line}`"))?
+    };
     if !status.success() {
-        anyhow::bail!("the agent exited with {status}");
+        return Err(AgentExited {
+            code: exit_code(status),
+        }
+        .into());
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::exit_code;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
+
+    /// A code is passed through; a signal is 128 plus its number.
+    #[test]
+    fn the_exit_code_is_the_one_a_shell_gives() {
+        assert_eq!(exit_code(ExitStatus::from_raw(7 << 8)), 7);
+        assert_eq!(exit_code(ExitStatus::from_raw(libc::SIGINT)), 130);
+        assert_eq!(exit_code(ExitStatus::from_raw(libc::SIGTERM)), 143);
+    }
 }

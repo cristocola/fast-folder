@@ -221,8 +221,8 @@ fn the_shell_is_not_asked_without_a_display_over_ssh_or_from_itself() {
         let mut command = launched(&sb, &shell);
         adjust(&mut command);
         let out = command.args(["agent", "ID0001"]).output().unwrap();
-        assert!(!out.status.success(), "{case}: {out:?}");
-        assert!(stderr(&out).contains("127"), "{case}: {}", stderr(&out));
+        // The shell's "command not found", as the agent's own status.
+        assert_eq!(out.status.code(), Some(127), "{case}: {}", stderr(&out));
     }
     assert_eq!(shell.times_asked(), 0);
     assert!(!rec.was_called());

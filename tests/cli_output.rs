@@ -2,6 +2,8 @@
 //!
 //! Driven as a **real process** — see `common::mod`'s preamble for why.
 
+#[path = "cli_output/agent.rs"]
+mod agent;
 mod common;
 #[path = "cli_output/desc.rs"]
 mod desc;

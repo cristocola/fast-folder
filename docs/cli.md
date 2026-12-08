@@ -290,7 +290,8 @@ fastf agent lullaby                           # same query tiers as open/copy/pa
 shell line, run the way a template's `post_create` command runs — the project
 as its working folder, `FASTF_PROJECT_PATH` set, `{path}` rewritten to it —
 and it runs **in the terminal you typed it in**, as if you had opened that
-terminal at the project, and exits with the agent's status. You never `cd`.
+terminal at the project, and exits with the agent's status (a Ctrl-C typed
+while it runs is the agent's alone). You never `cd`.
 An agent installed where only your shell looks, as `~/.local/bin`, is found
 from the app menu too (see *Programs you name* above), and a line typed with
 quotes around the whole of it — `"claude --flag"` — is the command inside them.

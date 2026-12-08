@@ -427,6 +427,19 @@ stability: each project is a `•` row — id, template, created, touched, base,
 name — then, when there is one, the description on a row of its own, then the
 `→` row with the path. A script reading it keys on the two markers.
 
+## Exit codes
+
+| Code | Means |
+|---|---|
+| 0 | Done. A dry run, a prompt you cancelled, and "nothing to do" are done too. |
+| 1 | An error. The sentence that says what is on standard error, after `error:`. |
+| 2 | A command line fastf could not read: an unknown flag, a missing argument. |
+| 130 | Interrupted with Ctrl-C (`aborted.`). A second signal ends fastf at once with 128 plus its number. |
+
+`fastf agent` is the one command that passes a child's code through: it exits
+with the agent's own status, 128 plus the signal that ended the agent on unix,
+or 130 for a Ctrl-C, and prints nothing of its own about it.
+
 ## Description
 
 ```bash

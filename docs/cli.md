@@ -536,8 +536,8 @@ there; new notes go under it, and nothing in the file moves.
 
 **`fastf notes` shows the newest 30**, oldest of them first, as `tail` does,
 and its last line says what was left out: `30 of 512 notes — --all for every
-one`. `-n 100` shows that many, `--all` every note; `-n 0` is refused, and
-`--all` with `-n` is a usage error.
+one`. `-n 100` (`--limit 100`) shows that many, `--all` every note; `-n 0` is
+refused, and `--all` with `-n` is a usage error.
 
 **The filters narrow before the limit counts**, so `-n 5 --kind lesson` is the
 five newest lessons:
@@ -575,7 +575,7 @@ fastf journal --since 2026-10-01               # this month
 fastf journal --kind lesson                     # the notes written to be found
 fastf journal --until 2026-09 --grep codec      # an older thread, by a word
 fastf journal --template music-video --grep lesson:
-fastf journal --tag client/Acme -n 100
+fastf journal --tag client/Acme --limit 100   # -n for short
 fastf journal --todos                          # and every todo ticked, when it was
 fastf journal --todos all --since 2026-10-13   # ticked and added, since yesterday
 fastf journal --base archive --json
@@ -902,6 +902,7 @@ link that climbs with `..`, and the move names `-o no_contain_symlinks`.
 ```bash
 fastf copy-to ID0047 /mnt/backup          # confirms first
 fastf copy-to lullaby ~/archive --yes     # for scripts
+fastf copy-to lullaby ~/archive --yes --detach   # start it and return at once
 ```
 
 **The copy keeps its ID.** It is the same project on another drive: its
@@ -944,6 +945,7 @@ fastf unregister ID0047              # remove PROJECT_INFO.md; the files stay
 fastf delete ID0047                  # names the folder, asks you to type `delete`
 fastf delete ID0047 --yes            # for scripts
 fastf delete ID0047 --yes --force    # even while something uses it
+fastf delete ID0047 --yes --detach   # start it and return at once
 ```
 
 The three verbs the guided app's action menu has (`r`, `u`, `D`), for the
@@ -976,6 +978,8 @@ inside the project, it refuses before removing anything and says why.
 fastf reconcile                      # finish what fastf can
 fastf reconcile --list               # what is unfinished, and who finishes it; changes nothing
 fastf reconcile --resolve <path> keep-moved   # settle one item that needs you
+fastf reconcile --resolve <path> discard --yes   # discard without typing the word
+fastf reconcile --detach             # start it and return at once
 ```
 
 `--list` sorts what is unfinished by who finishes it: **fastf** (a reconcile

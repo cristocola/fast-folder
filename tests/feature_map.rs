@@ -60,53 +60,121 @@ fn the_feature_map_is_what_the_code_declares() {
     }
 }
 
-/// Every command and long flag in `docs/cli.md`, every app command's key in
-/// `docs/app.md` (the builder's in `docs/templates.md`), every setting in
-/// `docs/config.md`.
+/// Whether `text` holds `word` standing alone: no character a name or a
+/// flag is made of on either side, so `--base` is not found in
+/// `--base-dir`, nor `hat` in "what". A dot counts after the word only when
+/// a name goes on after it (`post_create.reveal`), not at a sentence's end.
+fn holds_word(text: &str, word: &str) -> bool {
+    let part_of_a_name = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    text.match_indices(word).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let mut after = text[at + word.len()..].chars();
+        let next = after.next();
+        let joined_before = before.is_some_and(|c| part_of_a_name(c) || c == '.');
+        let joined_after = next.is_some_and(part_of_a_name)
+            || (next == Some('.') && after.next().is_some_and(char::is_alphanumeric));
+        !joined_before && !joined_after
+    })
+}
+
+/// The words of a command's title a passage about it would use: three
+/// letters or more, not the ones every sentence has, each cut to its first
+/// five letters so `toggle` finds "toggles".
+fn title_words(title: &str) -> Vec<String> {
+    const COMMON: [&str; 11] = [
+        "the", "and", "for", "its", "this", "that", "with", "from", "into", "only", "what",
+    ];
+    title
+        .split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|word| word.chars().count() >= 3 && !COMMON.contains(&word.as_str()))
+        .map(|word| word.chars().take(5).collect())
+        .collect()
+}
+
+/// A guide's passages: its paragraphs, and each row of a table on its own,
+/// since a table is many passages with no blank line between them.
+fn passages(guide: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for block in guide.split("\n\n") {
+        if block.trim_start().starts_with('|') {
+            out.extend(block.lines().map(str::to_string));
+        } else {
+            out.push(block.to_string());
+        }
+    }
+    out
+}
+
+/// Every command in `docs/cli.md`, and each of its long flags in a passage
+/// that names the command (a paragraph, a block of examples, a table row); every app command's key in `docs/app.md` (the
+/// builder's in `docs/templates.md`), a one-letter key in backticks in a
+/// passage that names the command; every setting in `docs/config.md`. Each
+/// is matched as a word.
 #[test]
 fn every_feature_is_named_in_its_guide() {
     let map = generated();
     let cli = read("cli.md");
+    let cli_passages = passages(&cli);
     // The builder's keys are in the templates guide, which app.md points to.
     let app = read("app.md") + &read("templates.md");
     let app_lower = app.to_lowercase();
+    let app_passages = passages(&app);
     let config = read("config.md");
     let mut missing = Vec::new();
 
+    let mut command = String::new();
     for line in map.lines() {
-        if let Some(command) = line
+        if let Some(named) = line
             .strip_prefix("### `")
             .and_then(|rest| rest.strip_suffix('`'))
-            && !cli.contains(command)
         {
-            missing.push(format!("docs/cli.md: `{command}`"));
+            command = named.to_string();
+            if !holds_word(&cli, named) {
+                missing.push(format!("docs/cli.md: `{named}`"));
+            }
+            continue;
         }
-        if let Some(rest) = line.strip_prefix("- `") {
-            for flag in rest
-                .split('`')
-                .filter_map(|part| part.strip_prefix("--"))
-                .map(|flag| flag.split(' ').next().unwrap_or_default())
-            {
-                if !cli.contains(&format!("--{flag}")) {
-                    missing.push(format!("docs/cli.md: `--{flag}`"));
-                }
+        let Some(rest) = line.strip_prefix("- `") else {
+            continue;
+        };
+        if command.is_empty() {
+            continue;
+        }
+        let about: Vec<&String> = cli_passages
+            .iter()
+            .filter(|passage| holds_word(passage, &command))
+            .collect();
+        for flag in rest
+            .split('`')
+            .filter_map(|part| part.strip_prefix("--"))
+            .map(|flag| flag.split(' ').next().unwrap_or_default())
+        {
+            let flag = format!("--{flag}");
+            if !about.iter().any(|passage| holds_word(passage, &flag)) {
+                missing.push(format!("docs/cli.md: `{command} {flag}`"));
             }
         }
     }
+    // The settings come after the commands in the map; they are read from
+    // the list itself below.
 
     for command in COMMANDS {
         if command.keys.is_empty() {
             continue;
         }
-        // A key's case is the guide's choice (`Ctrl-N`, `Ctrl-n`); a single
-        // letter's or sign's is not, and it is matched only in backticks,
-        // since `a` is in every sentence. An arrow is matched as it is.
+        let words = title_words(command.title);
         let named = command.keys.iter().any(|key| {
             let label = key.label();
             if label.len() == 1 {
-                return app.contains(&format!("`{label}`"));
+                let quoted = format!("`{label}`");
+                return app_passages.iter().any(|passage| {
+                    let lower = passage.to_lowercase();
+                    passage.contains(&quoted)
+                        && (words.is_empty() || words.iter().any(|word| lower.contains(word)))
+                });
             }
-            app_lower.contains(&label.to_lowercase())
+            holds_word(&app_lower, &label.to_lowercase())
         });
         if !named {
             let keys: Vec<String> = command.keys.iter().map(|key| key.label()).collect();
@@ -119,7 +187,7 @@ fn every_feature_is_named_in_its_guide() {
     }
 
     for (key, _) in fastf::cli::config::KEYS {
-        if !config.contains(key) && !config.contains(&key.replace('-', "_")) {
+        if !holds_word(&config, key) && !holds_word(&config, &key.replace('-', "_")) {
             missing.push(format!("docs/config.md: `{key}`"));
         }
     }
@@ -132,4 +200,36 @@ fn every_feature_is_named_in_its_guide() {
         missing.len(),
         missing.join("\n  ")
     );
+}
+
+/// The matching the guide check relies on: a word stands alone.
+#[test]
+fn a_word_is_matched_only_where_it_stands_alone() {
+    assert!(holds_word("set `hat` here", "hat"));
+    assert!(!holds_word("that is what", "hat"));
+    assert!(!holds_word("use --base-dir", "--base"));
+    assert!(holds_word("use --base, or", "--base"));
+    assert!(holds_word("post_create.reveal.", "post_create.reveal"));
+    assert!(!holds_word("post_create.reveal_all", "post_create.reveal"));
+    assert!(holds_word("the end with git_init.", "git_init"));
+    assert!(!holds_word("entered", "enter"));
+}
+
+/// Every key the settings list names is one `config set` takes: the list is
+/// what the help, the refusal of an unknown key and the map read, and a key
+/// it names that `apply` refuses as unknown is one nobody can set. A value
+/// no key accepts (`x`, relative, not a bool) is enough to tell "unknown"
+/// from "a bad value", and writes nothing.
+#[test]
+fn every_listed_setting_is_one_config_set_takes() {
+    for (key, _) in fastf::cli::config::KEYS {
+        let mut config = fastf::core::config::Config::default();
+        if let Err(err) = fastf::cli::config::apply(&mut config, key, "x") {
+            let said = format!("{err:#}");
+            assert!(
+                !said.contains("unknown config key"),
+                "`{key}` is listed but `config set` does not take it: {said}"
+            );
+        }
+    }
 }

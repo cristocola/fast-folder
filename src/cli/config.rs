@@ -275,8 +275,6 @@ pub fn normalize_base_entry(raw: &str) -> Result<String> {
     crate::util::paths::storable(&expanded, "the base directory")
 }
 
-/// `fastf config set <key> <value>` — the same write the guided app performs,
-/// with its answer printed.
 /// Every key `config set` takes, as it is typed, with what it sets: the one
 /// list `config set --help`, the refusal of an unknown key and the feature
 /// map (`docs/features.md`) are read from. A key added to `apply` and not
@@ -377,6 +375,8 @@ pub fn keys_help() -> String {
         .join("\n")
 }
 
+/// `fastf config set <key> <value>` — the same write the guided app performs,
+/// with its answer printed.
 pub fn set(key: &str, value: &str) -> Result<()> {
     let said = set_quietly(key, value)?;
     println!("{said}");

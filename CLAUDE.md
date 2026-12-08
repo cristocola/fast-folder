@@ -79,11 +79,11 @@ command.
 `cfg(target_env = "musl")` dependency): musl's own allocator serialises
 threads, and every pass that reads all the projects on several threads ran
 1.6 to 2 times as slow as on glibc (about 1.2 with mimalloc). It is the one C library fastf compiles, for
-that target alone — the AUR `fast-folder-bin` package ships it — and no PR job
-builds musl, so build it before a tag: `cargo build --release --locked
---target x86_64-unknown-linux-musl` (needs `musl-gcc`, from the `musl`
-package), and `cargo test --target x86_64-unknown-linux-musl` runs every suite
-against it.
+that target alone — the AUR `fast-folder-bin` package ships it — and CI's
+`static musl build` job builds it on every pull request. Locally: `cargo build
+--release --locked --target x86_64-unknown-linux-musl` (needs `musl-gcc`, from
+the `musl` package), and `cargo test --target x86_64-unknown-linux-musl` runs
+every suite against it.
 
 ```bash
 # Cross-compile for Windows (from Linux). A local convenience; CI builds on a

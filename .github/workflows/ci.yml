@@ -162,6 +162,8 @@ jobs:
           left="$(ls -A "$T")"
           if [ -n "$left" ]; then
             echo "::error::the suite left this in its temporary folder (a TempDir it could not remove, or a job still writing after its sandbox went): $left"
+            # What it holds names the test: a sandbox's jobs/<id>/request.json, a log line.
+            find "$T" -maxdepth 5 | head -60
             exit 1
           fi
 

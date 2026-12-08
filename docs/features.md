@@ -326,7 +326,7 @@ List every project as one line, grouped by the owner of its next open todo
 
 ### `fastf peek`
 
-Print a short summary of one project without opening its folder
+The page to read first about one project, without opening its folder
 
 ### `fastf journal`
 
@@ -338,14 +338,22 @@ Every dated note across every project, newest first
 - `--tag <TAG>` — Only notes of projects that have this tag
 - `--base <BASE>` — Only notes of projects in this base, by its label or its full path
 - `--grep <TEXT>` — Only notes whose text contains this, case-insensitively
+- `--until <DATE>` — Only notes written on or before this date; a prefix keeps all of it (2026-05 is the whole of May)
+- `--kind <WORD>` — Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
 - `--todos <WHICH>` — Also the todos' events, by their dates: `done` for every todo ticked, `all` for the ones added too
 - `--json` — Print the entries as JSON: an array, one object per entry, each with its `kind`
 
 ### `fastf notes`
 
-Show a project's notes
+Show a project's notes: the newest 30, or the ones a filter asks for
 
-- `--since <SINCE>` — Only show notes on or after this date (YYYY-MM-DD, or a prefix like 2026-05)
+- `--since <DATE>` — Only notes written on or after this date (YYYY-MM-DD, or a prefix like 2026-05)
+- `--until <DATE>` — Only notes written on or before this date; a prefix keeps all of it (2026-05 is the whole of May)
+- `--grep <TEXT>` — Only notes whose text contains this, case-insensitively, on any of their lines
+- `--kind <WORD>` — Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+- `-n`, `--limit <LIMIT>` — How many of the newest notes to show (default 30)
+- `--all` — Every note that matches, however many
+- `--json` — Print the notes as JSON: an array, one object per note, oldest first
 
 ### `fastf completions`
 
@@ -422,6 +430,7 @@ they work. A command with no key is in the command palette.
 - **Show only this base** — `f` — the list shows this base alone, active or not — once more, every base in view again (bases, a base's actions)
 - **Every base or the active ones** — `B` — switch the list between every base and only the bases marked active — remembered between runs (bases, a base's actions)
 - **Add or remove bases** — palette — the list of bases in the settings, one folder per line (bases, a base's actions)
+- **Filter the notes** — `/` — in a project's notes: type, and only the notes whose day or text holds it stay; Enter keeps the filter, Esc clears it (dialogs)
 
 ### Project
 

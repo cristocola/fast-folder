@@ -101,6 +101,16 @@ Unscheduled; nothing here is promised.
   file on a cloud mount makes a note noticeably slow.
 - Searching notes across projects from the app's search (a `note:` operator);
   the command line has `fastf journal --grep` and `--kind`.
+- The `noexec` release gate in CI: a runner can mount a `noexec` tmpfs with
+  `sudo`, and the one test that starts a systemd unit has to be weighed
+  against it (by hand it fails there, its unit outside the namespace). The
+  release skill runs it by hand until then; the musl build and the
+  announcing-terminal and clean-room suites are CI's already.
+- The checkable prose rules not yet converted: about forty of the CLAUDE.md
+  files' rules could each be a scan in `tests/layering.rs` or a
+  `clippy.toml` entry, written as the existing ones are — the rule in one
+  line in its CLAUDE.md naming the check, and a failure message that names
+  the fix.
 
 ### Known weaknesses in the code, most serious first
 

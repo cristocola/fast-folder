@@ -4,8 +4,9 @@
 //! The notes are the work log, and a log that can only be read one project
 //! at a time answers "what is this" and never "what happened last week". This
 //! reads every project's notes, keeps the dated ones, and prints them as one
-//! timeline; `--grep` is how a note written to be found later (`lesson: …`)
-//! is found. A todo ticked is an event with a date of its own (`done:` on
+//! timeline; `--kind` finds a note written to be found later (`lesson: …`,
+//! `decision: …`) and `--grep` any word, through the one filter `fastf
+//! notes` uses (`core::body::filter`). A todo ticked is an event with a date of its own (`done:` on
 //! its line), and `--todos` puts it on the timeline where it happened, which
 //! is how a morning reads what the agents finished.
 //!
@@ -18,6 +19,7 @@ use anyhow::Result;
 use colored::Colorize;
 
 use crate::cli::json::JournalEntryJson;
+use crate::core::body::NoteFilter;
 use crate::core::library::{self, Project};
 use crate::core::{config::Config, project_info};
 
@@ -42,11 +44,16 @@ pub struct JournalArgs {
     /// Only entries dated on or after this — the *entry's* date, never the
     /// project's.
     pub since: Option<String>,
+    /// Only entries dated on or before this; a prefix keeps all of it.
+    pub until: Option<String>,
     pub template: Option<String>,
     pub tag: Option<String>,
     pub base: Option<String>,
     /// A case-insensitive substring of the entry's text.
     pub grep: Option<String>,
+    /// Only notes of this kind (`core::body::kind_of`); a todo's event has
+    /// none, so it leaves every one out.
+    pub kind: Option<String>,
     pub todos: Todos,
     pub json: bool,
 }
@@ -90,7 +97,10 @@ pub fn run(args: JournalArgs) -> Result<()> {
         anyhow::bail!("--limit must be at least 1");
     }
     if let Some(since) = &args.since {
-        crate::cli::recent::check_since(since)?;
+        crate::cli::recent::check_date("--since", since)?;
+    }
+    if let Some(until) = &args.until {
+        crate::cli::recent::check_date("--until", until)?;
     }
     crate::cli::recent::validate_scope(&cfg, args.template.as_deref(), args.base.as_deref())?;
     let limit = args.limit.unwrap_or(DEFAULT_LIMIT).max(1);
@@ -108,16 +118,15 @@ pub fn run(args: JournalArgs) -> Result<()> {
         usize::MAX,
     );
 
-    let needle = args.grep.as_deref().map(str::to_lowercase);
+    // One filter for a note and a todo's event alike, the one `fastf notes`
+    // asks too.
+    let filter = NoteFilter::new(
+        args.since.clone(),
+        args.until.clone(),
+        args.grep.clone(),
+        args.kind.clone(),
+    );
     let mut entries: Vec<Entry> = Vec::new();
-    // One filter for a note and a todo's event alike: dated on or after
-    // `--since`, and saying what `--grep` looks for.
-    let keep = |timestamp: &str, text: &str| {
-        !args.since.as_deref().is_some_and(|since| timestamp < since)
-            && !needle
-                .as_deref()
-                .is_some_and(|needle| !text.to_lowercase().contains(needle))
-    };
     for project in scoped {
         // A file that will not read is named once by the warning discovery
         // already gives; here it is a project with no notes to show.
@@ -126,12 +135,12 @@ pub fn run(args: JournalArgs) -> Result<()> {
             if !note.is_dated() {
                 continue;
             }
+            if !filter.keeps(&note) {
+                continue;
+            }
             let Some(timestamp) = note.timestamp else {
                 continue;
             };
-            if !keep(&timestamp, &note.text) {
-                continue;
-            }
             entries.push(Entry {
                 project,
                 timestamp,
@@ -139,7 +148,7 @@ pub fn run(args: JournalArgs) -> Result<()> {
                 kind: Kind::Note,
             });
         }
-        if args.todos == Todos::None {
+        if args.todos == Todos::None || filter.kind.is_some() {
             continue;
         }
         let todos = crate::core::body::read_todos(&project.path).unwrap_or_default();
@@ -162,7 +171,7 @@ pub fn run(args: JournalArgs) -> Result<()> {
                 events.push((added.clone(), Kind::Added));
             }
             for (timestamp, kind) in events {
-                if keep(&timestamp, &text) {
+                if filter.keeps_event(&timestamp, &text) {
                     entries.push(Entry {
                         project,
                         timestamp,
@@ -200,8 +209,7 @@ pub fn run(args: JournalArgs) -> Result<()> {
         "entries"
     };
     if entries.is_empty() {
-        let filtered = args.since.is_some()
-            || args.grep.is_some()
+        let filtered = filter.is_narrowing()
             || args.template.is_some()
             || args.tag.is_some()
             || args.base.is_some();

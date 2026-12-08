@@ -52,10 +52,21 @@ impl ProjectJson {
     }
 }
 
+/// One note: what `fastf show --json` lists under `notes` and `fastf notes
+/// --json` prints, one shape for both.
 #[derive(Serialize)]
 pub struct NoteJson {
     pub timestamp: Option<String>,
     pub text: String,
+}
+
+impl NoteJson {
+    pub fn of(note: &crate::core::body::Note) -> Self {
+        NoteJson {
+            timestamp: note.timestamp.clone(),
+            text: note.text.clone(),
+        }
+    }
 }
 
 #[derive(Serialize)]

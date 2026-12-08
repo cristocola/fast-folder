@@ -41,6 +41,9 @@ use anyhow::{Context, Result, bail};
 
 use crate::core::project_info::split_frontmatter_body;
 
+pub mod filter;
+pub use filter::{NoteFilter, kind_of};
+
 /// The `## Notes` heading, spelled once: what a new section is opened with.
 pub const NOTES_HEADING: &str = "## Notes";
 

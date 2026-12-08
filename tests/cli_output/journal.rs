@@ -178,7 +178,9 @@ fn json_rows_carry_the_project_and_undated_notes_stay_off_the_timeline() {
     assert!(rows[0]["path"].is_string());
 }
 
-fn plant_note(dir: &Path, stamp: &str, text: &str) {
+/// Append a note to a planted project as fastf writes one: the stamp, ` — `,
+/// the first line, every further line indented two spaces.
+pub(crate) fn plant_note(dir: &Path, stamp: &str, text: &str) {
     let path = dir.join("PROJECT_INFO.md");
     let mut file = fs::read_to_string(&path).unwrap();
     let mut lines = text.lines();
@@ -285,4 +287,61 @@ fn a_day_without_a_time_keeps_the_columns() {
     assert!(rows[0].contains("dated by hand"), "{out}");
     let id_at = |row: &str| row.find("ID0001").unwrap_or_else(|| panic!("{out}"));
     assert_eq!(id_at(rows[0]), id_at(rows[1]), "{out}");
+}
+
+/// **`--kind` and `--until` filter the timeline as they filter one
+/// project's notes**: a kind across every project, a todo's event left out
+/// under `--kind` (it has none), and `--until` keeping the whole of its
+/// prefix.
+#[test]
+fn the_journal_filters_by_kind_and_until() {
+    let sb = Sandbox::new();
+    let alpha = sb.plant_project(&sb.base, "alpha", "ID0001");
+    let beta = sb.plant_project(&sb.base, "beta", "ID0002");
+    plant_note(
+        &alpha,
+        "2026-05-02T10:00:00Z",
+        "lesson: ask for the stems first",
+    );
+    plant_note(
+        &beta,
+        "2026-05-30T10:00:00Z",
+        "Lesson: check the frame rate",
+    );
+    plant_note(&beta, "2026-06-01T10:00:00Z", "a lesson: in passing");
+    plant_note(&alpha, "2026-06-02T10:00:00Z", "decision: master at 24 fps");
+    let path = alpha.join("PROJECT_INFO.md");
+    let mut file = fs::read_to_string(&path).unwrap();
+    file.push_str(
+        "\n## Todo\n\n- [x] lesson: a todo is no note @claude done:2026-05-03T08:00:00Z\n",
+    );
+    fs::write(&path, file).unwrap();
+
+    let out = sb.ok(&["journal", "--kind", "lesson", "--todos"]);
+    let rows: Vec<&str> = out
+        .lines()
+        .filter(|line| line.trim_start().starts_with('•'))
+        .collect();
+    assert_eq!(rows.len(), 2, "{out}");
+    assert!(
+        rows[0].contains("frame rate") && rows[0].contains("ID0002"),
+        "{out}"
+    );
+    assert!(
+        rows[1].contains("stems") && rows[1].contains("ID0001"),
+        "{out}"
+    );
+
+    let out = sb.ok(&["journal", "--until", "2026-05"]);
+    assert!(out.contains("stems") && out.contains("frame rate"), "{out}");
+    assert!(
+        !out.contains("in passing") && !out.contains("24 fps"),
+        "{out}"
+    );
+
+    let out = sb.ok(&["journal", "--kind", "nothing"]);
+    assert!(out.contains("No notes match those filters."), "{out}");
+
+    let err = sb.fails(&["journal", "--until", "June"]);
+    assert!(err.contains("--until needs a date"), "{err}");
 }

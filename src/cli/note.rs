@@ -15,8 +15,11 @@
 //!
 //! # Listing the notes
 //! ```bash
-//! fastf notes ID0047                             # every note
+//! fastf notes ID0047                             # the newest 30
+//! fastf notes ID0047 --all                       # every note
 //! fastf notes ID0047 --since 2026-04-01          # notes on/after a date
+//! fastf notes ID0047 --kind decision             # what was decided
+//! fastf notes . --grep codec                     # the project this folder is in
 //! ```
 
 use anyhow::{Context, Result, bail};
@@ -24,6 +27,8 @@ use colored::Colorize;
 use std::io::{self, Read};
 use std::path::Path;
 
+use crate::cli::json::NoteJson;
+use crate::core::body::{Note, NoteFilter};
 use crate::core::library;
 use crate::core::{config::Config, project_info};
 
@@ -86,22 +91,51 @@ pub fn add(args: NoteAddArgs) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 pub struct NotesArgs {
-    /// Project ID, prefix, or name substring.
+    /// Project ID, prefix, name substring, or a path inside the project.
     pub query: String,
-    /// Only show notes on or after this ISO-8601 date prefix (e.g. `2026-04-01`).
-    pub since: Option<String>,
+    /// Which notes: the dates, a word in them, their kind.
+    pub filter: NoteFilter,
+    /// How many of the newest notes that match. `None` is
+    /// [`DEFAULT_LIMIT`]; `--all` is `Some(usize::MAX)`.
+    pub limit: Option<usize>,
+    pub json: bool,
 }
+
+/// The newest notes `fastf notes` shows when not told how many: the same
+/// thirty `fastf journal` shows, since a project's whole journal can run to
+/// hundreds of notes and a reader wants the end of it.
+pub use crate::cli::journal::DEFAULT_LIMIT;
 
 pub fn notes(args: NotesArgs) -> Result<()> {
     // The same refusal `recent --since` gives, for the same reason: the
     // comparison is on the text, so a date fastf never wrote hides a year.
-    if let Some(since) = &args.since {
-        crate::cli::recent::check_since(since)?;
+    if let Some(since) = &args.filter.since {
+        crate::cli::recent::check_date("--since", since)?;
     }
+    if let Some(until) = &args.filter.until {
+        crate::cli::recent::check_date("--until", until)?;
+    }
+    if args.limit == Some(0) {
+        bail!("--limit must be at least 1");
+    }
+    let limit = args.limit.unwrap_or(DEFAULT_LIMIT);
     let cfg = Config::load()?;
     let project = library::resolve(&cfg, &args.query)?;
 
     let notes = project_info::read_journal_entries(&project.path)?;
+    let matching: Vec<&Note> = notes
+        .iter()
+        .filter(|note| args.filter.keeps(note))
+        .collect();
+    let total = matching.len();
+    // The newest, in file order: the last `limit` of them, oldest first, as
+    // `tail` shows the end of a file.
+    let shown = &matching[total.saturating_sub(limit)..];
+
+    if args.json {
+        let rows: Vec<NoteJson> = shown.iter().map(|note| NoteJson::of(note)).collect();
+        return crate::cli::json::print(&rows);
+    }
 
     println!(
         "  {} {} {}",
@@ -110,63 +144,43 @@ pub fn notes(args: NotesArgs) -> Result<()> {
         project.name.bold()
     );
 
-    // An undated note has no day to compare, so `--since` leaves it out.
-    let filtered: Vec<_> = notes
-        .iter()
-        .filter(|note| match &args.since {
-            Some(since) => note
-                .timestamp
-                .as_deref()
-                .is_some_and(|ts| ts >= since.as_str()),
-            None => true,
-        })
-        .collect();
-
-    if filtered.is_empty() {
-        if args.since.is_some() {
-            println!("    {}", "(no notes since that date)".dimmed());
+    if shown.is_empty() {
+        let line = if args.filter.is_narrowing() {
+            "(no notes match those filters)"
         } else {
-            println!(
-                "    {}",
-                "(no notes yet — use `fastf note add` to add one)".dimmed()
-            );
-        }
+            "(no notes yet — use `fastf note add` to add one)"
+        };
+        println!("    {}", line.dimmed());
         return Ok(());
     }
 
     println!();
-    for note in &filtered {
-        // `get`, not a byte slice: a hand-edited PROJECT_INFO.md can put any
-        // text where the timestamp goes, and slicing to 10 bytes panics
-        // mid-character on a multi-byte one.
-        let date = note
-            .timestamp
-            .as_deref()
-            .map(|ts| ts.get(..10).unwrap_or(ts))
-            .unwrap_or("");
-        let mut lines = note.text.lines();
-        println!(
-            "  {} {:<10}  {}",
-            "•".dimmed(),
-            date.dimmed(),
-            lines.next().unwrap_or("")
-        );
-        // The rest of the note, in the text column.
-        for line in lines {
-            println!("  {:<12}  {line}", "");
-        }
+    for note in shown {
+        print_note(note);
     }
     println!();
-    println!(
-        "  {}",
-        format!(
-            "{} note{}",
-            filtered.len(),
-            crate::util::plural::s(filtered.len())
-        )
-        .dimmed()
-    );
+    let footer = if shown.len() < total {
+        format!("{} of {total} notes — --all for every one", shown.len())
+    } else {
+        format!("{total} note{}", crate::util::plural::s(total))
+    };
+    println!("  {}", footer.dimmed());
     Ok(())
+}
+
+/// One note as `fastf notes` prints it: a bullet, the day, the first line,
+/// and the rest of the note under its text.
+fn print_note(note: &Note) {
+    let mut lines = note.text.lines();
+    println!(
+        "  {} {:<10}  {}",
+        "•".dimmed(),
+        note.day().unwrap_or("").dimmed(),
+        lines.next().unwrap_or("")
+    );
+    for line in lines {
+        println!("  {:<12}  {line}", "");
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -605,7 +605,8 @@ fn metadata_view(path: &Path) -> Vec<String> {
 /// Every note, oldest first, `date  text` — a note's further lines under
 /// its first, in the text column; an undated note with the column blank.
 fn notes_lines(path: &Path) -> Vec<String> {
-    let mut view = crate::tui::app::modal::NotesView::reading("");
+    // Read already, so the waiting word is never shown.
+    let mut view = crate::tui::app::modal::NotesView::reading("", "...");
     view.read = Some(notes(path));
     view.lines()
 }

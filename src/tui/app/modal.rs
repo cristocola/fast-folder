@@ -399,6 +399,8 @@ pub fn log_rows(events: &[String]) -> Vec<String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotesView {
     pub title: String,
+    /// What the view says until the notes are read, in the theme's alphabet.
+    pub waiting: String,
     /// `None` until the read lands; the error as it came if it failed.
     pub read: Option<Result<Vec<crate::core::body::Note>, String>>,
     pub filter: LineEdit,
@@ -411,9 +413,12 @@ pub struct NotesView {
 }
 
 impl NotesView {
-    pub fn reading(title: impl Into<String>) -> Self {
+    /// The view before its read lands. `ellipsis` is the theme's: a string
+    /// written here has no theme to ask.
+    pub fn reading(title: impl Into<String>, ellipsis: &str) -> Self {
         Self {
             title: title.into(),
+            waiting: format!("reading{ellipsis}"),
             read: None,
             filter: LineEdit::default(),
             typing: false,
@@ -456,7 +461,7 @@ impl NotesView {
     /// indented past the day, or a sentence saying why there are none.
     pub fn lines(&self) -> Vec<String> {
         let notes = match &self.read {
-            None => return vec!["reading…".to_string()],
+            None => return vec![self.waiting.clone()],
             Some(Err(err)) => return vec![err.clone()],
             Some(Ok(notes)) => notes,
         };
@@ -466,8 +471,9 @@ impl NotesView {
         let kept = self.kept();
         if kept.is_empty() {
             return vec![format!(
-                "(no note holds '{}' — Esc clears the filter)",
-                self.filter.text().trim()
+                "(no note holds '{}' — {} clears the filter)",
+                self.filter.text().trim(),
+                command::key_of(command::CommandId::Close)
             )];
         }
         kept.iter()

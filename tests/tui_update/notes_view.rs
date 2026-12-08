@@ -237,7 +237,8 @@ fn a_read_for_another_view_never_fills_this_one() {
             notes: Ok(notes(5)),
         },
     );
-    assert_eq!(view(&app).lines(), vec!["reading…".to_string()]);
+    let waiting = format!("reading{}", app.theme.glyphs.ellipsis);
+    assert_eq!(view(&app).lines(), vec![waiting]);
 
     let request = app.view_request;
     let _ = press(&mut app, Key::plain(KeyCode::Esc));

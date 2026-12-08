@@ -769,8 +769,10 @@ impl App {
         }
         let title = format!("{} {sep} notes", project.id);
         let path = project.path.clone();
-        self.modals
-            .push(Modal::Notes(Box::new(NotesView::reading(title.clone()))));
+        self.modals.push(Modal::Notes(Box::new(NotesView::reading(
+            title.clone(),
+            self.theme.glyphs.ellipsis,
+        ))));
         self.view_request += 1;
         vec![Effect::LoadView {
             request: self.view_request,

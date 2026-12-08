@@ -34,7 +34,7 @@ pub enum Resolution {
     /// The query is a path ([`is_path_query`]) and no project holds it: it is
     /// outside every base, a base itself, a folder directly in a base that is
     /// no project, or a path that cannot be read. `why` finishes the sentence
-    /// [`not_in_a_project_error`] says.
+    /// the refusal begins with.
     NotInAProject { path: String, why: String },
 }
 

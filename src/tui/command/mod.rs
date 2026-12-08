@@ -198,6 +198,8 @@ pub enum CommandId {
     Delete,
     ShowMetadata,
     ShowJournal,
+    /// The notes view: type to keep the notes holding the text.
+    NotesFilter,
     // Marks, batch targets
     MarkToggle,
     MarkToHere,
@@ -251,7 +253,7 @@ pub enum CommandId {
 }
 
 impl CommandId {
-    pub const ALL: [CommandId; 123] = [
+    pub const ALL: [CommandId; 124] = [
         CommandId::Quit,
         CommandId::Back,
         CommandId::Close,
@@ -339,6 +341,7 @@ impl CommandId {
         CommandId::Delete,
         CommandId::ShowMetadata,
         CommandId::ShowJournal,
+        CommandId::NotesFilter,
         CommandId::MarkToggle,
         CommandId::MarkToHere,
         CommandId::MarkAll,

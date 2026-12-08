@@ -1,0 +1,28 @@
+---
+source: tests/tui_snapshots.rs
+expression: frame
+---
+" fast-folder   library │ desk │ templates   2 bases              highest ID0248 "
+" → projects 12   archive not mounted                           ⚠ 1 needs you  ! "
+" ⌕ / to search                                                   12/12 · newest "
+"┌ projects ────────────────────────────────────────────────────────────────────┐"
+"│  ID     PROJECT                                              SIZE CREATED    │"
+"│▸ ID0248 2026-08-28_Lullaby_Remix_ID0248                 scanning… 2026-08-28 │"
+"│  ID0247 20┌ ID0248 · notes · 8 of 40 ⌕ lesson ───────────────────┐2026-08-27 │"
+"│  ID0246 20│ the master                                           │2026-08-26 │"
+"│  ID0245 20│ 2026-08-23  lesson: a label wants the stems before   │2026-08-25 │"
+"│  ID0244 20│ the master                                           │2026-08-24 │"
+"│  ID0243 20│ 2026-08-28  lesson: a label wants the stems before   │2026-08-23 │"
+"│  ID0242 20│ the master                                           │2026-08-22 │"
+"│  ID0241 20│ 2026-09-05  lesson: a label wants the stems before   │2026-08-21 │"
+"│  ID0240 20│ the master                                           │2026-08-20 │"
+"│  ID0239 20│ 2026-09-10  lesson: a label wants the stems before   │2026-08-19 │"
+"│  ID0238 20│ the master                                           │2026-08-18 │"
+"│  ID0237 20│ ⌕ lesson                                             │2026-08-17 │"
+"│           └ Enter keep   Esc clear  ─────────────────────────────┘           │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+"                                                                                "
+" Enter confirm  Esc cancel  F1 help  Ctrl-p commands                            "

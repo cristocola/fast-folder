@@ -1471,6 +1471,18 @@ pub static COMMANDS: &[Command] = &[
         hint = false,
         always
     ),
+    // --- the notes view ----------------------------------------------------
+    cmd!(
+        NotesFilter,
+        "Filter the notes",
+        "in a project's notes: type, and only the notes whose day or text holds it stay; Enter keeps the filter, Esc clears it",
+        &[Context::Modal],
+        [Key::ch('/')],
+        Search,
+        palette = false,
+        hint = false,
+        in_the_notes
+    ),
     // --- the settings list -------------------------------------------------
     cmd!(
         SettingsFilter,

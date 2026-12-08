@@ -46,6 +46,8 @@ mod more_options;
 mod motion;
 #[path = "tui_update/movement.rs"]
 mod movement;
+#[path = "tui_update/notes_view.rs"]
+mod notes_view;
 #[path = "tui_update/pane_cursor.rs"]
 mod pane_cursor;
 #[path = "tui_update/pane_editor.rs"]

@@ -238,7 +238,7 @@ type (a yes/no, a verb, the Save row) F2 is not bound, and Enter is the key.
 | `N`, Ctrl-N | a note in your `$EDITOR`; a note typed where you are — Enter saves, Alt-Enter breaks a line, a pasted paragraph lands whole |
 | `C` | copy the project to a folder outside your bases, keeping its ID |
 | `r`, `m`, `u`, `D` | rename the folder; move to another base; unregister (keep the files); delete the folder for good — it names the folder and asks you to type `delete` |
-| `M`, `J` | the selected project's metadata (its frontmatter); every one of its notes |
+| `M`, `J` | the selected project's metadata (its frontmatter); every one of its notes, opened at the newest — `/` there keeps only the notes whose day or text holds what you type |
 | Space, `v`, `*`, `-` | mark the row and step on (in the pane, mark the project it shows and stay); mark every row **between the last one you marked and the cursor**; mark every row the view shows; clear the marks — every verb but rename then runs over **every mark**. The status line says how many are marked while any are |
 | `n`, `e`, `E` | the new-project wizard; register an existing folder; apply a template to a folder |
 | `,` | the settings — `/` there narrows the list to what you are looking for, and the title says what it is narrowed to |
@@ -566,6 +566,15 @@ Ctrl-C typed to the agent or the shell is theirs, and never quits the app.
 `N` drops out of the terminal into
 your `$EDITOR` and appends whatever you save as one note when you come back;
 `M` and `J` open the metadata and the notes, scrollable with the arrow keys.
+
+**The notes view opens at the newest note**, at the bottom, since a long
+journal is read from its end. `/` opens a filter line under the notes: as you
+type, only the notes whose day or text holds it stay, ignoring case, so
+`2026-11` keeps November's and `lesson:` the lessons, and a word on the third
+line of a note keeps the whole note. The title counts what is left (`12 of
+512`). Enter keeps the filter and gives the arrow keys back; Esc clears it.
+With a filter kept, the first Esc clears it and the second closes the view.
+On the command line the same search is `fastf notes <project> --grep WORD`.
 
 **Marks make a verb a batch.** Space marks the row and steps on, so a run of
 marks is one keystroke per row; `v` marks everything between the last mark and

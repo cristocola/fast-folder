@@ -212,6 +212,113 @@ pub(super) fn render_message(
     frame.render_widget(paragraph, target);
 }
 
+/// The notes view (`J`): the message box, its title counting what the
+/// filter keeps, the notes wrapped and scrolled as a message is, and the
+/// filter line on the last row while it is being typed. The keys that are
+/// not the movement grammar sit on the bottom border, from the registry.
+pub(super) fn render_notes(
+    app: &App,
+    view: &crate::tui::app::modal::NotesView,
+    frame: &mut Frame,
+    area: Rect,
+) -> Option<Position> {
+    let theme = &app.theme;
+    let g = theme.glyphs;
+    let box_ = crate::tui::layout::message_box(area);
+    super::clear(frame, box_, &app.theme);
+    let query = view.filter.text().trim();
+    let mut title = format!(" {} ", view.title);
+    if let Some((shown, total)) = view.counts() {
+        if query.is_empty() {
+            title.push_str(&format!("{} {total} ", g.sep));
+        } else {
+            title.push_str(&format!(
+                "{} {shown} of {total} {} {query} ",
+                g.sep, g.search
+            ));
+        }
+    }
+    let keys: Vec<(String, String)> = if view.typing {
+        vec![
+            (
+                command::key_of_in(CommandId::PromptConfirm, &g),
+                "keep".to_string(),
+            ),
+            (
+                command::key_of_in(CommandId::PromptCancel, &g),
+                "clear".to_string(),
+            ),
+        ]
+    } else if query.is_empty() {
+        vec![(
+            command::key_of_in(CommandId::NotesFilter, &g),
+            "filter".to_string(),
+        )]
+    } else {
+        vec![
+            (
+                command::key_of_in(CommandId::NotesFilter, &g),
+                "filter".to_string(),
+            ),
+            (
+                command::key_of_in(CommandId::Close, &g),
+                "clear".to_string(),
+            ),
+        ]
+    };
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(Span::styled(title, theme.accent()))
+        .title_bottom(crate::tui::view::builder::key_line(
+            theme,
+            &keys,
+            box_.width.saturating_sub(4) as usize,
+        ))
+        .border_style(theme.accent());
+    let inner = block.inner(box_);
+    frame.render_widget(block, box_);
+    let mut target = inset(inner);
+    let filter_row = if view.typing && target.height > 0 {
+        target.height -= 1;
+        Some(Rect::new(
+            target.x,
+            target.y + target.height,
+            target.width,
+            1,
+        ))
+    } else {
+        None
+    };
+    let lines = view.lines();
+    let text: Vec<Line> = lines
+        .iter()
+        .map(|line| Line::from(Span::styled(line.clone(), Style::default().fg(theme.text))))
+        .collect();
+    let max_scroll =
+        message_rows(&lines, target.width as usize).saturating_sub(target.height as usize);
+    frame.render_widget(
+        Paragraph::new(text)
+            .wrap(Wrap { trim: false })
+            .scroll((view.scroll.min(max_scroll) as u16, 0)),
+        target,
+    );
+    let row = filter_row?;
+    view.filter.render_line(
+        row,
+        frame.buffer_mut(),
+        Span::styled(format!("{} ", g.search), theme.accent()),
+        theme.text(),
+    )
+}
+
+/// The rows the notes view scrolls through: the box less its border, and
+/// less the filter line while it is open.
+pub(crate) fn notes_body_rows(area: Rect, typing: bool) -> usize {
+    crate::tui::layout::message_box(area)
+        .height
+        .saturating_sub(if typing { 3 } else { 2 }) as usize
+}
+
 /// The activity screen (`L`): the message box, a row naming the pages with
 /// the one on show in the accent and the key that turns them, a blank row, and
 /// the page — the same wrapped paragraph a message is.

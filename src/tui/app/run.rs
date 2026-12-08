@@ -114,10 +114,15 @@ impl App {
             // Each of these dispatches on which dialog is on top, the way
             // `Close` always has: one key, one meaning, three shapes of
             // prompt under it.
-            CommandId::PromptConfirm => match self.modals.top() {
+            CommandId::PromptConfirm => match self.modals.top_mut() {
                 Some(Modal::TextPrompt(_)) => self.submit_text_prompt(),
                 Some(Modal::Note(_)) => self.save_note(),
                 Some(Modal::Onboarding(_)) => self.submit_onboarding(),
+                // The filter stays; the keys go back to the view.
+                Some(Modal::Notes(view)) => {
+                    view.typing = false;
+                    Vec::new()
+                }
                 _ => Vec::new(),
             },
             CommandId::PromptNewline => {
@@ -127,6 +132,12 @@ impl App {
                 Vec::new()
             }
             CommandId::PromptCancel => {
+                // The filter line's Esc clears the filter and leaves the
+                // view open: the first of the two Escs that close it.
+                if let Some(Modal::Notes(view)) = self.modals.top_mut() {
+                    view.clear_filter();
+                    return Vec::new();
+                }
                 let skipped = matches!(self.modals.top(), Some(Modal::Onboarding(_)));
                 self.modals.pop();
                 if skipped {
@@ -295,6 +306,12 @@ impl App {
             CommandId::Delete => self.confirm_delete(),
 
             CommandId::ShowMetadata | CommandId::ShowJournal => self.open_view(id),
+            CommandId::NotesFilter => {
+                if let Some(Modal::Notes(view)) = self.modals.top_mut() {
+                    view.typing = true;
+                }
+                Vec::new()
+            }
             CommandId::NewProject => self.open_create(),
             CommandId::Register => self.open_register(),
             CommandId::ApplyTemplate => self.open_apply(),
@@ -886,6 +903,9 @@ impl App {
                     self.info("Closed — nothing was written.");
                 }
             }
+            // A filter is a level of its own: the first Esc takes it away
+            // and shows every note again, the second closes the view.
+            Some(Modal::Notes(view)) if !view.filter.is_empty() => view.clear_filter(),
             Some(Modal::Pick(PickState {
                 then: Then::InUse(choice),
                 ..

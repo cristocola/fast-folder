@@ -10,7 +10,7 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::{App, Focus};
 use crate::tui::app::jobs;
-use crate::tui::app::modal::{MessageLevel, Modal, PickItem, PickState, Then};
+use crate::tui::app::modal::{MessageLevel, Modal, NotesView, PickItem, PickState, Then};
 use crate::tui::app::pane;
 use crate::tui::app::settings;
 use crate::tui::command::{self, Availability, CommandId, Context, Key};
@@ -762,22 +762,22 @@ impl App {
         let Some(project) = self.library.selected() else {
             return Vec::new();
         };
-        let kind = if id == CommandId::ShowMetadata {
-            ViewKind::Metadata
-        } else {
-            ViewKind::Journal
-        };
-        let title = format!(
-            "{} {} {}",
-            project.id,
-            self.theme.glyphs.sep,
-            if kind == ViewKind::Metadata {
-                "metadata"
-            } else {
-                "notes"
-            }
-        );
-        self.load_view(title, project.path.clone(), kind)
+        let sep = self.theme.glyphs.sep;
+        if id == CommandId::ShowMetadata {
+            let title = format!("{} {sep} metadata", project.id);
+            return self.load_view(title, project.path.clone(), ViewKind::Metadata);
+        }
+        let title = format!("{} {sep} notes", project.id);
+        let path = project.path.clone();
+        self.modals
+            .push(Modal::Notes(Box::new(NotesView::reading(title.clone()))));
+        self.view_request += 1;
+        vec![Effect::LoadView {
+            request: self.view_request,
+            title,
+            path,
+            kind: ViewKind::Journal,
+        }]
     }
 
     /// A read-only view: the dialog goes up at once saying it is reading, so

@@ -38,7 +38,9 @@ What each suite guards — the intent, not the case list:
 - `concurrency.rs` — races real **processes**: a thread test passes against an
   in-process `Mutex` while production stays broken.
 - `tui_update.rs` — the app's state machine with no terminal: a `tui::testing`
-  fixture `App`, messages in, effects out. `tui_commands.rs` — the registry's
+  fixture `App`, messages in, effects out; its `walk` module feeds it random
+  keys, resizes and records at sizes down to 40×12 and checks every frame
+  (64 walks of 40 steps, about a second and a half in debug). `tui_commands.rs` — the registry's
   invariants. `tui_snapshots.rs` — frames through `TestBackend`, mono theme, fixed
   sizes and dates, `/mnt/projects/…` paths, against `tests/snapshots/*.snap`;
   review a deliberate change with `INSTA_UPDATE=always cargo test --test

@@ -769,8 +769,9 @@ impl App {
     }
 
     /// The notes view's keys. While the filter line is open everything
-    /// printable is the filter, and Enter and Esc are the prompt's (keep it,
-    /// clear it); otherwise it is a message, and `/` opens the line.
+    /// printable is the filter, Enter and Esc are the prompt's (keep it,
+    /// clear it), and the arrows and page keys scroll; otherwise it is a
+    /// message, and `/` opens the line.
     pub(super) fn on_notes_key(&mut self, key: Key) -> Vec<Effect> {
         let typing = matches!(self.modals.top(), Some(Modal::Notes(view)) if view.typing);
         if !typing {
@@ -780,6 +781,20 @@ impl App {
             && let Some(id) = command::lookup(Context::Prompt, key, self)
         {
             return self.run(id);
+        }
+        // The arrows and the page keys still move the notes under the line,
+        // as they move the library under the search bar: a one-line field
+        // has no use for them, and narrowing is for looking through.
+        match key {
+            k if k == Key::plain(KeyCode::Up) => return self.scroll_top_modal(-1),
+            k if k == Key::plain(KeyCode::Down) => return self.scroll_top_modal(1),
+            k if k == Key::plain(KeyCode::PageUp) => {
+                return self.scroll_top_modal(-(self.page_rows() as isize));
+            }
+            k if k == Key::plain(KeyCode::PageDown) => {
+                return self.scroll_top_modal(self.page_rows() as isize);
+            }
+            _ => {}
         }
         if let Some(Modal::Notes(view)) = self.modals.top_mut()
             && view.filter.apply(&key)

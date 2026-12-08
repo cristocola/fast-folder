@@ -1,9 +1,10 @@
 //! Turning a query into a project, and reading the library's highest ID.
 
 use anyhow::Result;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::core::config::Config;
+use crate::util::paths;
 
 use super::cache::*;
 use super::discovery::*;
@@ -93,11 +94,12 @@ pub fn resolve_matches(cfg: &Config, query: &str) -> Resolution {
     }
 }
 
-/// Whether a query is a path rather than an id or a name: `.` or `..`, or
-/// one starting `./`, `../`, `/` or `~/`, and on Windows also `.\`, `..\`,
+/// Whether a query is a path rather than an id or a name: `.`, `..` or `~`,
+/// or one starting `./`, `../`, `/` or `~/`, and on Windows also `.\`, `..\`,
 /// `~\`, a drive (`C:\`, `C:/`) or `\\`. No id and no folder name a base can
-/// list starts that way, so the only query this takes from the other tiers
-/// is a bare `.`, which matched every name holding a dot.
+/// list starts that way, so the only queries this takes from the other tiers
+/// are a bare `.` and a bare `~`, which the name tier would match against
+/// every name holding the character.
 pub fn is_path_query(query: &str) -> bool {
     path_query_for(query, cfg!(windows))
 }
@@ -105,7 +107,7 @@ pub fn is_path_query(query: &str) -> bool {
 /// [`is_path_query`] by the rules of either system, so both are tested on
 /// each.
 fn path_query_for(query: &str, windows: bool) -> bool {
-    if query == "." || query == ".." {
+    if query == "." || query == ".." || query == "~" {
         return true;
     }
     if ["./", "../", "/", "~/"]
@@ -132,56 +134,112 @@ fn path_query_for(query: &str, windows: bool) -> bool {
 /// holding a `PROJECT_INFO.md`": a folder inside a project may hold a file
 /// of that name, and it is still the outer project's.
 ///
-/// The path is made whole first — `~` expanded, a relative one read from the
-/// working folder — and canonical, inside the deadline every typed path gets
-/// (`paths::canonical_in_time`), so a path on a mount that stopped answering
-/// is refused rather than waited on, and a link or `..` on the way is
-/// followed to where it leads, as the bases themselves are.
+/// **The path is tried as typed before it is tried with its links
+/// followed.** As typed (`..` read as `cd` reads it, a relative path from
+/// the folder the shell names, [`paths::working_folder`]) it finds a
+/// project folder that is a link inside a base, which discovery lists by
+/// the link's own path; followed (`paths::canonical_in_time`, inside the
+/// deadline every typed path gets, so a mount that stopped answering is
+/// refused rather than waited on) it finds a project reached through a
+/// link outside the bases. Each is compared with every base under each
+/// spelling it has ([`base_spellings`]), and the **deepest** base that
+/// holds it wins, so a base inside another base keeps its own projects.
 fn resolve_path(cfg: &Config, query: &str) -> Resolution {
     let not_in = |why: String| Resolution::NotInAProject {
         path: query.to_string(),
         why,
     };
-    let whole = match whole_path(query) {
-        Ok(whole) => whole,
+    let typed = match whole_path(query) {
+        Ok(typed) => typed,
         Err(err) => return not_in(format!("{err:#}")),
     };
-    let canonical = match crate::util::paths::canonical_in_time(&whole) {
-        Ok(canonical) => canonical,
+    let followed = match paths::canonical_in_time(&typed) {
+        Ok(followed) => followed,
         Err(err) => return not_in(format!("it cannot be read ({err})")),
     };
-    let Some(folder) = cfg.answering_bases().iter().find_map(|base| {
-        let rest = canonical.strip_prefix(base).ok()?;
-        let first = rest.components().next()?;
-        Some(base.join(first))
-    }) else {
-        return not_in(WHAT_A_PROJECT_IS.to_string());
-    };
-    let found: Vec<Project> = discover(cfg)
-        .into_iter()
-        .filter(|project| project.path == folder)
-        .collect();
-    match found.len() {
-        0 => not_in(WHAT_A_PROJECT_IS.to_string()),
-        1 => Resolution::One(Box::new(found.into_iter().next().expect("one"))),
-        _ => Resolution::Many(found),
+    let bases = base_spellings(cfg);
+    let projects = discover(cfg);
+    for path in [&typed, &followed] {
+        let Some((base, folder)) = deepest_base(&bases, path) else {
+            continue;
+        };
+        let found: Vec<Project> = projects
+            .iter()
+            .filter(|project| project.base == *base && project.path.file_name() == Some(folder))
+            .cloned()
+            .collect();
+        match found.len() {
+            0 => continue,
+            1 => return Resolution::One(Box::new(found.into_iter().next().expect("one"))),
+            _ => return Resolution::Many(found),
+        }
     }
+    not_in(WHAT_A_PROJECT_IS.to_string())
 }
 
-/// A typed path made absolute: `~` and `~/…` from the home folder, by the
-/// rule a base path is read with, and a relative one from the working
-/// folder.
-fn whole_path(query: &str) -> Result<std::path::PathBuf> {
-    if query == "~" || query.starts_with("~/") || query.starts_with("~\\") {
-        return crate::core::config::expand_base_path(query);
+/// Every base that answers, under each spelling a typed path may reach it
+/// by, paired with the form discovery lists its projects under: that form
+/// itself, and the base as configured when a link makes the two differ.
+fn base_spellings(cfg: &Config) -> Vec<(PathBuf, PathBuf)> {
+    let answering = cfg.answering_bases();
+    let mut spellings: Vec<(PathBuf, PathBuf)> = answering
+        .iter()
+        .map(|base| (base.clone(), base.clone()))
+        .collect();
+    for configured in cfg.base_candidates() {
+        let Ok(configured) = crate::core::config::expand_base_path(&configured.to_string_lossy())
+        else {
+            continue;
+        };
+        if let Ok(base) = paths::canonical_in_time(&configured)
+            && base != configured
+            && answering.contains(&base)
+        {
+            spellings.push((paths::lexically_normal(&configured), base));
+        }
     }
-    let path = Path::new(query);
-    if path.is_absolute() {
-        return Ok(path.to_path_buf());
-    }
-    let here = std::env::current_dir()
-        .map_err(|err| anyhow::anyhow!("the working folder cannot be read ({err})"))?;
-    Ok(here.join(path))
+    spellings
+}
+
+/// The base holding `path` under the most components, and the name of the
+/// folder directly in it on the way to `path`.
+fn deepest_base<'a>(
+    bases: &'a [(PathBuf, PathBuf)],
+    path: &'a Path,
+) -> Option<(&'a PathBuf, &'a std::ffi::OsStr)> {
+    bases
+        .iter()
+        .filter_map(|(spelling, base)| {
+            let rest = path.strip_prefix(spelling).ok()?;
+            match rest.components().next()? {
+                std::path::Component::Normal(folder) => {
+                    Some((spelling.components().count(), base, folder))
+                }
+                _ => None,
+            }
+        })
+        .max_by_key(|(depth, ..)| *depth)
+        .map(|(_, base, folder)| (base, folder))
+}
+
+/// A typed path made absolute, as typed: `~` and `~/…` from the home folder,
+/// a relative one from the working folder, `.` and `..` read by their text.
+fn whole_path(query: &str) -> Result<PathBuf> {
+    let path = if query == "~" || query.starts_with("~/") || query.starts_with("~\\") {
+        let home = paths::home_dir()
+            .ok_or_else(|| anyhow::anyhow!("'~' cannot be read: no home folder is set"))?;
+        match query.get(2..) {
+            Some(rest) if !rest.is_empty() => home.join(rest),
+            _ => home,
+        }
+    } else if Path::new(query).is_absolute() {
+        PathBuf::from(query)
+    } else {
+        paths::working_folder()
+            .map_err(|err| anyhow::anyhow!("the working folder cannot be read ({err})"))?
+            .join(query)
+    };
+    Ok(paths::lexically_normal(&path))
 }
 
 /// A name as a query compares it: lowercase, with a space, `_` or `-` all the
@@ -388,6 +446,7 @@ mod tests {
             (".hidden", false, false),
             ("..x", false, false),
             ("~x", false, false),
+            ("~", true, true),
             ("C:", false, false),
             ("C:x", false, false),
             ("my.project", false, false),

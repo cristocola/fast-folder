@@ -128,6 +128,71 @@ fn a_linked_working_folder_names_the_project_it_leads_into() {
     assert_eq!(stdout_in(&sb, &link, &["path", "."]), shown_path(&proj));
 }
 
+/// **A project folder that is a link inside a base is named by the path
+/// that walks through the link**, as discovery lists it: from inside it
+/// (the shell's `$PWD` keeps the link; the working folder the process gets
+/// does not), and by its absolute path.
+#[cfg(unix)]
+#[test]
+fn a_project_folder_that_is_a_link_is_named_by_its_path() {
+    let sb = Sandbox::new();
+    let elsewhere = sb.tmp.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let real = sb.plant_project(&elsewhere, "Linked_ID0003", "ID0003");
+    fs::create_dir_all(real.join("sub")).unwrap();
+    let link = sb.base.join("Linked_ID0003");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    sb.ok(&["reindex"]);
+
+    // `notes`, not `path`: a verb that hands the folder to another program
+    // refuses a project folder that is not a real directory, by id too.
+    let walked = link.join("sub");
+    let out = sb
+        .command()
+        .current_dir(&walked)
+        .env("PWD", &walked)
+        .args(["notes", "."])
+        .output()
+        .expect("running fastf");
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("ID0003"),
+        "{out:?}"
+    );
+
+    let typed = walked.display().to_string();
+    assert!(stdout_in(&sb, &sb.base, &["notes", &typed]).contains("ID0003"));
+}
+
+/// **A base inside another base keeps its own projects**: the deepest base
+/// that holds a path is the one its project is directly in.
+#[test]
+fn a_base_inside_another_base_keeps_its_own_projects() {
+    let sb = Sandbox::new();
+    let archive = sb.with_bases(&["base/archive"]).remove(0);
+    let proj = sb.plant_project(&archive, "Archived_ID0002", "ID0002");
+    sb.plant_project(&sb.base, "Current_ID0001", "ID0001");
+    fs::create_dir_all(proj.join("deep")).unwrap();
+    assert_eq!(
+        stdout_in(&sb, &proj.join("deep"), &["path", "."]),
+        shown_path(&proj)
+    );
+}
+
+/// `~` is a path like any other, and outside every project it is refused
+/// for that reason — not with what a base folder must be.
+#[test]
+fn the_home_folder_is_a_path_outside_every_project() {
+    let sb = Sandbox::new();
+    sb.plant_project(&sb.base, "Lullaby_ID0001", "ID0001");
+    for home in ["~", "~/"] {
+        let said = refused_in(&sb, &sb.base, &["path", home]);
+        assert!(said.contains("is not inside a project"), "{home}: {said}");
+        assert!(said.contains("directly inside a base"), "{home}: {said}");
+        assert!(!said.contains("base folder must be"), "{home}: {said}");
+    }
+}
+
 /// The forms only Windows has: `.\`, a drive path with either slash, and a
 /// folder with a space on the way.
 #[cfg(windows)]

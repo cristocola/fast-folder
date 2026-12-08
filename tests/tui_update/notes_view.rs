@@ -269,3 +269,23 @@ fn a_failed_read_is_said_in_the_view() {
     let screen = render_to_string(&app, 100, 30);
     assert!(screen.contains("permission denied"), "{screen}");
 }
+
+#[test]
+fn the_arrows_scroll_while_the_filter_is_typed() {
+    let mut app = open_with(60, 100, 30);
+    let _ = press(&mut app, Key::ch('/'));
+    type_text(&mut app, "note");
+    let _ = press(&mut app, Key::plain(KeyCode::Up));
+    let after_up = view(&app).scroll;
+    assert!(after_up < usize::MAX, "Up moved the notes off the end");
+    let _ = press(&mut app, Key::plain(KeyCode::Down));
+    assert_eq!(view(&app).scroll, after_up + 1);
+    let _ = press(&mut app, Key::plain(KeyCode::PageUp));
+    assert!(view(&app).scroll < after_up, "a page up");
+    assert!(view(&app).typing, "still typing");
+    assert_eq!(
+        view(&app).filter.text(),
+        "note",
+        "the keys did not reach the text"
+    );
+}

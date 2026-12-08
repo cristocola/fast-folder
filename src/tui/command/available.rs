@@ -30,8 +30,6 @@ pub(super) fn pane_can_take_focus(app: &App) -> Availability {
     }
 }
 
-/// Alt-Enter breaks a line, and only a quick note has lines to break: in a
-/// one-line prompt or the first-run question the key is not bound at all.
 /// The notes view (`J`) is on top, and not already taking a filter.
 pub(super) fn in_the_notes(app: &App) -> Availability {
     match app.modals.top() {
@@ -40,6 +38,8 @@ pub(super) fn in_the_notes(app: &App) -> Availability {
     }
 }
 
+/// Alt-Enter breaks a line, and only a quick note has lines to break: in a
+/// one-line prompt or the first-run question the key is not bound at all.
 pub(super) fn in_a_note(app: &App) -> Availability {
     if matches!(
         app.modals.top(),

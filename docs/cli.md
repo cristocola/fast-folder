@@ -206,13 +206,16 @@ Every command that takes a `<query>` — `open`, `copy`, `path`, `term`, `agent`
 `move`, `tag`, `note`, `notes`, `peek` and the rest — matches it the same way,
 taking the first tier that finds anything:
 
-0. **A path** — `.`, `..`, or anything starting `./`, `../`, `/` or `~/` (on
-   Windows also `.\`, `..\`, a drive such as `C:\` or `C:/`, and `\\`) names
-   the project that path is inside, so `fastf notes .` is the project of the
-   folder you are standing in, however deep. The project is the folder
+0. **A path** — `.`, `..`, `~`, or anything starting `./`, `../`, `/` or `~/`
+   (on Windows also `.\`, `..\`, a drive such as `C:\` or `C:/`, and `\\`)
+   names the project that path is inside, so `fastf notes .` is the project of
+   the folder you are standing in, however deep. The project is the folder
    **directly inside a base** that holds the path — not the nearest folder
    holding a `PROJECT_INFO.md`, since a sub-folder may hold a file of that
-   name. A path outside every base, the base itself, or a folder in a base
+   name. The path is read as you walked it first, links and all (a project
+   folder that is a link inside a base is found by its own path), then with
+   its links followed to where they lead; with a base inside another base,
+   the inner one holds its projects. A path outside every base, the base itself, or a folder in a base
    that is no project is refused, with exit 1:
    `'.' is not inside a project: a project is a folder directly inside a base
    that holds PROJECT_INFO.md`. A name or an ID never starts like a path, so
@@ -547,7 +550,7 @@ five newest lessons:
   whenever a date is given.
 - `--grep WORD` keeps the notes whose text holds it, ignoring case, on any of
   their lines.
-- `--kind WORD` keeps the notes **of that kind**: a note whose first line
+- `--kind WORD` (or `WORD:`, as a note writes it) keeps the notes **of that kind**: a note whose first line
   starts with the word and a colon — `decision:`, `lesson:`, `Lesson:` — or
   with the word, up to three qualifiers that each hold a digit (an id, a
   date), and a colon: `venture B01, B03:`. A mention of the word later in a

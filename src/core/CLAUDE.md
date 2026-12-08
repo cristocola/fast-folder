@@ -1064,17 +1064,21 @@ to a picker as data
 capped at ten.
 
 **A query is a path only when it starts like one** (`is_path_query`: `.`,
-`..`, `./`, `../`, `/`, `~/`, and on Windows `.\`, `..\`, a drive and `\\`),
-a table test pins it on both platforms, and no name or id starts that way.
-`resolve_path` makes it whole (`~` through `config::expand_base_path`, a
-relative path against the working folder), canonicalizes it under a base's
-deadline (`paths::canonical_in_time`), and takes the component directly under
-an answering base whose canonical form prefixes it: **the project is the
-base's direct child, never the nearest folder holding a `PROJECT_INFO.md`**,
-since a sub-folder may hold one. That folder is matched against `discover`,
-so a project whose file cannot be read is named the way discovery names it.
-Anything else is `NotInAProject` with the reason, built into one sentence by
-`not_in_a_project_error`.
+`..`, `~`, `./`, `../`, `/`, `~/`, and on Windows `.\`, `..\`, a drive and
+`\\`), a table test pins it on both platforms, and no name or id starts that
+way. **The project is the base's direct child, never the nearest folder
+holding a `PROJECT_INFO.md`**, since a sub-folder may hold one. `resolve_path`
+tries the path **as typed** first (`..` read by its text,
+`paths::lexically_normal`; a relative path from `paths::working_folder`,
+which is `$PWD` when it names the process's folder, links kept) and then
+**followed** (`paths::canonical_in_time`, under a base's deadline): as typed
+finds a project folder that is a link inside a base, which discovery lists
+by the link's path; followed finds one reached through a link elsewhere.
+Each is compared with every answering base under each spelling it has
+(canonical, and as configured when a link makes them differ), and **the
+deepest base wins**, so a base inside another keeps its projects. The match
+is against `discover`'s rows by base and folder name. Anything else is
+`NotInAProject` with the reason, one sentence from `not_in_a_project_error`.
 
 The numeric tier reads an all-digits query as an id *number* (`naming::id_value`),
 so `fastf open 37` finds ID0037 under any prefix and padding. It sits **below**
@@ -1109,7 +1113,8 @@ Notes, then Journal. Timestamps are not validated, so **slice one with
 
 **`body::filter` is the one definition of which notes match**: `NoteFilter`
 (`since`, `until`, `grep`, `kind`) for `fastf notes`, `fastf journal` and
-`peek`'s counts, and `text_contains` for the app's notes view. Dates compare
+`peek`'s counts, and `text_contains` for the app's notes view. A kind is
+taken without its colon (`--kind lesson:` is `lesson`). Dates compare
 as text (ISO-8601 sorts that way); `until` compares the timestamp's prefix of
 its own length, so `--until 2026-05` keeps all of May; any date bound leaves
 an undated note out. The surfaces refuse a date fastf does not write before

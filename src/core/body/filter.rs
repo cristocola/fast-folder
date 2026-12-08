@@ -38,7 +38,9 @@ impl NoteFilter {
             since,
             until,
             grep: grep.map(|g| g.to_lowercase()),
-            kind,
+            // `lesson:` is how a kind is written in a note, so it is how it
+            // is typed after `--kind` too; the colon is not part of the word.
+            kind: kind.map(|k| k.trim().trim_end_matches(':').trim_end().to_string()),
         }
     }
 
@@ -193,6 +195,16 @@ mod tests {
         assert!(filter.keeps(&note(Some("2026-01-01T00:00:00Z"), "lesson: x")));
         assert!(filter.keeps(&note(Some("2026-01-01T00:00:00Z"), "Lesson: x")));
         assert!(!filter.keeps(&note(Some("2026-01-01T00:00:00Z"), "a lesson: x")));
+    }
+
+    /// A kind typed as it is written in a note, colon and all, is the same
+    /// kind.
+    #[test]
+    fn a_kind_typed_with_its_colon_is_the_kind() {
+        let filter = NoteFilter::new(None, None, None, Some("lesson:".into()));
+        assert!(filter.keeps(&note(Some("2026-01-01T00:00:00Z"), "lesson: x")));
+        let filter = NoteFilter::new(None, None, None, Some(" Lesson : ".into()));
+        assert!(filter.keeps(&note(Some("2026-01-01T00:00:00Z"), "lesson: x")));
     }
 
     #[test]

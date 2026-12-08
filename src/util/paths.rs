@@ -94,6 +94,44 @@ pub fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// The working folder as the shell names it: `$PWD`, when that is absolute
+/// and names the folder this process is in, else [`std::env::current_dir`].
+///
+/// `current_dir` follows every link to where it leads; `$PWD` keeps the
+/// path the user walked, links included, which is the path they mean — a
+/// project folder that is a link inside a base is a project only by that
+/// path. A `$PWD` naming another folder (inherited from a parent that
+/// started this one elsewhere) is not believed.
+pub fn working_folder() -> std::io::Result<PathBuf> {
+    let here = std::env::current_dir()?;
+    if let Some(pwd) = std::env::var_os("PWD")
+        .map(PathBuf::from)
+        .filter(|pwd| pwd.is_absolute())
+        && let (Ok(walked), Ok(physical)) = (canonical_in_time(&pwd), canonical_in_time(&here))
+        && walked == physical
+    {
+        return Ok(pwd);
+    }
+    Ok(here)
+}
+
+/// `path` with its `.` and `..` read as the shell's `cd` reads them: `..`
+/// takes away the name before it, whatever that name leads to. Nothing on
+/// disk is asked.
+pub fn lexically_normal(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 /// Per-user config directory, hand-rolled (no `dirs` crate — two env lookups).
 #[cfg(windows)]
 fn user_config_dir() -> Result<PathBuf> {
@@ -981,6 +1019,18 @@ mod tests {
         assert_eq!(strip_verbatim(r"C:\already\plain"), r"C:\already\plain");
         assert_eq!(strip_verbatim("/home/user/projects"), "/home/user/projects");
         assert_eq!(strip_verbatim(""), "");
+    }
+
+    /// `..` takes away the name before it, as `cd` does, and never climbs
+    /// past the root; `.` is nothing.
+    #[test]
+    fn dot_dot_is_read_by_its_text() {
+        assert_eq!(
+            lexically_normal(Path::new("/base/link/sub/../x/./y")),
+            PathBuf::from("/base/link/x/y")
+        );
+        assert_eq!(lexically_normal(Path::new("/../a")), PathBuf::from("/a"));
+        assert_eq!(lexically_normal(Path::new("/a/..")), PathBuf::from("/"));
     }
 
     /// A child gets the path `cmd` and other tools can enter: the ordinary

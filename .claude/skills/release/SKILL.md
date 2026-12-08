@@ -275,7 +275,8 @@ merging a change to it *is* publishing it.
 
 ## Packaging-sensitive code
 
-`fastf completions` and `fastf mangen` skip `ensure_bootstrapped()` (see the
+`fastf completions`, `fastf mangen` and the hidden `fastf feature-map` skip
+`ensure_bootstrapped()` (see the
 `matches!` guard in main.rs's `run`). PKGBUILD/release workflows run the built
 binary for completions + man pages inside packaging sandboxes — bootstrap there
 would write into the builder's `$HOME`. **Keep any future "no side effects"
@@ -284,11 +285,13 @@ subcommand in that guard.**
 ## Docs
 
 The README is a summary that links out: hero, quick start, what it does,
-install, the docs table. The deep material is six guides in `docs/`, one subject
+install, the docs table. The deep material is seven guides in `docs/`, one subject
 each: `app.md` (the guided app), `cli.md` (the commands), `config.md` (settings,
 environment, data locations, the ID counter), `templates.md` (authoring),
-`projects.md` (the project model and what fastf promises) and `windows.md`
-(install, PATH, the console). **When behaviour changes, update the matching
+`projects.md` (the project model and what fastf promises), `windows.md`
+(install, PATH, the console) and `features.md`, the one generated from the code
+(every command, flag, app key and setting; `tests/feature_map.rs` holds it and
+the other guides to the code, and says how to rewrite it). **When behaviour changes, update the matching
 `docs/` file, not the README.** A user doc describes the tool as it is today, with
 no release numbers; the history is the release notes. House style: minimal em
 dashes and comma chains in user-facing docs.

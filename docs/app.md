@@ -211,7 +211,7 @@ type (a yes/no, a verb, the Save row) F2 is not bound, and Enter is the key.
 | Key | What it does |
 |---|---|
 | ↑ / ↓, `k` / `j` | move the highlight, stopping at the ends — a list never wraps round |
-| PageUp / PageDown | move by a screenful, stopping at the ends |
+| PgUp / PgDn | move by a screenful, stopping at the ends |
 | Ctrl-D / Ctrl-U | half a screenful, stopping at the ends |
 | Home / End, `g` / `G` | first row, last row |
 | → / `l` | put the cursor in the pane — the project's detail on the library, the template's on the templates tab. On a small window the pane is shown in the list's place. Unbound when the pane is switched off (`i`) |

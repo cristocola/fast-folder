@@ -95,6 +95,12 @@ Unscheduled; nothing here is promised.
 - `ptyxis` (the GNOME 47+ default) in the emulator table, if anyone asks.
 - A watchdog for a clipboard tool that does not fork — the `wl-copy --foreground`
   shape. `clipboard::feed`'s `wait()` has no timeout.
+- Older notes in a second file: considered and measured. A 305 KB project file
+  with 520 notes costs 3 to 5 ms per note added and nothing to the desk; the
+  output was the cost, and `notes` and `peek` bound it now. Look again if a
+  file on a cloud mount makes a note noticeably slow.
+- Searching notes across projects from the app's search (a `note:` operator);
+  the command line has `fastf journal --grep` and `--kind`.
 
 ### Known weaknesses in the code, most serious first
 
@@ -114,9 +120,10 @@ place where the code is longer or looser than the rest.
 
 **Structure.**
 
-4. `src/main.rs` is 1,580 lines, most of them the clap declarations whose
-   `///` lines are the help; `tests/tui_snapshots.rs` is one list of 67
-   frames, and its snapshot files are named after its module path.
+4. `src/main.rs` is about 2,000 lines, most of them the clap declarations
+   whose `///` lines are the help; `tests/tui_snapshots.rs` is one file of
+   over eighty frames, and its snapshot files are named after its module
+   path.
 5. Three flat dispatch tables run 150 to 280 lines, an arm a call:
    `App::run`, `Runtime::perform`, `main::run`. Five steps of the engine run
    120 to 150: `move_engine::copy_and_publish`, `transactions::copy_file`,

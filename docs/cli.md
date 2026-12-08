@@ -202,10 +202,21 @@ fastf config set recent-limit 20
 
 ### How a query resolves
 
-Every command that takes a `<query>` — `open`, `copy`, `path`, `term`, `move`,
-`tag`, `note`, and `notes` — matches it the same way, taking the first tier
-that finds anything:
+Every command that takes a `<query>` — `open`, `copy`, `path`, `term`, `agent`,
+`move`, `tag`, `note`, `notes`, `peek` and the rest — matches it the same way,
+taking the first tier that finds anything:
 
+0. **A path** — `.`, `..`, or anything starting `./`, `../`, `/` or `~/` (on
+   Windows also `.\`, `..\`, a drive such as `C:\` or `C:/`, and `\\`) names
+   the project that path is inside, so `fastf notes .` is the project of the
+   folder you are standing in, however deep. The project is the folder
+   **directly inside a base** that holds the path — not the nearest folder
+   holding a `PROJECT_INFO.md`, since a sub-folder may hold a file of that
+   name. A path outside every base, the base itself, or a folder in a base
+   that is no project is refused, with exit 1:
+   `'.' is not inside a project: a project is a folder directly inside a base
+   that holds PROJECT_INFO.md`. A name or an ID never starts like a path, so
+   no other query changes meaning.
 1. **Exact ID** — `ID0047`.
 2. **ID number** — an all-digits query is read as the ID's *number*, so `47`
    finds `ID0047` whatever prefix and padding width your template uses. This
@@ -280,7 +291,7 @@ brings the app back. It needs no display, so it also works over ssh.
 
 ```bash
 fastf config set agent claude                 # one shell line, as a post-create command is
-fastf config set agent "claude 'read PROJECT_INFO.md and take the first @claude todo'"
+fastf config set agent 'claude "$(fastf peek .)"'   # the agent starts with the project's page
 fastf agent ID0047                            # the agent, in that project's folder
 fastf agent lullaby                           # same query tiers as open/copy/path/term
 ```
@@ -485,8 +496,13 @@ fastf note add ID0047 "finished final mix"       # inline message
 fastf note add ID0047 -                          # read from stdin
 fastf note add ID0047                            # open $EDITOR
 
-fastf notes ID0047                               # every note
+fastf notes ID0047                               # the newest 30
+fastf notes ID0047 --all                         # every note
 fastf notes ID0047 --since 2026-04-01
+fastf notes ID0047 --until 2026-05               # up to the end of May
+fastf notes ID0047 --kind decision               # what was decided
+fastf notes . --grep codec                       # the project this folder is in
+fastf notes ID0047 -n 5 --json
 ```
 
 A note is a dated entry in the `## Notes` section of the project's `PROJECT_INFO.md`:
@@ -515,10 +531,33 @@ heading itself is matched in any case, with or without a trailing colon
 section. A project whose notes are under a `## Journal` heading keeps them
 there; new notes go under it, and nothing in the file moves.
 
-`--since` takes a date fastf writes — `2026-04-01`, or a prefix like `2026-04`
-— and is refused otherwise, for the reason `recent --since` is: the comparison
-is on the text, so `2026-4-1` would silently hide the whole year. An undated
-note has no day to compare and is left out of a `--since` listing.
+**`fastf notes` shows the newest 30**, oldest of them first, as `tail` does,
+and its last line says what was left out: `30 of 512 notes — --all for every
+one`. `-n 100` shows that many, `--all` every note; `-n 0` is refused, and
+`--all` with `-n` is a usage error.
+
+**The filters narrow before the limit counts**, so `-n 5 --kind lesson` is the
+five newest lessons:
+
+- `--since` and `--until` take a date fastf writes — `2026-04-01`, or a prefix
+  like `2026-04` — and are refused otherwise, for the reason `recent --since`
+  is: the comparison is on the text, so `2026-4-1` would silently hide the
+  whole year. `--until` keeps the whole of its prefix: `--until 2026-05` keeps
+  the 31st of May. An undated note has no day to compare and is left out
+  whenever a date is given.
+- `--grep WORD` keeps the notes whose text holds it, ignoring case, on any of
+  their lines.
+- `--kind WORD` keeps the notes **of that kind**: a note whose first line
+  starts with the word and a colon — `decision:`, `lesson:`, `Lesson:` — or
+  with the word, up to three qualifiers that each hold a digit (an id, a
+  date), and a colon: `venture B01, B03:`. A mention of the word later in a
+  note is not its kind, and neither is `we learned a lesson:`. Any word can be
+  a kind; `decision:`, `lesson:` and `venture:` are the ones
+  [the project model](projects.md#a-project-as-memory) describes.
+
+`--json` prints a bare array of the notes shown, each `{timestamp, text}` —
+the shape `fastf show --json` gives its `notes` — with the filters and the
+limit applied.
 
 With no message, the editor (`config.editor`, else `$EDITOR`, else Notepad on
 Windows and `nano` elsewhere) opens on a scratch file, started in the project's
@@ -530,7 +569,8 @@ starting with `#` are dropped, and an empty note writes nothing.
 ```bash
 fastf journal                                  # the last 30 notes, every project
 fastf journal --since 2026-10-01               # this month
-fastf journal --grep lesson:                   # the notes written to be found
+fastf journal --kind lesson                     # the notes written to be found
+fastf journal --until 2026-09 --grep codec      # an older thread, by a word
 fastf journal --template music-video --grep lesson:
 fastf journal --tag client/Acme -n 100
 fastf journal --todos                          # and every todo ticked, when it was
@@ -544,8 +584,8 @@ the day and time, the project's id and the note's first line, the rest of the
 note under it. `--since` is about the note's own date, so a new note on an old
 project is in this month's journal; `--template`, `--tag` and `--base` choose
 the projects, and are refused by name when they name something the library
-does not have, as `recent`'s are; `--grep` keeps the notes whose text contains
-the word, case-insensitively, which is how a `lesson:` written months ago is
+does not have, as `recent`'s are; `--until`, `--grep` and `--kind` are
+`fastf notes`'s, so `--kind lesson` is how a lesson written months ago is
 read again. Undated notes — the free text above the first entry, and a line
 whose "timestamp" is not a date — have no place on a timeline and are left out.
 
@@ -554,12 +594,14 @@ ticked todo at the time its `done:` stamp names, with its owner after its
 text. This is how you read in the morning what the agents finished overnight.
 `--todos all` also lists every added todo, by its `added:` stamp. A column
 before the text says what each entry is (`done`, `added`; a note's is blank),
-and `--since` and `--grep` apply to them as to a note. A todo ticked by hand
+and `--since`, `--until` and `--grep` apply to them as to a note. A todo
+event has no kind, so `--kind` leaves every one out. A todo ticked by hand
 without a stamp has no date and is left out, as an undated note is.
 
 `--json` prints a bare array, one object per entry: `id`, `name`, `path`,
 `timestamp`, `text` and `kind` — `note`, `done` or `added`; without `--todos`
-every row is a `note`.
+every row is a `note`. That field is the entry's kind; `--kind` is about the
+note's own, the word before its colon.
 
 ## The desk
 
@@ -665,11 +707,12 @@ object per project: `id`, `name`, `path`, `base_label`, `group` (`owner`,
 
 ```bash
 fastf peek ID0047
-fastf peek lullaby
+fastf peek .                      # the project this folder is in
 ```
 
-A short summary of one project, read from its folder, so you do not have to
-open the folder to see what is going on:
+The page to read first about a project, read from its folder, so you do not
+have to open the folder to see what is going on, and short enough for an
+agent to be handed at the start of a session:
 
 ```
   → ID0248 2026-09-01_Lullaby_Remix_ID0248
@@ -681,8 +724,18 @@ open the folder to see what is going on:
   working     claude (pid 4242), bash (pid 11201)
   last moved  02_Edit/cut_v03.prproj  2026-10-13T09:41:05Z
   head        main @ a1b2c3d  Rough cut of the first minute  2026-10-13T09:40:12Z
-  last note   2026-10-12  treatment approved, shoot on the 28th
   quiet for   2 h  since 2026-10-13T09:41:05Z
+
+  undated     Delivery: 4K master and a 9:16 cut for the label's socials
+  decisions   2 of 2    fastf notes ID0248 --kind decision
+    2026-10-12  decision: master at 24 fps, the client's player drops 25
+    2026-10-02  decision: no stock footage of faces
+  lessons     1 of 1    fastf notes ID0248 --kind lesson
+    2026-10-05  lesson: ask for the stems before the master
+  notes       3 of 41   fastf notes ID0248   (--grep WORD  --since DATE  --all)
+    2026-10-12  treatment approved, shoot on the 28th
+    2026-10-12  decision: master at 24 fps, the client's player drops 25
+    2026-10-09  first cut uploaded
 ```
 
 `next todo` is the first unticked todo, its owner, and the number `fastf todo
@@ -695,9 +748,18 @@ whose name starts with a dot (`.git`, `.venv`) is skipped, so a commit does
 not name `.git/index` over the file you worked on. `head` is the repository's
 branch and last commit, read from `.git/HEAD` and the reflog as files; no
 `git` process is started, and the row is absent when the folder is not a
-repository. `last note` is the newest dated note. `fastf show` prints
-everything fastf knows about a project; `peek` prints what changed and what
-is next.
+repository.
+
+Under the rows come the notes, in blocks that appear only when they have
+something in them. `undated` is the free text above the first dated note, up
+to three lines. `decisions` and `lessons` are the notes of those kinds, the
+newest three of each, and `notes` the newest three of all; each block's count
+is of the notes its command lists, and the command is there to type for the
+rest. Each note shows its first line. The page is bounded whatever the file
+holds: no line is wider than 160 columns, and the whole is at most 40 lines
+and 6,000 characters; a page that would be over shrinks its notes block
+first. A program reads `fastf show --json`, which carries every note; `peek`
+has no `--json`.
 
 ## Registering existing folders
 

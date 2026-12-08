@@ -77,6 +77,18 @@ pub fn not_inherited() -> impl Iterator<Item = &'static str> {
         .chain(fastf::tui::theme::Env::VARIABLES)
 }
 
+/// **The one way a test starts the fastf it built** (`tests/layering.rs`
+/// holds it): the binary with [`not_inherited`] dropped, so no child sees
+/// the builder's display, shell or a relaunch's marker. The caller sets the
+/// data dir and `HOME`.
+pub fn fastf_command() -> Command {
+    let mut cmd = Command::new(FASTF);
+    for name in not_inherited() {
+        cmd.env_remove(name);
+    }
+    cmd
+}
+
 pub struct Sandbox {
     pub tmp: tempfile::TempDir,
     pub install: PathBuf,
@@ -224,14 +236,11 @@ impl Sandbox {
     /// [`NOT_INHERITED`] cleared so the developer's own shell cannot answer for
     /// fastf.
     pub fn command(&self) -> Command {
-        let mut cmd = Command::new(FASTF);
+        let mut cmd = fastf_command();
         cmd.env("FASTF_INSTALL_DIR", &self.install).env(
             if cfg!(windows) { "USERPROFILE" } else { "HOME" },
             self.tmp.path(),
         );
-        for name in not_inherited() {
-            cmd.env_remove(name);
-        }
         cmd
     }
 

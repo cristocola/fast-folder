@@ -911,12 +911,18 @@ fn bundled_templates_do_not_emit_duplicate_project_info() {
             .collect::<Vec<_>>()
     });
     for (template, holds) in first_run {
-        assert!(!holds, "{} ships a PROJECT_INFO.md", template.display());
+        assert!(
+            !holds,
+            "{} ships a PROJECT_INFO.md: take it out of src/bootstrap.rs — fastf writes \
+             that file itself",
+            template.display()
+        );
     }
     for template in gallery {
         assert!(
             !holds_the_reserved_file(&template),
-            "{} ships a PROJECT_INFO.md",
+            "{} ships a PROJECT_INFO.md: delete it from the template's files/ — fastf \
+             writes that file itself",
             template.display()
         );
     }

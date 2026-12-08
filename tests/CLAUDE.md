@@ -83,8 +83,11 @@ What each suite guards — the intent, not the case list:
   where a window would need one.
 - `layering.rs` — reads the source: `core`/`util` never prompt or print, only
   `tui::runtime` and `tui::inline` take the terminal, no key line is written by
-  hand, the env guards stay single, `dialoguer` stays gone. An import is invisible
-  to a runtime test.
+  hand, the env guards stay single, `dialoguer` stays gone, and a dozen more
+  rules a `CLAUDE.md` names it for. An import is invisible to a runtime test.
+  Each failure names the fix. `repo_hygiene.rs` also holds the repository's
+  own rules: no plan file, no pinned toolchain, no `[lints.rust] warnings`,
+  every action pinned to a commit, the installer's `UpgradeCode`.
 - `windows_semantics.rs` — reserved names, trailing dots, control chars (a
   project's folder and every name a template makes), unicode,
   >MAX_PATH, case-only rename, read-only files, a real sharing violation, junctions.
@@ -170,9 +173,10 @@ the fix missed.
   `TempDir`, clear `FASTF_FAULT`, and **restore it all in `Drop`**, so a panicking
   test cannot hand the next one a deleted `HOME`. `with_sandbox` passes the guard
   to the body, which is how `crash_recovery` arms a failpoint.
-- **A spawned fastf inherits nothing of whoever ran the suite**:
-  `Sandbox::command` and `pty::run` drop `common::not_inherited()`, then apply
-  the test's own environment. A fastf-opened terminal exports
+- **A spawned fastf inherits nothing of whoever ran the suite**: a test starts
+  it through `common::fastf_command()` (a `Sandbox`'s `command` is one) or
+  `pty::run`, which drop `common::not_inherited()`, then apply the test's own
+  environment (`layering.rs`, `a_test_starts_fastf_only_through_the_harness`). A fastf-opened terminal exports
   `FASTF_RELAUNCHED` to every shell in it, which would otherwise fail the
   relaunch positives; and the list takes in the theme's own
   (`theme::Env::VARIABLES`), because every terminal announces itself

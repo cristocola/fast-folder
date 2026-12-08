@@ -26,8 +26,8 @@ robust as a rock.** The rules, in the order they matter:
   `view::view` draws, then `paint_canvas` gives every cell still on the
   terminal's own background or text colour the theme's, in one pass, so a
   `Clear` or a gap can never leave a hole. A dialog blanks its box with
-  `view::clear`, which lays the theme's `surface` (Doom's `bg-alt`) under it;
-  never call `render_widget(Clear, …)` for a dialog directly. The command
+  `view::clear`, which lays the theme's `surface` (Doom's `bg-alt`) under it
+  (`tests/layering.rs`, `a_dialog_blanks_its_box_through_view_clear`). The command
   line's inline prompts paint no background: they are rows in the shell.
 - Bold is rare — the app's name, the selected row — so it keeps its weight.
 - Glyphs are few and each has one job (`▸` the cursor, `✓` a mark, `●` a tag,
@@ -93,10 +93,11 @@ terminal nobody is holding is never switched to the alternate screen.
 ## The shape: model, message, effect, view
 
 `app::update(&mut App, Msg) -> Vec<Effect>` is the one state transition and
-**performs no I/O**: everything it wants done is an `Effect` (`effect.rs`) that
-`runtime` carries out, and `view::view(&App, &mut Frame)` takes the app by
-shared reference. So `tests/tui_update/` drives the state machine with no
-terminal, `tests/tui_snapshots.rs` renders any state a test can build, and a slow
+**performs no I/O** (`tests/layering.rs` reads `src/tui/app/` for it, and for
+where the focus moves and what prints): everything it wants done is an
+`Effect` (`effect.rs`) that `runtime` carries out, and
+`view::view(&App, &mut Frame)` takes the app by shared reference. So
+`tests/tui_update/` drives the state machine with no terminal, `tests/tui_snapshots.rs` renders any state a test can build, and a slow
 filesystem can never reach the key handler.
 
 The viewport is the app's: `LibraryState.offset` is kept by `clamp_viewport`
@@ -962,8 +963,8 @@ status line.
 **Focus eases between rest states**: `motion::border_style`/`title_style` take
 `focus_moved_at` and ease the gaining pane `border → border_focus` and
 `dim → accent` over `FOCUS_MS`, and the losing pane back (`eased`), so there is no
-end step to snap through. `App::set_focus` is the one mover, so every change
-stamps `focus_moved_at`; `view::projects::title_style` and `border_style` read it
+end step to snap through. `App::set_focus` is the one mover
+(`tests/layering.rs`), so every change stamps `focus_moved_at`; `view::projects::title_style` and `border_style` read it
 for the table, the pane and both templates-tab panes. Dialogs keep
 `Theme::border`.
 

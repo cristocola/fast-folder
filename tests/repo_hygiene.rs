@@ -273,3 +273,90 @@ fn the_email_rule_tells_an_address_from_a_login_or_a_pin() {
         "a colon ending a sentence is not an scp-style remote"
     );
 }
+
+/// What a tracked file says about how the repository is kept: no plan file
+/// (open work is `ROADMAP.md`, a decision the `CLAUDE.md` beside its code);
+/// no pinned toolchain, so a source build uses the rustc it finds; no
+/// `[lints.rust] warnings`, which fails a source build on the next rustc;
+/// every action pinned to a commit, which a tag is not; and the installer's
+/// `UpgradeCode`, Windows' identity for the product, never moved.
+#[test]
+fn the_repository_keeps_its_own_rules() {
+    let Some(files) = tracked_text_files() else {
+        eprintln!("skipping: this tree is not the root of a git checkout");
+        return;
+    };
+    let names: Vec<String> = files.iter().map(|path| relative(path)).collect();
+    assert!(names.len() > 20, "the scan would pass vacuously: {names:?}");
+    let mut offenders = Vec::new();
+
+    for name in &names {
+        let file = name.rsplit('/').next().unwrap_or(name).to_ascii_lowercase();
+        if file.ends_with(".md") && file.contains("plan") {
+            offenders.push(format!(
+                "{name} is a plan file: delete it; open work goes in ROADMAP.md, a \
+                 decision in the CLAUDE.md beside the code it constrains"
+            ));
+        }
+        if file == "rust-toolchain" || file == "rust-toolchain.toml" {
+            offenders.push(format!(
+                "{name} pins a toolchain: delete it; the AUR source build uses the rustc it \
+                 finds, and `rust-version` in Cargo.toml says the oldest"
+            ));
+        }
+    }
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    let mut in_rust_lints = false;
+    for line in manifest.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_rust_lints = line == "[lints.rust]";
+        } else if in_rust_lints && line.starts_with("warnings") {
+            offenders.push(format!(
+                "Cargo.toml: `{line}` under [lints.rust]: take it out; `-D warnings` raises \
+                 the lints, and a deny there fails a source build on the next rustc"
+            ));
+        }
+    }
+
+    for name in names.iter().filter(|name| name.starts_with(".github/")) {
+        let text = std::fs::read_to_string(root.join(name)).unwrap();
+        for (number, line) in text.lines().enumerate() {
+            let Some(used) = line
+                .trim_start()
+                .trim_start_matches("- ")
+                .strip_prefix("uses:")
+            else {
+                continue;
+            };
+            let used = used.split('#').next().unwrap_or_default().trim();
+            if used.starts_with("./") {
+                continue;
+            }
+            let pinned = used
+                .rsplit_once('@')
+                .is_some_and(|(_, at)| at.len() == 40 && at.chars().all(|c| c.is_ascii_hexdigit()));
+            if !pinned {
+                offenders.push(format!(
+                    "{name}:{}: `{used}` is not pinned: pin it to the full commit SHA of the \
+                     release, with the tag in a comment (`@<sha> # v1.2.3`)",
+                    number + 1
+                ));
+            }
+        }
+    }
+
+    let wix = std::fs::read_to_string(root.join("packaging/wix/main.wxs")).unwrap();
+    if !wix.contains(r#"UpgradeCode="8515ae1a-7ef7-4a99-8b82-f702365c3ad6""#) {
+        offenders.push(
+            "packaging/wix/main.wxs: the UpgradeCode moved: put back \
+             8515ae1a-7ef7-4a99-8b82-f702365c3ad6, or every installed copy is a different \
+             product and an upgrade installs beside it"
+                .to_string(),
+        );
+    }
+
+    assert!(offenders.is_empty(), "{}", offenders.join("\n"));
+}

@@ -237,7 +237,7 @@ fn run_fastf_aborting(
     point: &str,
     args: &[&str],
 ) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_fastf"))
+    common::fastf_command()
         .args(args)
         .env("FASTF_INSTALL_DIR", install)
         .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, home)
@@ -439,7 +439,7 @@ fn hard_killed_create_is_visible_and_reported() {
         let home = sb.install.parent().unwrap();
 
         // Point the real binary at our sandbox base.
-        let out = Command::new(env!("CARGO_BIN_EXE_fastf"))
+        let out = common::fastf_command()
             .args(["config", "set", "base-dir", &sb.base.display().to_string()])
             .env("FASTF_INSTALL_DIR", &sb.install)
             .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, home)
@@ -499,7 +499,7 @@ fn hard_kill_before_metadata_does_not_produce_a_phantom_project() {
     sandbox(|sb, _guard| {
         write_crash_template(&sb.install, "crash");
         let home = sb.install.parent().unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_fastf"))
+        let out = common::fastf_command()
             .args(["config", "set", "base-dir", &sb.base.display().to_string()])
             .env("FASTF_INSTALL_DIR", &sb.install)
             .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, home)
@@ -730,7 +730,8 @@ fn every_failpoint_in_the_source_is_declared_and_vice_versa() {
 
     assert_eq!(
         found, declared,
-        "ALL_FAULT_POINTS and the `faults::check` call sites have drifted apart"
+        "ALL_FAULT_POINTS (src/util/faults.rs) and the `faults::check` call sites have \
+         drifted apart: add a new point's name to the list, or take a removed one out"
     );
 }
 

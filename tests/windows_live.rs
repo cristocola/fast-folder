@@ -58,12 +58,6 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-// The one list of what a spawned fastf must never inherit from whoever ran the
-// suite.
-use common::not_inherited;
-
-const FASTF: &str = env!("CARGO_BIN_EXE_fastf");
-
 const LOCAL_VAR: &str = "FASTF_WIN_LOCAL_BASE";
 const SHARE_VAR: &str = "FASTF_WIN_SHARE_BASE";
 
@@ -161,13 +155,10 @@ fn remove_stubbornly(dir: &Path) -> std::io::Result<()> {
 
 impl Live {
     fn command(&self) -> Command {
-        let mut cmd = Command::new(FASTF);
+        let mut cmd = common::fastf_command();
         cmd.env("FASTF_INSTALL_DIR", &self.install)
             .env("USERPROFILE", self._tmp.path())
             .env("HOME", self._tmp.path());
-        for name in not_inherited() {
-            cmd.env_remove(name);
-        }
         cmd
     }
 

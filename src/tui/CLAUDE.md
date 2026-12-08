@@ -683,8 +683,16 @@ them after it; every other step's bar measures its count. Its last line reads
 Esc and Ctrl-C from the registry and says the job goes on if fastf closes.
 
 The `$EDITOR` note suspends into `Suspended::Note` and the CLI's own
-`cli::note::note_from_editor`. The metadata and notes views load through
-`loaders.rs` and render read-only, notes in file order. **The message log**
+`cli::note::note_from_editor`. The metadata view loads through `loaders.rs`
+as lines; **the notes view (`Modal::Notes`, `NotesView`) holds the notes, not
+their lines** (`Msg::NotesLoaded`), so its filter keeps or drops a note whole.
+It opens scrolled to `usize::MAX`, the end at whatever size it is drawn, and
+`scroll_top_modal` clamps a scroll before moving it, or the first Up from the
+end would only bring it back under the limit. While its filter line is open
+its context is `Prompt` (Enter keeps, Esc clears); `/` is `NotesFilter`,
+declared over `Modal` and hidden under any other dialog; `close_top` clears a
+kept filter before it closes. It matches the day and the text with
+`body::filter::text_contains`, the CLI's `--grep`. **The message log**
 (`App.log`) keeps every status line and `diag` warning this session, stamped by
 `App.clock` (the wall clock in the runtime, a fixed string in fixtures), with a
 count of the warnings that arrived under a dialog. Each also lands in

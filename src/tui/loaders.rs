@@ -495,13 +495,19 @@ pub fn metadata(paths: &[PathBuf]) -> Vec<(PathBuf, Option<Metadata>)> {
 /// How many entries of a folder the pane lists.
 const LISTING_LIMIT: usize = 200;
 
-/// A read-only view's content, as lines for a scrollable dialog.
+/// A read-only view's content, as lines for a scrollable dialog. The notes
+/// are read by [`notes`], for the view that filters them.
 pub fn view(path: &Path, kind: crate::tui::effect::ViewKind) -> Vec<String> {
     match kind {
         crate::tui::effect::ViewKind::Metadata => metadata_view(path),
-        crate::tui::effect::ViewKind::Journal => journal_view(path),
+        crate::tui::effect::ViewKind::Journal => notes_lines(path),
         crate::tui::effect::ViewKind::DataLocations => data_locations(),
     }
+}
+
+/// Every note of the project, oldest first, for the notes view.
+pub fn notes(path: &Path) -> Result<Vec<crate::core::body::Note>, String> {
+    project_info::read_journal_entries(path).map_err(|err| format!("{err:#}"))
 }
 
 /// Where fastf keeps its things, and how that was decided — `fastf paths` as
@@ -598,22 +604,11 @@ fn metadata_view(path: &Path) -> Vec<String> {
 
 /// Every note, oldest first, `date  text` — a note's further lines under
 /// its first, in the text column; an undated note with the column blank.
-fn journal_view(path: &Path) -> Vec<String> {
-    match project_info::read_journal_entries(path) {
-        Ok(notes) if notes.is_empty() => vec!["(no notes yet)".to_string()],
-        Ok(notes) => notes
-            .iter()
-            .flat_map(|note| {
-                let date = note.day().unwrap_or("");
-                let mut lines = note.text.lines();
-                let first = format!("{date:<10}  {}", lines.next().unwrap_or(""));
-                std::iter::once(first)
-                    .chain(lines.map(|line| format!("{:<10}  {line}", "")))
-                    .collect::<Vec<_>>()
-            })
-            .collect(),
-        Err(err) => vec![format!("{err:#}")],
-    }
+fn notes_lines(path: &Path) -> Vec<String> {
+    // Read already, so the waiting word is never shown.
+    let mut view = crate::tui::app::modal::NotesView::reading("", "...");
+    view.read = Some(notes(path));
+    view.lines()
 }
 
 /// What the project's file and folder look like right now, for the pane's

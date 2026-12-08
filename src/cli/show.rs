@@ -47,13 +47,7 @@ pub fn run(args: ShowArgs) -> Result<()> {
             project: row,
             last_note,
             variables,
-            notes: notes
-                .iter()
-                .map(|n| NoteJson {
-                    timestamp: n.timestamp.clone(),
-                    text: n.text.clone(),
-                })
-                .collect(),
+            notes: notes.iter().map(NoteJson::of).collect(),
             todos: todos
                 .iter()
                 .enumerate()

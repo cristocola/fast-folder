@@ -390,6 +390,112 @@ pub fn log_rows(events: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// `J`: one project's notes, oldest first, opened with the newest in sight,
+/// and a filter over them.
+///
+/// It holds the notes and not their lines, so the filter keeps or drops a
+/// note whole: a note of several lines is one entry, and a word on its third
+/// line keeps its first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotesView {
+    pub title: String,
+    /// What the view says until the notes are read, in the theme's alphabet.
+    pub waiting: String,
+    /// `None` until the read lands; the error as it came if it failed.
+    pub read: Option<Result<Vec<crate::core::body::Note>, String>>,
+    pub filter: LineEdit,
+    /// The filter line has the keys.
+    pub typing: bool,
+    /// Wrapped rows from the top. `usize::MAX` is the end, wherever it falls
+    /// at the size the view is drawn at: the drawing and the scroll keys
+    /// both clamp it.
+    pub scroll: usize,
+}
+
+impl NotesView {
+    /// The view before its read lands. `ellipsis` is the theme's: a string
+    /// written here has no theme to ask.
+    pub fn reading(title: impl Into<String>, ellipsis: &str) -> Self {
+        Self {
+            title: title.into(),
+            waiting: format!("reading{ellipsis}"),
+            read: None,
+            filter: LineEdit::default(),
+            typing: false,
+            scroll: usize::MAX,
+        }
+    }
+
+    fn needle(&self) -> String {
+        self.filter.text().trim().to_lowercase()
+    }
+
+    /// The notes the filter keeps, in file order: those whose day or text
+    /// holds the filter, ignoring case — the `--grep` of `fastf notes`,
+    /// applied to the day as well, so `2026-11` keeps November.
+    pub fn kept(&self) -> Vec<&crate::core::body::Note> {
+        use crate::core::body::filter::text_contains;
+        let Some(Ok(notes)) = &self.read else {
+            return Vec::new();
+        };
+        let needle = self.needle();
+        notes
+            .iter()
+            .filter(|note| {
+                needle.is_empty()
+                    || note.day().is_some_and(|day| text_contains(day, &needle))
+                    || text_contains(&note.text, &needle)
+            })
+            .collect()
+    }
+
+    /// How many notes are shown, of how many — `None` until they are read.
+    pub fn counts(&self) -> Option<(usize, usize)> {
+        match &self.read {
+            Some(Ok(notes)) => Some((self.kept().len(), notes.len())),
+            _ => None,
+        }
+    }
+
+    /// The lines drawn: each kept note under its day, its further lines
+    /// indented past the day, or a sentence saying why there are none.
+    pub fn lines(&self) -> Vec<String> {
+        let notes = match &self.read {
+            None => return vec![self.waiting.clone()],
+            Some(Err(err)) => return vec![err.clone()],
+            Some(Ok(notes)) => notes,
+        };
+        if notes.is_empty() {
+            return vec!["(no notes yet)".to_string()];
+        }
+        let kept = self.kept();
+        if kept.is_empty() {
+            return vec![format!(
+                "(no note holds '{}' — {} clears the filter)",
+                self.filter.text().trim(),
+                command::key_of(command::CommandId::Close)
+            )];
+        }
+        kept.iter()
+            .flat_map(|note| {
+                let date = note.day().unwrap_or("");
+                let mut lines = note.text.lines();
+                let first = format!("{date:<10}  {}", lines.next().unwrap_or(""));
+                std::iter::once(first)
+                    .chain(lines.map(|line| format!("{:<10}  {line}", "")))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// The filter, emptied; the view back at its newest note.
+    pub fn clear_filter(&mut self) {
+        self.filter.clear();
+        self.typing = false;
+        self.scroll = usize::MAX;
+    }
+}
+
 #[derive(Debug)]
 pub enum Modal {
     Palette(PaletteState),
@@ -431,6 +537,8 @@ pub enum Modal {
     },
     /// `L`: messages, the journal, jobs and the log.
     Activity(Box<Activity>),
+    /// `J`: one project's notes.
+    Notes(Box<NotesView>),
 }
 
 impl Modal {
@@ -462,6 +570,8 @@ impl Modal {
             Modal::Settings(state) if state.editing.is_none() => Context::Settings,
             Modal::Guide(_) => Context::Guide,
             Modal::TextPrompt(_) | Modal::Note(_) | Modal::Onboarding(_) => Context::Prompt,
+            // The filter line is a field with Enter under it.
+            Modal::Notes(view) if view.typing => Context::Prompt,
             Modal::Pick(_) | Modal::MultiPick(_) => Context::Pick,
             _ => Context::Modal,
         }
@@ -664,6 +774,43 @@ impl App {
         }
     }
 
+    /// The notes view's keys. While the filter line is open everything
+    /// printable is the filter, Enter and Esc are the prompt's (keep it,
+    /// clear it), and the arrows and page keys scroll; otherwise it is a
+    /// message, and `/` opens the line.
+    pub(super) fn on_notes_key(&mut self, key: Key) -> Vec<Effect> {
+        let typing = matches!(self.modals.top(), Some(Modal::Notes(view)) if view.typing);
+        if !typing {
+            return self.on_scroll_modal_key(key);
+        }
+        if key.typed().is_none()
+            && let Some(id) = command::lookup(Context::Prompt, key, self)
+        {
+            return self.run(id);
+        }
+        // The arrows and the page keys still move the notes under the line,
+        // as they move the library under the search bar: a one-line field
+        // has no use for them, and narrowing is for looking through.
+        match key {
+            k if k == Key::plain(KeyCode::Up) => return self.scroll_top_modal(-1),
+            k if k == Key::plain(KeyCode::Down) => return self.scroll_top_modal(1),
+            k if k == Key::plain(KeyCode::PageUp) => {
+                return self.scroll_top_modal(-(self.page_rows() as isize));
+            }
+            k if k == Key::plain(KeyCode::PageDown) => {
+                return self.scroll_top_modal(self.page_rows() as isize);
+            }
+            _ => {}
+        }
+        if let Some(Modal::Notes(view)) = self.modals.top_mut()
+            && view.filter.apply(&key)
+        {
+            // As it narrows, the newest of what is left stays in sight.
+            view.scroll = usize::MAX;
+        }
+        Vec::new()
+    }
+
     /// The guide's own keys.
     ///
     /// A reader owns its own left and right, which is why the guide has a
@@ -746,10 +893,24 @@ impl App {
                     crate::tui::view::modals::activity_body_rows(area),
                 )
             }
+            Modal::Notes(view) => {
+                let rows = crate::tui::view::modals::message_rows(
+                    &view.lines(),
+                    crate::tui::view::modals::message_text_width(area),
+                );
+                (
+                    &mut view.scroll,
+                    rows,
+                    crate::tui::view::modals::notes_body_rows(area, view.typing),
+                )
+            }
             _ => return Vec::new(),
         };
         let max = lines.saturating_sub(rows);
-        *scroll = scroll.saturating_add_signed(delta).min(max);
+        // Clamped before it moves: a scroll parked past the end (the notes
+        // view's "the newest note") moves a row with the first key, not
+        // with whichever key brings it back under the limit.
+        *scroll = (*scroll).min(max).saturating_add_signed(delta).min(max);
         Vec::new()
     }
 
@@ -820,9 +981,10 @@ impl App {
                 }
                 Vec::new()
             }
-            Some(Modal::Help { .. }) | Some(Modal::Message { .. }) | Some(Modal::Activity(_)) => {
-                self.scroll_top_modal(delta)
-            }
+            Some(Modal::Help { .. })
+            | Some(Modal::Message { .. })
+            | Some(Modal::Activity(_))
+            | Some(Modal::Notes(_)) => self.scroll_top_modal(delta),
             _ => Vec::new(),
         }
     }
@@ -863,6 +1025,7 @@ impl App {
             Some(Modal::Help { .. })
             | Some(Modal::Message { .. })
             | Some(Modal::Activity(_))
+            | Some(Modal::Notes(_))
             | Some(Modal::Guide(_)) => self.scroll_top_modal(delta),
             _ => Vec::new(),
         }

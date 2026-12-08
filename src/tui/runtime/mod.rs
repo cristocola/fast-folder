@@ -30,7 +30,7 @@ use crate::core::library::Project;
 use crate::tui::app::{self, App};
 use crate::tui::effect::{
     Action, ActionId, ActionOutcome, ApplyRequest, CreateRequest, Effect, Exit, FollowUp,
-    FromFolderRequest, ListChange, SpawnKind, Suspended,
+    FromFolderRequest, ListChange, SpawnKind, Suspended, ViewKind,
 };
 use crate::tui::entry::Entry;
 use crate::tui::loaders;
@@ -590,12 +590,19 @@ impl Runtime {
                 } => {
                     let tx = self.tx.clone();
                     spawn_worker("fastf-view", move || {
-                        let lines = loaders::view(&path, kind);
-                        let _ = tx.send(Msg::ViewLoaded {
-                            request,
-                            title,
-                            lines,
-                        });
+                        let msg = if kind == ViewKind::Journal {
+                            Msg::NotesLoaded {
+                                request,
+                                notes: loaders::notes(&path),
+                            }
+                        } else {
+                            Msg::ViewLoaded {
+                                request,
+                                title,
+                                lines: loaders::view(&path, kind),
+                            }
+                        };
+                        let _ = tx.send(msg);
                     });
                 }
                 Effect::LoadTemplate { slug } => {

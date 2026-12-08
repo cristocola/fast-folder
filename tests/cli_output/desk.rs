@@ -417,7 +417,7 @@ fn desk_plain_fits_the_width_and_a_long_todo_keeps_its_age_after_it() {
 
 /// `peek` prints one project's summary: the next todo and its owner, the
 /// todo counts, which programs work in the folder, the newest file, the
-/// repository's head when it is one, the last note, how long quiet.
+/// repository's head when it is one, how long quiet, and the notes block.
 #[test]
 fn peek_prints_one_projects_summary() {
     let sb = desk_library();
@@ -489,7 +489,15 @@ fn peek_prints_one_projects_summary() {
         field("head").contains("main @ f0e1d2c") && field("head").contains("Cut the first minute"),
         "{out}"
     );
-    assert!(field("last note").contains("treatment approved"), "{out}");
+    assert!(
+        field("notes").contains("1 of 1") && field("notes").contains("fastf notes ID0001"),
+        "{out}"
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.trim_start().starts_with("2026-10-02  treatment approved")),
+        "the newest note, under its block: {out}"
+    );
     assert!(field("quiet for").contains("since 20"), "{out}");
 
     // No repository, no head row; no open todo says so.

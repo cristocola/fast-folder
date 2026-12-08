@@ -23,6 +23,8 @@ mod no_terminal;
 mod notes;
 #[path = "cli_output/path_and_copy.rs"]
 mod path_and_copy;
+#[path = "cli_output/path_query.rs"]
+mod path_query;
 #[path = "cli_output/tags.rs"]
 mod tags;
 #[path = "cli_output/templates.rs"]

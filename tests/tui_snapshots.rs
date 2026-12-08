@@ -282,25 +282,68 @@ fn metadata_view_open() {
     snap("metadata_view", render_to_string(&app, 100, 30));
 }
 
-#[test]
-fn journal_view_open() {
-    let mut app = fixture(12, 100, 30);
-    let _ = update(&mut app, Msg::Key(Key::ch('J')));
-    let lines = vec![
-        "2026-08-28  first cut sent to the label".to_string(),
-        "2026-08-29  revision two uploaded".to_string(),
-        "2026-08-30  final mix approved".to_string(),
+/// Notes for the notes view: three dated, then a run that is long enough to
+/// scroll, a lesson among them.
+fn snapshot_notes(count: usize) -> Vec<fastf::core::body::Note> {
+    let said = [
+        "first cut sent to the label",
+        "revision two uploaded",
+        "lesson: a label wants the stems before the master",
+        "final mix approved",
+        "decision: the edit stays at 3:40\nthe label asked for the radio cut later",
     ];
+    (0..count)
+        .map(|i| fastf::core::body::Note {
+            timestamp: Some(format!(
+                "2026-{:02}-{:02}T10:00:00Z",
+                8 + i / 28,
+                1 + i % 28
+            )),
+            text: said[i % said.len()].to_string(),
+        })
+        .collect()
+}
+
+fn notes_view(count: usize, width: u16, height: u16) -> App {
+    let mut app = fixture(12, width, height);
+    let _ = update(&mut app, Msg::Key(Key::ch('J')));
     let request = app.view_request;
     let _ = update(
         &mut app,
-        Msg::ViewLoaded {
+        Msg::NotesLoaded {
             request,
-            title: "ID0248 · notes".to_string(),
-            lines,
+            notes: Ok(snapshot_notes(count)),
         },
     );
+    app
+}
+
+#[test]
+fn journal_view_open() {
+    let app = notes_view(3, 100, 30);
     snap("journal_view", render_to_string(&app, 100, 30));
+}
+
+#[test]
+fn notes_view_filtered_80x24() {
+    let mut app = notes_view(40, 80, 24);
+    let _ = update(&mut app, Msg::Key(Key::ch('/')));
+    for c in "lesson".chars() {
+        let _ = update(&mut app, Msg::Key(Key::ch(c)));
+    }
+    snap("notes_view_filtering_80x24", render_to_string(&app, 80, 24));
+    let _ = update(&mut app, Msg::Key(Key::plain(KeyCode::Enter)));
+    snap("notes_view_filtered_80x24", render_to_string(&app, 80, 24));
+}
+
+#[test]
+fn notes_view_filtered_40x12() {
+    let mut app = notes_view(40, 40, 12);
+    let _ = update(&mut app, Msg::Key(Key::ch('/')));
+    for c in "2026-09".chars() {
+        let _ = update(&mut app, Msg::Key(Key::ch(c)));
+    }
+    snap("notes_view_filtering_40x12", render_to_string(&app, 40, 12));
 }
 
 /// A staged move part of the way through its copy: the steps before it
@@ -2114,6 +2157,14 @@ fn every_state_draws_at_every_size() {
         ("help", || {
             let mut app = fixture(12, 120, 40);
             press_key(&mut app, Key::ch('?'));
+            app
+        }),
+        ("the notes view, its filter being typed", || {
+            let mut app = notes_view(40, 120, 40);
+            press_key(&mut app, Key::ch('/'));
+            for c in "lesson".chars() {
+                press_key(&mut app, Key::ch(c));
+            }
             app
         }),
         ("a job's dialog", || {

@@ -113,9 +113,14 @@ pub fn run(args: RecentArgs) -> Result<()> {
 /// ISO-8601 timestamp, so `2026-6-1` sorts after every `2026-0…` and silently
 /// hides the year.
 pub(crate) fn check_since(since: &str) -> Result<()> {
-    if !crate::core::query::looks_like_a_date(since) {
+    check_date("--since", since)
+}
+
+/// [`check_since`] for any flag that takes a date: `--until` too.
+pub(crate) fn check_date(flag: &str, value: &str) -> Result<()> {
+    if !crate::core::query::looks_like_a_date(value) {
         anyhow::bail!(
-            "--since needs a date like 2026-01-01, not '{since}'\n\
+            "{flag} needs a date like 2026-01-01, not '{value}'\n\
              hint: months and days are two digits, and a prefix works too (2026, 2026-05)."
         );
     }

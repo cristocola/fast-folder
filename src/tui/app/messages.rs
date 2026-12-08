@@ -168,6 +168,17 @@ impl App {
                 title,
                 lines,
             } => self.on_view_loaded(request, title, lines),
+            Msg::NotesLoaded { request, notes } => {
+                // The same rule as `on_view_loaded`: only the read the view
+                // on top asked for fills it.
+                if request == self.view_request
+                    && let Some(Modal::Notes(view)) = self.modals.top_mut()
+                {
+                    view.read = Some(notes);
+                    view.scroll = usize::MAX;
+                }
+                Vec::new()
+            }
             Msg::ActionDone { id, outcome } => self.on_action_done(id, outcome),
             Msg::Spawned { what, outcome } => self.on_spawned(what, outcome),
             Msg::Resumed(Resumed::PostCreate) => {

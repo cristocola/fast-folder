@@ -261,7 +261,7 @@ enum Commands {
     /// Start the configured agent in a project's folder
     #[command(
         after_help = "Runs the `agent` config key — one shell line, as a post-create command\n\
-        is: `claude`, `codex --full-auto`, `claude 'read PROJECT_INFO.md first'` —\n\
+        is: `claude`, `codex --full-auto`, `claude \"$(fastf peek .)\"` —\n\
         with the project as its working folder and FASTF_PROJECT_PATH set, in\n\
         the terminal this was typed in, and exits with the agent's status. From\n\
         a desktop launcher it opens a terminal window and runs there.\n\n\
@@ -814,19 +814,23 @@ enum Commands {
         json: bool,
     },
 
-    /// Print a short summary of one project without opening its folder
+    /// The page to read first about one project, without opening its folder
     #[command(
         after_help = "The next open todo and its owner, how many todos are open\n\
         and done, which programs are working in the folder right now, the newest\n\
         file under it, the repository's branch and last commit when the folder is\n\
-        one, the last note, and how long the project has been quiet. `fastf show`\n\
-        prints everything fastf knows about the project.\n\n\
+        one, and how long the project has been quiet. Then from the notes: the\n\
+        undated note at the top, the latest decisions and lessons (notes that\n\
+        start `decision:` or `lesson:`) and the last three notes, each with the\n\
+        command that shows the rest. The page stays short however long the\n\
+        journal is. `fastf show` prints everything fastf knows about the project.\n\n\
         Examples:\n  \
             fastf peek ID0047\n  \
-            fastf peek lullaby"
+            fastf peek lullaby\n  \
+            fastf peek .                  # the project this folder is in"
     )]
     Peek {
-        /// Project ID (e.g. ID0047), ID number, ID prefix, or name substring
+        /// Project ID (e.g. ID0047), ID number, ID prefix, name substring, or a path inside the project (`.`)
         query: String,
     },
 
@@ -837,8 +841,8 @@ enum Commands {
         Examples:\n  \
             fastf journal                                  # the last 30 notes\n  \
             fastf journal --since 2026-10-01               # this month\n  \
-            fastf journal --grep lesson:                   # what was learned\n  \
-            fastf journal --template music-video --grep lesson:\n  \
+            fastf journal --kind lesson                    # what was learned\n  \
+            fastf journal --template music-video --grep codec\n  \
             fastf journal --todos                          # and what was ticked, by its date\n  \
             fastf journal --tag client/Acme -n 100 --json"
     )]
@@ -867,6 +871,14 @@ enum Commands {
         #[arg(long, value_name = "TEXT")]
         grep: Option<String>,
 
+        /// Only notes written on or before this date; a prefix keeps all of it (2026-05 is the whole of May)
+        #[arg(long, value_name = "DATE")]
+        until: Option<String>,
+
+        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+        #[arg(long, value_name = "WORD")]
+        kind: Option<String>,
+
         /// Also the todos' events, by their dates: `done` for every todo
         /// ticked, `all` for the ones added too
         #[arg(long, value_name = "WHICH", num_args = 0..=1, default_missing_value = "done", value_parser = ["done", "all"])]
@@ -878,20 +890,52 @@ enum Commands {
         json: bool,
     },
 
-    /// Show a project's notes
+    /// Show a project's notes: the newest 30, or the ones a filter asks for
     #[command(
         name = "notes",
-        after_help = "Examples:\n  \
-            fastf notes ID0047\n  \
-            fastf notes ID0047 --since 2026-04-01"
+        after_help = "The newest notes come last, as in the file; the footer says how many\n\
+        there are in all. A note's kind is the word it starts with before a colon\n\
+        (`lesson: ...`, `decision: ...`, `venture B03: ...`).\n\n\
+        Examples:\n  \
+            fastf notes ID0047                         # the newest 30\n  \
+            fastf notes ID0047 --all                   # every note\n  \
+            fastf notes ID0047 --since 2026-04-01\n  \
+            fastf notes ID0047 --until 2026-05         # up to the end of May\n  \
+            fastf notes ID0047 --kind decision         # what was decided\n  \
+            fastf notes . --grep codec                 # the project this folder is in\n  \
+            fastf notes ID0047 -n 5 --json"
     )]
     Notes {
-        /// Project ID, ID prefix, or name substring
+        /// Project ID, ID number, ID prefix, name substring, or a path inside the project (`.`)
         query: String,
 
-        /// Only show notes on or after this date (YYYY-MM-DD, or a prefix like 2026-05)
-        #[arg(long)]
+        /// Only notes written on or after this date (YYYY-MM-DD, or a prefix like 2026-05)
+        #[arg(long, value_name = "DATE")]
         since: Option<String>,
+
+        /// Only notes written on or before this date; a prefix keeps all of it (2026-05 is the whole of May)
+        #[arg(long, value_name = "DATE")]
+        until: Option<String>,
+
+        /// Only notes whose text contains this, case-insensitively, on any of their lines
+        #[arg(long, value_name = "TEXT")]
+        grep: Option<String>,
+
+        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+        #[arg(long, value_name = "WORD")]
+        kind: Option<String>,
+
+        /// How many of the newest notes to show (default 30)
+        #[arg(short = 'n', long, conflicts_with = "all")]
+        limit: Option<usize>,
+
+        /// Every note that matches, however many
+        #[arg(long)]
+        all: bool,
+
+        /// Print the notes as JSON: an array, one object per note, oldest first
+        #[arg(long)]
+        json: bool,
     },
 
     /// Print a shell completion script to stdout
@@ -1586,11 +1630,15 @@ fn run() -> Result<()> {
             tag,
             base,
             grep,
+            until,
+            kind,
             todos,
             json,
         }) => cli::journal::run(cli::journal::JournalArgs {
             limit,
             since,
+            until,
+            kind,
             template,
             tag,
             base,
@@ -1603,9 +1651,21 @@ fn run() -> Result<()> {
             json,
         }),
 
-        Some(Commands::Notes { query, since }) => {
-            cli::note::notes(cli::note::NotesArgs { query, since })
-        }
+        Some(Commands::Notes {
+            query,
+            since,
+            until,
+            grep,
+            kind,
+            limit,
+            all,
+            json,
+        }) => cli::note::notes(cli::note::NotesArgs {
+            query,
+            filter: fastf::core::body::NoteFilter::new(since, until, grep, kind),
+            limit: if all { Some(usize::MAX) } else { limit },
+            json,
+        }),
 
         Some(Commands::Completions { shell }) => generate_completions(&shell),
         Some(Commands::Paths) => cli::paths_cmd::run(),

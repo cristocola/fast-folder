@@ -39,6 +39,9 @@ pub fn one_project(cfg: &Config, query: &str, prompt: &str, how: &str) -> Result
     match library::resolve_matches(cfg, query) {
         Resolution::NoProjects => Err(library::no_projects_error()),
         Resolution::NoMatch => Err(library::no_match_error(query)),
+        Resolution::NotInAProject { path, why } => {
+            Err(library::not_in_a_project_error(&path, &why))
+        }
         Resolution::One(project) => Ok(Target::Project(project)),
         Resolution::Many(candidates) => {
             if can_ask() {

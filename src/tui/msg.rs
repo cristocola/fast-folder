@@ -129,6 +129,12 @@ pub enum Msg {
         messages: Vec<crate::util::messages::Message>,
         log: Vec<String>,
     },
+    /// A project's notes were read for the notes view, the read `request`
+    /// numbers; the error as a sentence if they could not be.
+    NotesLoaded {
+        request: u64,
+        notes: Result<Vec<crate::core::body::Note>, String>,
+    },
     /// A read-only view's content landed, for the read `request` numbers.
     ViewLoaded {
         request: u64,

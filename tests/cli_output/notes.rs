@@ -214,3 +214,214 @@ fn an_editor_that_failed_is_not_reported_as_having_opened_anything() {
         "and the failure is worth a word:\n{stdout}{stderr}"
     );
 }
+
+/// A project with `n` dated notes, one a day from 2026-01-01, each saying
+/// its number (`note 1` … `note n`).
+fn project_with_notes(sb: &Sandbox, n: usize) -> std::path::PathBuf {
+    let dir = sb.plant_project(&sb.base, "proj", "ID0001");
+    for i in 1..=n {
+        let day = chrono_day(i);
+        super::journal::plant_note(&dir, &format!("{day}T10:00:00Z"), &format!("note {i}"));
+    }
+    dir
+}
+
+/// The `i`-th day from 2026-01-01, as `YYYY-MM-DD` (months of 28 days are
+/// enough for a test that only needs the order).
+fn chrono_day(i: usize) -> String {
+    let i = i - 1;
+    format!("2026-{:02}-{:02}", i / 28 + 1, i % 28 + 1)
+}
+
+/// **A long journal shows its end.** With 40 notes `fastf notes` prints the
+/// newest 30 in file order, the oldest of them first, and the footer says
+/// how many were left out and how to see them; `--all` prints every one and
+/// `-n` any number.
+#[test]
+fn notes_shows_the_newest_thirty_and_says_so() {
+    let sb = Sandbox::new();
+    project_with_notes(&sb, 40);
+
+    let out = sb.ok(&["notes", "ID0001"]);
+    assert!(!out.contains("note 10\n"), "{out}");
+    let first = out.find("note 11\n").expect("note 11 is the oldest shown");
+    let last = out.find("note 40\n").expect("note 40 is the newest");
+    assert!(first < last, "file order, oldest first:\n{out}");
+    assert!(
+        out.contains("30 of 40 notes — --all for every one"),
+        "{out}"
+    );
+
+    let all = sb.ok(&["notes", "ID0001", "--all"]);
+    assert!(
+        all.contains("note 1\n") && all.contains("note 40\n"),
+        "{all}"
+    );
+    assert!(all.contains("40 notes"), "{all}");
+    assert!(!all.contains(" of "), "{all}");
+
+    let five = sb.ok(&["notes", "ID0001", "-n", "5"]);
+    assert!(
+        !five.contains("note 35\n") && five.contains("note 36\n"),
+        "{five}"
+    );
+    assert!(five.contains("5 of 40 notes"), "{five}");
+}
+
+/// `-n 0` is refused as `journal` refuses it, and `--all` with `-n` is a
+/// command line fastf could not read: exit 2.
+#[test]
+fn notes_refuses_a_limit_it_cannot_honour() {
+    let sb = Sandbox::new();
+    project_with_notes(&sb, 3);
+    let err = sb.fails(&["notes", "ID0001", "-n", "0"]);
+    assert!(err.contains("--limit must be at least 1"), "{err}");
+    let out = sb.run(&["notes", "ID0001", "--all", "-n", "5"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+}
+
+/// **`--grep` finds a word anywhere in a note**, a continuation line
+/// included, ignoring case; **`--kind` finds the notes written as that
+/// kind** — `lesson:` and `Lesson:`, `venture B03:` — and not a note that
+/// only mentions the word.
+#[test]
+fn notes_finds_by_word_and_by_kind() {
+    let sb = Sandbox::new();
+    let dir = sb.plant_project(&sb.base, "proj", "ID0001");
+    for (stamp, text) in [
+        ("2026-03-01T10:00:00Z", "lesson: ask for the stems first"),
+        ("2026-03-02T10:00:00Z", "Lesson: check the frame rate"),
+        ("2026-03-03T10:00:00Z", "we learned a lesson: never again"),
+        ("2026-03-04T10:00:00Z", "venture B03: opened the account"),
+        ("2026-03-05T10:00:00Z", "decision: master at 24 fps"),
+        (
+            "2026-03-06T10:00:00Z",
+            "render notes\nthe CODEC broke on export",
+        ),
+    ] {
+        super::journal::plant_note(&dir, stamp, text);
+    }
+
+    let out = sb.ok(&["notes", "ID0001", "--grep", "codec"]);
+    assert!(
+        out.contains("render notes") && out.contains("CODEC broke"),
+        "{out}"
+    );
+    assert!(out.contains("1 note\n"), "{out}");
+
+    let out = sb.ok(&["notes", "ID0001", "--kind", "lesson"]);
+    assert!(
+        out.contains("ask for the stems") && out.contains("frame rate"),
+        "{out}"
+    );
+    assert!(!out.contains("never again"), "a mention is no kind:\n{out}");
+    assert!(out.contains("2 notes"), "{out}");
+
+    let out = sb.ok(&["notes", "ID0001", "--kind", "venture"]);
+    assert!(
+        out.contains("opened the account") && out.contains("1 note\n"),
+        "{out}"
+    );
+
+    let out = sb.ok(&["notes", "ID0001", "--kind", "nothing"]);
+    assert!(out.contains("(no notes match those filters)"), "{out}");
+}
+
+/// **`--until` keeps the whole of its prefix**, and with `--since` on the
+/// same day keeps that day alone. An undated note is left out under either
+/// bound and kept without one.
+#[test]
+fn notes_until_keeps_the_whole_of_its_prefix() {
+    let sb = Sandbox::new();
+    let dir = sb.plant_project(&sb.base, "proj", "ID0001");
+    let pinfo = dir.join("PROJECT_INFO.md");
+    let mut text = fs::read_to_string(&pinfo).unwrap();
+    text.push_str("\nthe undated note\n\n");
+    fs::write(&pinfo, text).unwrap();
+    for (stamp, text) in [
+        ("2026-04-30T23:00:00Z", "end of april"),
+        ("2026-05-01T08:00:00Z", "first of may"),
+        ("2026-05-31T23:59:00Z", "last of may"),
+        ("2026-06-01T00:00:00Z", "first of june"),
+    ] {
+        super::journal::plant_note(&dir, stamp, text);
+    }
+
+    let out = sb.ok(&["notes", "ID0001", "--until", "2026-05"]);
+    assert!(
+        out.contains("last of may") && out.contains("end of april"),
+        "{out}"
+    );
+    assert!(!out.contains("june") && !out.contains("undated"), "{out}");
+
+    let out = sb.ok(&[
+        "notes",
+        "ID0001",
+        "--since",
+        "2026-05-01",
+        "--until",
+        "2026-05-01",
+    ]);
+    assert!(
+        out.contains("first of may") && out.contains("1 note\n"),
+        "{out}"
+    );
+
+    let out = sb.ok(&["notes", "ID0001"]);
+    assert!(
+        out.contains("the undated note") && out.contains("5 notes"),
+        "{out}"
+    );
+
+    let err = sb.fails(&["notes", "ID0001", "--until", "2026-5"]);
+    assert!(
+        err.contains("--until needs a date like 2026-01-01"),
+        "{err}"
+    );
+}
+
+/// **`--json` is an array of the notes shown**, oldest first, each with its
+/// timestamp and whole text — the shape `show --json` gives its `notes` —
+/// and the filters and the limit apply to it.
+#[test]
+fn notes_json_is_the_array_of_the_notes_shown() {
+    let sb = Sandbox::new();
+    let dir = project_with_notes(&sb, 35);
+    super::journal::plant_note(&dir, "2026-12-01T10:00:00Z", "decision: one\nwhy it was");
+
+    let out = sb.ok(&["notes", "ID0001", "--json"]);
+    let rows: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 30, "{out}");
+    assert_eq!(rows[0]["text"], "note 7");
+    assert_eq!(rows[29]["text"], "decision: one\nwhy it was");
+    assert_eq!(rows[29]["timestamp"], "2026-12-01T10:00:00Z");
+
+    let out = sb.ok(&["notes", "ID0001", "--kind", "decision", "--json"]);
+    let rows: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1, "{out}");
+
+    let out = sb.ok(&["notes", "ID0001", "--grep", "nowhere", "--json"]);
+    assert_eq!(out.trim(), "[]");
+}
+
+/// A file saved with CRLF line endings reads the same: every note, the
+/// filters, no `\r` left in a note's text.
+#[test]
+fn notes_reads_a_crlf_file() {
+    let sb = Sandbox::new();
+    let dir = sb.plant_project(&sb.base, "proj", "ID0001");
+    let pinfo = dir.join("PROJECT_INFO.md");
+    let mut text = fs::read_to_string(&pinfo).unwrap();
+    text.push_str(
+        "\n- 2026-05-01T10:00:00Z — lesson: crlf one\n  second line\n\
+         - 2026-05-02T10:00:00Z — plain two\n",
+    );
+    fs::write(&pinfo, text.replace('\n', "\r\n")).unwrap();
+
+    let out = sb.ok(&["notes", "ID0001", "--kind", "lesson", "--json"]);
+    let rows: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(rows[0]["text"], "lesson: crlf one\nsecond line", "{out}");
+    let out = sb.ok(&["notes", "ID0001"]);
+    assert!(out.contains("2 notes") && !out.contains('\r'), "{out:?}");
+}

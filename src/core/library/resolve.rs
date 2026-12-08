@@ -1,9 +1,10 @@
 //! Turning a query into a project, and reading the library's highest ID.
 
 use anyhow::Result;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::core::config::Config;
+use crate::util::paths;
 
 use super::cache::*;
 use super::discovery::*;
@@ -31,7 +32,16 @@ pub enum Resolution {
     /// Several matches, in discovery order (newest first). The full list, not
     /// the truncated one the ambiguity *message* shows.
     Many(Vec<Project>),
+    /// The query is a path ([`is_path_query`]) and no project holds it: it is
+    /// outside every base, a base itself, a folder directly in a base that is
+    /// no project, or a path that cannot be read. `why` finishes the sentence
+    /// the refusal begins with.
+    NotInAProject { path: String, why: String },
 }
+
+/// What a project is, said when a path is not inside one.
+const WHAT_A_PROJECT_IS: &str =
+    "a project is a folder directly inside a base that holds PROJECT_INFO.md";
 
 /// Resolve a query against the library, reporting the candidates as data.
 ///
@@ -45,6 +55,9 @@ pub enum Resolution {
 /// all-digits string a legal complete ID; it sits *above* the prefix tier
 /// because otherwise `4` matches everything from ID0040 to ID0049.
 pub fn resolve_matches(cfg: &Config, query: &str) -> Resolution {
+    if is_path_query(query) {
+        return resolve_path(cfg, query);
+    }
     let projects = discover(cfg);
     if projects.is_empty() {
         return Resolution::NoProjects;
@@ -81,6 +94,154 @@ pub fn resolve_matches(cfg: &Config, query: &str) -> Resolution {
     }
 }
 
+/// Whether a query is a path rather than an id or a name: `.`, `..` or `~`,
+/// or one starting `./`, `../`, `/` or `~/`, and on Windows also `.\`, `..\`,
+/// `~\`, a drive (`C:\`, `C:/`) or `\\`. No id and no folder name a base can
+/// list starts that way, so the only queries this takes from the other tiers
+/// are a bare `.` and a bare `~`, which the name tier would match against
+/// every name holding the character.
+pub fn is_path_query(query: &str) -> bool {
+    path_query_for(query, cfg!(windows))
+}
+
+/// [`is_path_query`] by the rules of either system, so both are tested on
+/// each.
+fn path_query_for(query: &str, windows: bool) -> bool {
+    if query == "." || query == ".." || query == "~" {
+        return true;
+    }
+    if ["./", "../", "/", "~/"]
+        .iter()
+        .any(|p| query.starts_with(p))
+    {
+        return true;
+    }
+    if !windows {
+        return false;
+    }
+    if [".\\", "..\\", "~\\", "\\\\"]
+        .iter()
+        .any(|p| query.starts_with(p))
+    {
+        return true;
+    }
+    let b = query.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+}
+
+/// The project a path is inside: the folder on its way that is directly in
+/// a base, when discovery lists it as a project. Not "the nearest folder
+/// holding a `PROJECT_INFO.md`": a folder inside a project may hold a file
+/// of that name, and it is still the outer project's.
+///
+/// **The path is tried as typed before it is tried with its links
+/// followed.** As typed (`..` read as `cd` reads it, a relative path from
+/// the folder the shell names, [`paths::working_folder`]) it finds a
+/// project folder that is a link inside a base, which discovery lists by
+/// the link's own path; followed (`paths::canonical_in_time`, inside the
+/// deadline every typed path gets, so a mount that stopped answering is
+/// refused rather than waited on) it finds a project reached through a
+/// link outside the bases. Each is compared with every base under each
+/// spelling it has ([`base_spellings`]), and the **deepest** base that
+/// holds it wins, so a base inside another base keeps its own projects.
+fn resolve_path(cfg: &Config, query: &str) -> Resolution {
+    let not_in = |why: String| Resolution::NotInAProject {
+        path: query.to_string(),
+        why,
+    };
+    let typed = match whole_path(query) {
+        Ok(typed) => typed,
+        Err(err) => return not_in(format!("{err:#}")),
+    };
+    let followed = match paths::canonical_in_time(&typed) {
+        Ok(followed) => followed,
+        Err(err) => return not_in(format!("it cannot be read ({err})")),
+    };
+    let bases = base_spellings(cfg);
+    let projects = discover(cfg);
+    for path in [&typed, &followed] {
+        let Some((base, folder)) = deepest_base(&bases, path) else {
+            continue;
+        };
+        let found: Vec<Project> = projects
+            .iter()
+            .filter(|project| project.base == *base && project.path.file_name() == Some(folder))
+            .cloned()
+            .collect();
+        match found.len() {
+            0 => continue,
+            1 => return Resolution::One(Box::new(found.into_iter().next().expect("one"))),
+            _ => return Resolution::Many(found),
+        }
+    }
+    not_in(WHAT_A_PROJECT_IS.to_string())
+}
+
+/// Every base that answers, under each spelling a typed path may reach it
+/// by, paired with the form discovery lists its projects under: that form
+/// itself, and the base as configured when a link makes the two differ.
+fn base_spellings(cfg: &Config) -> Vec<(PathBuf, PathBuf)> {
+    let answering = cfg.answering_bases();
+    let mut spellings: Vec<(PathBuf, PathBuf)> = answering
+        .iter()
+        .map(|base| (base.clone(), base.clone()))
+        .collect();
+    for configured in cfg.base_candidates() {
+        let Ok(configured) = crate::core::config::expand_base_path(&configured.to_string_lossy())
+        else {
+            continue;
+        };
+        if let Ok(base) = paths::canonical_in_time(&configured)
+            && base != configured
+            && answering.contains(&base)
+        {
+            spellings.push((paths::lexically_normal(&configured), base));
+        }
+    }
+    spellings
+}
+
+/// The base holding `path` under the most components, and the name of the
+/// folder directly in it on the way to `path`.
+fn deepest_base<'a>(
+    bases: &'a [(PathBuf, PathBuf)],
+    path: &'a Path,
+) -> Option<(&'a PathBuf, &'a std::ffi::OsStr)> {
+    bases
+        .iter()
+        .filter_map(|(spelling, base)| {
+            let rest = path.strip_prefix(spelling).ok()?;
+            match rest.components().next()? {
+                std::path::Component::Normal(folder) => {
+                    Some((spelling.components().count(), base, folder))
+                }
+                _ => None,
+            }
+        })
+        .max_by_key(|(depth, ..)| *depth)
+        .map(|(_, base, folder)| (base, folder))
+}
+
+/// A typed path made absolute, as typed: `~` and `~/…` from the home folder,
+/// a relative one from the working folder, `.` and `..` read by their text.
+fn whole_path(query: &str) -> Result<PathBuf> {
+    let path = if query == "~" || query.starts_with("~/") || query.starts_with("~\\") {
+        let home = paths::home_dir()
+            .ok_or_else(|| anyhow::anyhow!("'~' cannot be read: no home folder is set"))?;
+        match query.get(2..) {
+            Some(rest) if !rest.is_empty() => home.join(rest),
+            _ => home,
+        }
+    } else if Path::new(query).is_absolute() {
+        PathBuf::from(query)
+    } else {
+        paths::working_folder()
+            .map_err(|err| anyhow::anyhow!("the working folder cannot be read ({err})"))?
+            .join(query)
+    };
+    Ok(paths::lexically_normal(&path))
+}
+
 /// A name as a query compares it: lowercase, with a space, `_` or `-` all the
 /// same separator — a transform wrote `Cloud_One` for the `Cloud One` that was
 /// typed, and typing it again has to find it.
@@ -112,7 +273,13 @@ pub fn resolve(cfg: &Config, query: &str) -> Result<Project> {
         Resolution::NoMatch => Err(no_match_error(query)),
         Resolution::One(project) => Ok(*project),
         Resolution::Many(candidates) => Err(ambiguous_error(query, &candidates)),
+        Resolution::NotInAProject { path, why } => Err(not_in_a_project_error(&path, &why)),
     }
+}
+
+/// The query was a path, and no project holds it.
+pub(crate) fn not_in_a_project_error(path: &str, why: &str) -> anyhow::Error {
+    anyhow::anyhow!("'{path}' is not inside a project: {why}")
 }
 
 /// The library is empty.
@@ -250,4 +417,48 @@ pub fn reindex(cfg: &Config) -> usize {
         }
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_query_for;
+
+    /// Which queries are paths, by the rules of each system, on both.
+    #[test]
+    fn a_query_is_a_path_only_when_it_starts_like_one() {
+        let table: &[(&str, bool, bool)] = &[
+            // query, a path on unix, a path on Windows
+            (".", true, true),
+            ("..", true, true),
+            ("./sub", true, true),
+            ("../x", true, true),
+            ("/mnt/projects/a", true, true),
+            ("~/Projects/x", true, true),
+            (".\\sub", false, true),
+            ("..\\x", false, true),
+            ("~\\x", false, true),
+            ("C:\\Projects\\x", false, true),
+            ("c:/Projects/x", false, true),
+            ("\\\\server\\share", false, true),
+            ("ID0047", false, false),
+            ("47", false, false),
+            ("lullaby", false, false),
+            (".hidden", false, false),
+            ("..x", false, false),
+            ("~x", false, false),
+            ("~", true, true),
+            ("C:", false, false),
+            ("C:x", false, false),
+            ("my.project", false, false),
+            ("", false, false),
+        ];
+        for (query, unix, windows) in table {
+            assert_eq!(path_query_for(query, false), *unix, "{query:?} on unix");
+            assert_eq!(
+                path_query_for(query, true),
+                *windows,
+                "{query:?} on Windows"
+            );
+        }
+    }
 }

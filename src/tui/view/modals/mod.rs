@@ -70,6 +70,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) -> Option<Position> {
             render_activity(app, activity, frame, area);
             None
         }
+        Modal::Notes(view) => render_notes(app, view, frame, area),
         Modal::Message {
             title,
             lines,

@@ -261,7 +261,7 @@ enum Commands {
     /// Start the configured agent in a project's folder
     #[command(
         after_help = "Runs the `agent` config key — one shell line, as a post-create command\n\
-        is: `claude`, `codex --full-auto`, `claude 'read PROJECT_INFO.md first'` —\n\
+        is: `claude`, `codex --full-auto`, `claude \"$(fastf peek .)\"` —\n\
         with the project as its working folder and FASTF_PROJECT_PATH set, in\n\
         the terminal this was typed in, and exits with the agent's status. From\n\
         a desktop launcher it opens a terminal window and runs there.\n\n\
@@ -814,19 +814,23 @@ enum Commands {
         json: bool,
     },
 
-    /// Print a short summary of one project without opening its folder
+    /// The page to read first about one project, without opening its folder
     #[command(
         after_help = "The next open todo and its owner, how many todos are open\n\
         and done, which programs are working in the folder right now, the newest\n\
         file under it, the repository's branch and last commit when the folder is\n\
-        one, the last note, and how long the project has been quiet. `fastf show`\n\
-        prints everything fastf knows about the project.\n\n\
+        one, and how long the project has been quiet. Then from the notes: the\n\
+        undated note at the top, the latest decisions and lessons (notes that\n\
+        start `decision:` or `lesson:`) and the last three notes, each with the\n\
+        command that shows the rest. The page stays short however long the\n\
+        journal is. `fastf show` prints everything fastf knows about the project.\n\n\
         Examples:\n  \
             fastf peek ID0047\n  \
-            fastf peek lullaby"
+            fastf peek lullaby\n  \
+            fastf peek .                  # the project this folder is in"
     )]
     Peek {
-        /// Project ID (e.g. ID0047), ID number, ID prefix, or name substring
+        /// Project ID (e.g. ID0047), ID number, ID prefix, name substring, or a path inside the project (`.`)
         query: String,
     },
 

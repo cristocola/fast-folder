@@ -261,3 +261,14 @@ fn the_desk_and_a_peek_are_not_held_up() {
     let peek = done(&library, &["peek", "ID0007"]);
     assert!(peek.stdout.contains("ID0007"), "{}", peek.stdout);
 }
+
+/// A path names its project without a look into the base that does not
+/// answer: `fastf peek <a folder in a live base>`.
+#[test]
+fn a_peek_by_path_is_not_held_up() {
+    let library = library();
+    let inside = library.project.join("renders");
+    fs::create_dir_all(&inside).unwrap();
+    let peek = done(&library, &["peek", &inside.display().to_string()]);
+    assert!(peek.stdout.contains("ID0007"), "{}", peek.stdout);
+}

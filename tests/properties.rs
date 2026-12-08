@@ -691,3 +691,136 @@ proptest! {
         }
     }
 }
+
+/// A note's text as a hand or an agent might leave it: hostile characters,
+/// a long line, wide characters, many lines, or a kind before a colon.
+fn note_text() -> impl Strategy<Value = String> {
+    prop_oneof![
+        2 => hostile_text(),
+        1 => "(?s).{0,120}",
+        1 => (1usize..400).prop_map(|n| "漢".repeat(n)),
+        1 => (1usize..2000).prop_map(|n| "e\u{301}".repeat(n)),
+        1 => prop::collection::vec(".{0,30}", 1..40).prop_map(|lines| lines.join("\n")),
+        2 => (
+            prop::sample::select(&["decision", "lesson", "Lesson", "venture B03", "note"][..]),
+            ".{0,200}",
+        )
+            .prop_map(|(kind, rest)| format!("{kind}: {rest}")),
+    ]
+}
+
+/// A timestamp as fastf writes one.
+fn stamp() -> impl Strategy<Value = String> {
+    (
+        2000u32..2100,
+        1u32..13,
+        1u32..29,
+        0u32..24,
+        0u32..60,
+        0u32..60,
+    )
+        .prop_map(|(y, mo, d, h, mi, s)| format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z"))
+}
+
+proptest! {
+    /// Which notes match is asked of whatever a file holds, so the filter
+    /// and the kind reader never panic, whatever the text, the timestamp or
+    /// the question.
+    #[test]
+    fn the_note_filter_never_panics(
+        text in note_text(),
+        timestamp in prop::option::of(prop_oneof![stamp(), hostile_text()]),
+        since in prop::option::of(hostile_text()),
+        until in prop::option::of(hostile_text()),
+        grep in prop::option::of(hostile_text()),
+        kind in prop::option::of(hostile_text()),
+    ) {
+        let note = body::Note { timestamp: timestamp.clone(), text: text.clone() };
+        let filter = body::NoteFilter::new(since, until, grep, kind);
+        let _ = filter.keeps(&note);
+        let _ = filter.keeps_event(timestamp.as_deref().unwrap_or(""), &text);
+        let _ = body::kind_of(&text);
+    }
+
+    /// `since` and `until` are the plain comparisons they say: a stamp is
+    /// kept by `since` when it sorts at or after it, and by `until` when its
+    /// first characters, as many as the bound has, sort at or before it.
+    #[test]
+    fn since_and_until_agree_with_a_naive_comparison(
+        ts in stamp(),
+        other in stamp(),
+        cut in prop::sample::select(&[4usize, 7, 10, 13, 20][..]),
+    ) {
+        let bound = other[..cut].to_string();
+        let note = body::Note { timestamp: Some(ts.clone()), text: "x".into() };
+        let since = body::NoteFilter::new(Some(bound.clone()), None, None, None);
+        prop_assert_eq!(since.keeps(&note), ts.as_str() >= bound.as_str());
+        let until = body::NoteFilter::new(None, Some(bound.clone()), None, None);
+        prop_assert_eq!(until.keeps(&note), &ts[..cut] <= bound.as_str());
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    /// A note fastf appends as `<kind>: …` reads back as that kind, so the
+    /// writer and the kind reader agree.
+    #[test]
+    fn a_note_written_as_a_kind_reads_back_as_that_kind(
+        kind in "[a-zA-Z]{2,20}",
+        rest in words(),
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("PROJECT_INFO.md");
+        std::fs::write(&path, "---\nid: ID0001\ntemplate: general\n---\n\n## Notes\n").unwrap();
+        body::append_journal_entry(&path, &format!("{kind}: {rest}")).unwrap();
+        let notes = project_info::read_journal_entries(dir.path()).unwrap();
+        prop_assert_eq!(notes.len(), 1);
+        prop_assert_eq!(body::kind_of(&notes[0].text), Some(kind.as_str()));
+    }
+
+    /// **`fastf peek` is always short**: whatever the project holds — no
+    /// notes or six hundred, hostile text, long and wide lines, notes of
+    /// many lines, a long id, name, path and description — the page is at
+    /// most 6,000 characters and 40 lines, and no line is wider than its
+    /// limit. An agent tool passes on only so much of what a command prints.
+    #[test]
+    fn the_peek_page_is_always_short(
+        notes in prop::collection::vec(
+            (prop::option::weighted(0.95, stamp()), note_text()),
+            0..600,
+        ),
+        undated in prop::option::of(note_text()),
+        id in prop_oneof![Just("ID0047".to_string()), hostile_text(), ".{0,300}"],
+        name in prop_oneof![Just("Lullaby".to_string()), ".{0,300}"],
+        description in ".{0,400}",
+        todo in note_text(),
+    ) {
+        use fastf::cli::peek::{Facts, LINE_COLUMNS, Line, Look, PAGE_CHARS, PAGE_LINES, page};
+        let mut all: Vec<body::Note> = Vec::new();
+        if let Some(text) = undated {
+            all.push(body::Note { timestamp: None, text });
+        }
+        all.extend(notes.into_iter().map(|(timestamp, text)| body::Note { timestamp, text }));
+        let path = format!("/mnt/projects/{}", "deep/".repeat(60));
+        let lines = page(&Facts {
+            id: &id,
+            name: &name,
+            path: &path,
+            description: &description,
+            rows: vec![
+                ("next todo", Line(vec![(Look::Plain, todo)])),
+                ("todos", Line(vec![(Look::Plain, "3 open · 9 done".into())])),
+            ],
+            notes: &all,
+        });
+        let text: String = lines.iter().map(|l| format!("{}\n", l.text())).collect();
+        prop_assert!(lines.len() <= PAGE_LINES, "{} lines", lines.len());
+        prop_assert!(text.chars().count() <= PAGE_CHARS, "{} characters", text.chars().count());
+        for line in &lines {
+            let columns = unicode_width::UnicodeWidthStr::width(line.text().as_str());
+            prop_assert!(columns <= LINE_COLUMNS, "{} columns: {:?}", columns, line.text());
+            prop_assert!(!line.text().contains(['\n', '\r']), "{:?}", line.text());
+        }
+    }
+}

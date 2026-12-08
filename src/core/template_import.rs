@@ -176,6 +176,7 @@ fn scan_dir_at(
         if file_type.is_dir() {
             let name = display_name.into_owned();
             crate::core::validated::SafeRelativePath::parse(&name)?;
+            refuse_unportable(root, &path)?;
             plan.folders += 1;
             let children = scan_dir_at(root, &path, depth + 1, bundle_assets, plan)?;
             folders.push(FolderNode { name, children });
@@ -184,6 +185,24 @@ fn scan_dir_at(
         }
     }
     Ok(folders)
+}
+
+/// Refuse a folder or file whose name Windows cannot hold: a template made
+/// from it would have every create refuse that entry.
+fn refuse_unportable(root: &Path, path: &Path) -> Result<()> {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy())
+        .unwrap_or_default();
+    if let Some(why) = crate::core::naming::windows_refuses(&name) {
+        let relative = path.strip_prefix(root).unwrap_or(path);
+        bail!(
+            "'{}' in the source folder cannot become part of a template, because Windows \
+             cannot open it: {why}. Rename it, or move it out of the folder",
+            relative.to_string_lossy().replace('\\', "/")
+        );
+    }
+    Ok(())
 }
 
 fn classify_file(
@@ -204,6 +223,7 @@ fn classify_file(
         .to_path_buf();
     let portable = relative.to_string_lossy().replace('\\', "/");
     crate::core::validated::SafeRelativePath::parse(&portable)?;
+    refuse_unportable(root, path)?;
     if crate::core::project_info::path_is_reserved(&portable)
         || crate::core::provisioning::path_is_reserved(&portable)
     {
@@ -443,5 +463,34 @@ mod tests {
         // Nested is fine — the reservation is root-only.
         let nested = classified("docs/PROJECT_INFO.md", b"notes\n", false);
         assert_eq!(nested.text_files.len(), 1);
+    }
+
+    /// A folder or file Windows cannot open is named by the scan — the
+    /// preview's and the run's alike — and no template is written: every
+    /// project made from it would be refused that entry.
+    #[cfg(unix)]
+    #[test]
+    fn a_name_windows_cannot_open_is_named_by_the_scan() {
+        let (_guard, sandbox) = crate::util::test_env::EnvGuard::sandbox();
+        for (path, named) in [("notes.", "'notes.'"), ("aux/brief.md", "'aux'")] {
+            let source = sandbox.path().join("source");
+            let _ = fs::remove_dir_all(&source);
+            let file = source.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, "text\n").unwrap();
+            fs::write(source.join("README.md"), "# {name}\n").unwrap();
+
+            let said = format!("{:#}", super::scan(&source, false).unwrap_err());
+            assert!(said.contains(named), "{path}: {said}");
+            let said = format!(
+                "{:#}",
+                super::from_folder(&source, "unportable", false, false).unwrap_err()
+            );
+            assert!(said.contains(named), "{path}: {said}");
+            assert!(
+                !crate::util::paths::template_dir("unportable").exists(),
+                "{path}"
+            );
+        }
     }
 }

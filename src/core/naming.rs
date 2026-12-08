@@ -247,10 +247,54 @@ const RESERVED_DEVICE_NAMES: &[&str] = &[
     "CONOUT$",
 ];
 
-fn is_reserved_device_name(stem: &str) -> bool {
+// **The Windows rules for one name, written once.** `sanitize_name` repairs a
+// name by them and `windows_refuses` refuses one by them; a second list
+// anywhere would let the two drift, and a name fastf repairs one way it would
+// then refuse another.
+
+/// A character no Windows file or folder name may hold: the separators and
+/// wildcards Win32 reserves, and the control characters.
+fn illegal_on_windows(c: char) -> bool {
+    matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20
+}
+
+/// The characters Windows strips from the end of a name, so a name ending in
+/// one lands on disk as another name.
+const STRIPPED_AT_THE_END: [char; 2] = [' ', '.'];
+
+/// The part of `name` before its first dot, when that is a reserved device
+/// name: Windows reserves `AUX` and `aux.md` alike.
+fn reserved_stem(name: &str) -> Option<&str> {
+    let stem = name.split('.').next().unwrap_or(name);
     RESERVED_DEVICE_NAMES
         .iter()
         .any(|reserved| stem.eq_ignore_ascii_case(reserved))
+        .then_some(stem)
+}
+
+/// Why Windows cannot hold `name` as a file or folder name, in words, or
+/// `None` when it can. `name` is one component, never a path.
+///
+/// Asked on every platform: a base is often a drive Windows reads too, and
+/// a name it cannot open there is a file nobody on Windows can open, copy
+/// or delete.
+pub fn windows_refuses(name: &str) -> Option<String> {
+    if let Some(c) = name.chars().find(|&c| illegal_on_windows(c)) {
+        return Some(if (c as u32) < 0x20 {
+            "it holds a control character, which Windows does not allow in a name".to_string()
+        } else {
+            format!("it holds '{c}', which Windows does not allow in a name")
+        });
+    }
+    if name.ends_with(STRIPPED_AT_THE_END) {
+        return Some(
+            "it ends in a dot or a space, which Windows strips, so it would land as another name"
+                .to_string(),
+        );
+    }
+    reserved_stem(name).map(|stem| {
+        format!("'{stem}' is a device name Windows reserves, with or without an extension")
+    })
 }
 
 /// Sanitize a string for use as a folder/file name component.
@@ -268,24 +312,19 @@ fn is_reserved_device_name(stem: &str) -> bool {
 /// Applied on every platform, not only Windows: a project created on Linux and
 /// later opened on Windows needs a name that works in both places, and a
 /// template should not produce different folder names depending on where it runs.
+/// What it returns, when not empty, is a name [`windows_refuses`] accepts.
 pub fn sanitize_name(s: &str) -> String {
     let replaced: String = s
         .chars()
-        .map(|c| match c {
-            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-            // Illegal in names on Windows, unreadable everywhere else.
-            c if (c as u32) < 0x20 => '_',
-            c => c,
-        })
+        .map(|c| if illegal_on_windows(c) { '_' } else { c })
         .collect();
 
     // Doing the trim here keeps the recorded name and the name on disk
     // identical. It also reduces ".." to the empty string, which callers such as
     // `rename_project_inner` already reject.
-    let trimmed = replaced.trim_end_matches([' ', '.']);
+    let trimmed = replaced.trim_end_matches(STRIPPED_AT_THE_END);
 
-    let stem = trimmed.split('.').next().unwrap_or(trimmed);
-    if is_reserved_device_name(stem) {
+    if let Some(stem) = reserved_stem(trimmed) {
         // `CON` → `CON_`, `CON.txt` → `CON_.txt`.
         return format!("{}_{}", stem, &trimmed[stem.len()..]);
     }
@@ -455,6 +494,44 @@ mod tests {
         assert_eq!(sanitize_name("bad\u{0}name"), "bad_name");
         assert_eq!(sanitize_name("tab\tname"), "tab_name");
         assert_eq!(sanitize_name("nl\nname"), "nl_name");
+    }
+
+    /// The repair and the refusal read one set of rules: what `sanitize_name`
+    /// leaves is never refused, and what it changes was.
+    #[test]
+    fn windows_refuses_exactly_what_sanitize_repairs() {
+        for input in [
+            "aux.md",
+            "a:b.txt",
+            "notes.",
+            "notes ",
+            "COM1",
+            "con",
+            "CONOUT$",
+            "tab\tname",
+            "what?",
+            "pipe|name",
+            "Release v1.2.3",
+            "CONTENT",
+            "COM10",
+            " Draft",
+            "Ünïcödé",
+        ] {
+            let repaired = sanitize_name(input);
+            assert_eq!(
+                windows_refuses(&repaired),
+                None,
+                "{input:?} -> {repaired:?}"
+            );
+            assert_eq!(
+                windows_refuses(input).is_some(),
+                repaired != input,
+                "{input:?}"
+            );
+        }
+        assert!(windows_refuses("aux.md").unwrap().contains("'aux'"));
+        assert!(windows_refuses("a:b.txt").unwrap().contains("':'"));
+        assert!(windows_refuses("notes.").unwrap().contains("ends in a dot"));
     }
 
     #[test]

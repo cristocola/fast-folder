@@ -150,6 +150,8 @@ Two interpolation rules are worth knowing:
 
 Templates always use `/` as the path separator, on every platform. fastf translates to `\` on Windows at runtime. Path escape guards reject empty and dot components, `..`, absolute paths, and drive letters when a template loads, after tokens are interpolated, and again at the write boundary. That means a safe-looking declaration cannot escape through a variable or custom date format that renders as `..`.
 
+Every folder and file name a template would create is also held to the rules Windows puts on a name, on every platform, because a base is often a drive Windows reads too: no `< > : " \ | ? *` or control character, no trailing dot or space, and no device name such as `CON`, `AUX` or `COM1`, with or without an extension (`aux.md`). The check runs on the name with its tokens filled in, so `COM{n}.txt` with `n` = `1` is caught too. A preview, a create and an apply all refuse such an entry by name before anything is written; rename it in the template. `exclude`d files are never written, so they are not asked.
+
 ## The guide
 
 Press `H` on the templates tab or anywhere in the builder and Fast Folder
@@ -244,7 +246,7 @@ fastf template from-folder ./my-project my-template
 fastf template from-folder ./delivery-kit client-kit --bundle-assets
 ```
 
-From the guided app it is `T` then `I`: a form for the source folder, the slug and the two decisions, and then a preview of the scan — the folders, the files, and every asset with its size and the total — before anything is written. Text files become editable template files. With `--bundle-assets`, binary and large files are copied into the template byte for byte (fastf confirms the total size first). The project's own `PROJECT_INFO.md` is skipped, since fastf owns that file.
+From the guided app it is `T` then `I`: a form for the source folder, the slug and the two decisions, and then a preview of the scan — the folders, the files, and every asset with its size and the total — before anything is written. Text files become editable template files. With `--bundle-assets`, binary and large files are copied into the template byte for byte (fastf confirms the total size first). The project's own `PROJECT_INFO.md` is skipped, since fastf owns that file. A folder or file whose name Windows cannot open (see above) stops the scan with its name, in the preview and the run alike; rename it or move it out of the folder first.
 
 ## Reserved filename
 

@@ -78,6 +78,15 @@ run's file list and its previews all read it. A preview must never iterate
 substituted, breaking `docs/cli.md`'s promise that the preview is built by the
 code that commits.
 
+**A name Windows cannot hold is refused by name, on every platform**
+(`naming::windows_refuses`, the one statement of those rules; `sanitize_name`
+repairs by the same helpers). `assets::require_portable` asks it of every
+planned entry something writes, the name as rendered, and
+`require_portable_names` of each `structure:` folder: `plan` (so the preview and
+the create), `apply_plan_resolved` (so apply and its preview), and the writes
+themselves before their first file. The from-folder scan refuses such a name
+too, or the template it made would be refused at every create.
+
 It yields one `PlannedEntry` per walked entry, `Skipped` included, so anything
 counting entries (a failpoint, a progress bar) sees them all. It is **infallible**
 policy, and each caller keeps its own `SafeRelativePath` check, which is

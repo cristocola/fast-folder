@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 
 use fastf::core::{library, naming, project_info};
 
+mod common;
+use common::Sandbox;
+
 /// A discoverable project folder, so `library` functions have something real.
 ///
 /// `folder` is **single-quoted** in the frontmatter. A plain YAML scalar may not
@@ -226,6 +229,151 @@ fn non_ascii_names_round_trip_through_discovery() {
     let renamed = library::rename_project_unlocked(target, "Ünïcödé_renamed").unwrap();
     assert_eq!(renamed.name, "Ünïcödé_renamed");
     assert!(renamed.path.is_dir());
+}
+
+/// A template `slug` whose `structure:` holds the folder `folder`, if any,
+/// and whose `files/` holds the file `file`, if any, beside a README. Its
+/// variables are `name`, and `n`, which a name can be made of.
+fn template_with(sb: &Sandbox, slug: &str, folder: Option<&str>, file: Option<&str>) {
+    let dir = sb.install.join("templates").join(slug);
+    fs::create_dir_all(dir.join("files")).unwrap();
+    let structure = folder
+        .map(|name| format!("structure:\n  - name: '{name}'\n"))
+        .unwrap_or_default();
+    fs::write(
+        dir.join("template.yaml"),
+        format!(
+            "name: Names\nslug: {slug}\nnaming_pattern: \"{{id}}_{{name}}\"\n\
+             id:\n  prefix: N\n  digits: 4\n\
+             variables:\n  - slug: name\n    label: Name\n    type: text\n\
+             \x20   required: true\n    transform: none\n\
+             \x20 - slug: n\n    label: N\n    type: text\n\
+             \x20   required: false\n    transform: none\n{structure}"
+        ),
+    )
+    .unwrap();
+    fs::write(dir.join("files/README.md"), "{name}\n").unwrap();
+    if let Some(file) = file {
+        fs::write(dir.join("files").join(file), "{name}\n").unwrap();
+    }
+}
+
+/// Each template name Windows cannot open is refused by name at the
+/// preview, the create and the apply alike, before anything is written:
+/// a base is often a drive Windows reads too. The literal file names exist
+/// only where the system lets a template hold them; a folder is declared
+/// in `template.yaml` and a name a variable makes is legal on disk, so
+/// those run everywhere. (`a:b.txt` reads as a drive letter, which a
+/// template is refused for when it loads.)
+#[test]
+fn a_template_name_windows_cannot_open_is_refused_before_anything_is_written() {
+    let mut cases: Vec<(&str, Option<&str>, Option<&str>, &str)> = vec![
+        ("dev-folder", Some("COM1"), None, "'COM1'"),
+        ("colon-folder", Some("take:2.txt"), None, "'take:2.txt'"),
+        ("dot-folder", Some("notes."), None, "'notes.'"),
+        ("aux-folder", Some("aux.md"), None, "'aux.md'"),
+        ("made-by-a-value", None, Some("COM{n}.txt"), "'COM1.txt'"),
+    ];
+    if cfg!(unix) {
+        cases.extend([
+            ("aux-file", None, Some("aux.md"), "'aux.md'"),
+            ("colon-file", None, Some("take:2.txt"), "'take:2.txt'"),
+            ("dot-file", None, Some("notes."), "'notes.'"),
+        ]);
+    }
+    let sb = Sandbox::new();
+    for (slug, folder, file, named) in cases {
+        template_with(&sb, slug, folder, file);
+        let target = sb.tmp.path().join(format!("apply-{slug}"));
+        fs::create_dir(&target).unwrap();
+        let target = target.display().to_string();
+        for args in [
+            vec!["new", slug, "--name=Shoot", "--n=1", "--dry-run"],
+            vec![
+                "new",
+                slug,
+                "--name=Shoot",
+                "--n=1",
+                "--yes",
+                "--no-preview",
+            ],
+            vec!["apply", slug, &target, "--name=Shoot", "--n=1", "--dry-run"],
+            vec!["apply", slug, &target, "--name=Shoot", "--n=1", "--yes"],
+        ] {
+            let said = sb.fails(&args);
+            assert!(
+                said.contains(named) && said.contains("Windows cannot open"),
+                "`fastf {}` said: {said}",
+                args.join(" ")
+            );
+        }
+        let in_the_base: Vec<_> = fs::read_dir(&sb.base)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        assert!(in_the_base.is_empty(), "{slug}: {in_the_base:?}");
+        assert_eq!(
+            fs::read_dir(&target).unwrap().count(),
+            0,
+            "{slug}: the apply wrote into its target"
+        );
+    }
+    assert_eq!(sb.local_counter(), 0, "no number was minted");
+}
+
+/// Every name the shipped templates would create — the two a first run
+/// installs and the gallery in `examples/templates/` — is one Windows can
+/// open, before its tokens are filled in.
+#[test]
+fn no_shipped_template_holds_a_name_windows_cannot_open() {
+    fn names_under(root: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(root) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            out.push(entry.file_name().to_string_lossy().into_owned());
+            if entry.file_type().unwrap().is_dir() {
+                names_under(&entry.path(), out);
+            }
+        }
+    }
+    fn folder_names(nodes: &[fastf::core::template::FolderNode], out: &mut Vec<String>) {
+        for node in nodes {
+            out.extend(node.name.split('/').map(str::to_string));
+            folder_names(&node.children, out);
+        }
+    }
+    let sb = Sandbox::new();
+    let bundled = sb.install.join("templates");
+    let gallery = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/templates");
+    let mut templates = 0;
+    for root in [bundled, gallery] {
+        for entry in fs::read_dir(&root).unwrap().flatten() {
+            let template = fastf::core::template::Template::load_with(
+                &entry.path().join("template.yaml"),
+                fastf::core::template::FileBuffer::Skip,
+            )
+            .unwrap_or_else(|error| panic!("{}: {error:#}", entry.path().display()));
+            let mut names = Vec::new();
+            folder_names(&template.structure, &mut names);
+            names_under(&entry.path().join("files"), &mut names);
+            for name in names {
+                assert_eq!(
+                    naming::windows_refuses(&name),
+                    None,
+                    "{}: {name:?}",
+                    entry.path().display()
+                );
+            }
+            templates += 1;
+        }
+    }
+    assert!(
+        templates >= 10,
+        "the bundled pair and the gallery: {templates}"
+    );
 }
 
 // ---------------------------------------------------------------------------

@@ -78,7 +78,7 @@ Windows reserves a handful of names and quietly rewrites others, so fastf adjust
 | `Draft.` or `Draft ` | `Draft` | Windows drops trailing dots and spaces, so the folder would not match the name fastf recorded. |
 | control characters | `_` | Illegal in Windows filenames. |
 
-These rules run on every platform, not just Windows, so a project created on Linux still opens here.
+These rules run on every platform, not just Windows, so a project created on Linux still opens here. The files and folders a template creates are held to the same rules, but refused by name rather than adjusted ([templates.md](templates.md)).
 
 ## Editing templates in Notepad
 

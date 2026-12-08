@@ -472,6 +472,15 @@ so a todo ticked by an agent moves its project to the right group without a
 keypress, and the `active` column follows the processes the same way. F5
 asks at once.
 
+The project under the cursor holds its place. Tick its todo, add a note or a
+tag, or let an agent change its record, and its line stays in the group and
+on the screen row where it was, showing the new next todo, counts and age;
+the other lines move around it. It goes to the group its record now puts it
+in when you let it go: when the cursor moves to another project, when the
+order, a filter, the query, the hat or the bases' view changes, on F5, and
+when you come back to the desk. Moving into the pane and back does not let
+it go.
+
 `fastf desk` on a terminal opens the app on this tab, carrying its flags:
 `--mine`, `--owner`, `--no-owner` or `--no-open-todos` as the group shown
 alone, `--order`, `--as` as the hat for the run, `--random` as `z`. A bare

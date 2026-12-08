@@ -347,3 +347,323 @@ fn the_journal_page_lists_what_happened_with_a_rule_where_you_last_looked() {
     assert!(rows[0].starts_with("2026-01-13  "), "{rows:?}");
     assert_eq!(rows[0].find("ID0"), rows[1].find("ID0"), "{rows:?}");
 }
+
+/// The group the card at `path` sits under, read from the rows.
+fn group_of(app: &App, path: &Path) -> Option<Assignee> {
+    let at = app
+        .desk
+        .rows
+        .iter()
+        .position(|row| row.path() == Some(path))?;
+    app.desk.rows[..at].iter().rev().find_map(|row| match row {
+        DeskRow::Heading { group, .. } => Some(group.clone()),
+        DeskRow::Card { .. } => None,
+    })?
+}
+
+/// The cursor's line in the window: what the eye sees as "where it is".
+fn line(app: &App) -> usize {
+    app.desk.selected.unwrap() - app.desk.offset
+}
+
+/// The card under the cursor with every todo ticked and its record just
+/// written, as a re-read after a tick, or the ten-second check, lands it.
+fn ticked_record(app: &App) -> (PathBuf, fastf::tui::app::data::ProjectDetail) {
+    let path = app.desk.selected_path().unwrap().to_path_buf();
+    let mut rec = app.details[&path].clone();
+    rec.todos.iter_mut().for_each(|t| t.done = true);
+    rec.touched = Some("2026-01-20T09:59:00Z".into());
+    (path, rec)
+}
+
+/// The rows a fresh grouping of the current records gives, as paths under
+/// headings: what the desk shows once nothing is held.
+fn natural_rows(app: &App) -> Vec<Option<PathBuf>> {
+    let mut fresh = fastf::tui::app::desk::DeskState::default();
+    fresh.order = app.desk.order;
+    fresh.filter = app.desk.filter.clone();
+    fresh.rebuild(
+        &app.library,
+        &app.details,
+        &app.working,
+        app.hat().as_deref(),
+    );
+    fresh
+        .rows
+        .iter()
+        .map(|row| row.path().map(Path::to_path_buf))
+        .collect()
+}
+
+fn rows_as_paths(app: &App) -> Vec<Option<PathBuf>> {
+    app.desk
+        .rows
+        .iter()
+        .map(|row| row.path().map(Path::to_path_buf))
+        .collect()
+}
+
+/// **A record change to the cursor's card moves neither the card nor the
+/// cursor**: the tick that made it "no open todos" and "just touched" would
+/// re-sort it into another group, and the project being worked on would
+/// leave the line it was read on.
+#[test]
+fn a_record_change_to_the_cursors_card_leaves_it_where_it_is() {
+    let mut app = desk_fixture(12, 80, 24);
+    press(&mut app, Key::ch('j'));
+    let (at, off) = (app.desk.selected, app.desk.offset);
+    let group = app.desk.selected_group();
+    let (path, rec) = ticked_record(&app);
+    let _ = update(&mut app, Msg::Details(vec![(path.clone(), rec)]));
+    assert_eq!((app.desk.selected, app.desk.offset), (at, off));
+    assert_eq!(app.desk.selected_path(), Some(path.as_path()));
+    assert_eq!(
+        app.desk.selected_group(),
+        group,
+        "the card stays in its group"
+    );
+    // The row says what the record says now: nothing left to do.
+    let card = app.desk.selected_card().unwrap();
+    assert_eq!((card.open, card.next_todo.is_none()), (0, true));
+}
+
+/// The same through the keys: into the pane, Enter on the first todo, the
+/// tick's answer and its re-read landing. The card stays on its line, in its
+/// group, and its row shows the next todo the record has now.
+#[test]
+fn a_todo_ticked_in_the_pane_keeps_the_card_on_its_line() {
+    use crate::pane_editor::{go_to, sent};
+    use fastf::tui::app::pane::PaneRow;
+    let mut app = desk_fixture(12, 80, 16);
+    // The first card of @claude: its next todo is the agent's, the one after
+    // it nobody's, so the tick would carry it to `no owner`.
+    while app.desk.selected_group() != Some(Assignee::Owner("claude".into())) {
+        press(&mut app, Key::ch('j'));
+    }
+    press(&mut app, Key::ch('j'));
+    let (at, off) = (app.desk.selected, app.desk.offset);
+    let path = app.desk.selected_path().unwrap().to_path_buf();
+    press(&mut app, Key::plain(KeyCode::Right));
+    assert_eq!(app.focus, Focus::Detail);
+    go_to(&mut app, |row| {
+        matches!(row, PaneRow::Todo { ordinal: 2, .. })
+    });
+    let effects = press(&mut app, Key::plain(KeyCode::Enter));
+    assert!(
+        matches!(sent(&effects), Some(Action::ToggleTodo { ordinal: 2, .. })),
+        "{effects:?}"
+    );
+    let id = app.busy_id.expect("the tick is running");
+    let effects = update(
+        &mut app,
+        Msg::ActionDone {
+            id,
+            outcome: Ok(Box::new(fastf::tui::effect::ActionOutcome::new(
+                ListChange::DetailOnly { path: path.clone() },
+                "Todo done.",
+            ))),
+        },
+    );
+    assert!(
+        effects.iter().any(|e| matches!(
+            e,
+            Effect::LoadDetail(p) | Effect::RefreshDetail { path: p, .. } if *p == path
+        )),
+        "the pane reads the record again: {effects:?}"
+    );
+    let mut rec = app.details[&path].clone();
+    rec.todos[1].done = true;
+    rec.touched = Some("2026-01-20T09:59:00Z".into());
+    let _ = update(
+        &mut app,
+        Msg::Detail {
+            path: path.clone(),
+            detail: Box::new(rec),
+        },
+    );
+    assert_eq!((app.desk.selected, app.desk.offset), (at, off));
+    assert_eq!(app.desk.selected_path(), Some(path.as_path()));
+    assert_eq!(
+        app.desk.selected_group(),
+        Some(Assignee::Owner("claude".into())),
+        "still under the group it was in"
+    );
+    let card = app.desk.selected_card().unwrap();
+    assert_eq!(
+        card.next_todo.as_ref().map(|next| next.todo.text.as_str()),
+        Some("colour grade"),
+        "the row shows the next todo the record has now"
+    );
+    assert_eq!(app.library.selected().unwrap().path, path);
+}
+
+/// A change made outside — another program gives the cursor's todo to
+/// someone else, and the desk's periodic check reads it — moves neither the
+/// card nor the cursor.
+#[test]
+fn a_change_the_periodic_check_finds_does_not_move_the_cursors_card() {
+    let mut app = desk_fixture(12, 80, 16);
+    press(&mut app, Key::ch('j'));
+    let (at, off) = (app.desk.selected, app.desk.offset);
+    let path = app.desk.selected_path().unwrap().to_path_buf();
+    let group = app.desk.selected_group();
+    assert!(
+        app.desk_refresh_effects().iter().any(
+            |e| matches!(e, Effect::CheckDetails(stamps) if stamps.iter().any(|(p, _)| *p == path))
+        ),
+        "the check covers the cursor's record"
+    );
+    let mut rec = app.details[&path].clone();
+    let next = rec.todos.iter_mut().find(|t| !t.done).unwrap();
+    next.owner = Some("acme".into());
+    rec.touched = Some("2026-01-20T09:00:00Z".into());
+    let _ = update(&mut app, Msg::Details(vec![(path.clone(), rec)]));
+    assert_eq!((app.desk.selected, app.desk.offset), (at, off));
+    assert_eq!(app.desk.selected_group(), group);
+    assert_eq!(
+        app.desk.selected_card().unwrap().assignee(),
+        Assignee::Owner("acme".into()),
+        "the row names the new owner"
+    );
+}
+
+/// **Moving off the card lets it go**: it goes where its record places it,
+/// and the card the cursor moved to is drawn on the line it was reached on,
+/// though the card let go was above it.
+#[test]
+fn moving_the_cursor_away_lets_the_held_card_go() {
+    let mut app = desk_fixture(12, 80, 16);
+    while app.desk.selected_group() != Some(Assignee::Owner("sales".into())) {
+        press(&mut app, Key::ch('j'));
+    }
+    let (path, rec) = ticked_record(&app);
+    let _ = update(&mut app, Msg::Details(vec![(path.clone(), rec)]));
+    assert_eq!(
+        group_of(&app, &path),
+        Some(Assignee::Owner("sales".into())),
+        "held"
+    );
+
+    // The group's second card, and the line `j` reaches it on while the
+    // card above it is still held.
+    let next_at = app.desk.selected.unwrap() + 1;
+    let want_line = next_at
+        - fastf::tui::widgets::nav::viewport_offset(
+            app.desk.offset,
+            Some(next_at),
+            app.desk.rows.len(),
+            app.rows_on_screen(),
+        );
+    press(&mut app, Key::ch('j'));
+    let next = app.desk.selected_path().unwrap().to_path_buf();
+    assert_eq!(group_of(&app, &next), Some(Assignee::Owner("sales".into())));
+    assert!(
+        app.desk.offset > 0,
+        "a window scrolled, so the line can be kept"
+    );
+    assert_eq!(line(&app), want_line, "the card moved to, on its line");
+    assert_eq!(app.library.selected().unwrap().path, next);
+    assert_eq!(
+        group_of(&app, &path),
+        Some(Assignee::NoOpenTodo),
+        "the card let go is where its record places it"
+    );
+    assert_eq!(rows_as_paths(&app), natural_rows(&app));
+}
+
+/// A verb that re-reads the record — a tag, the description — never sends
+/// the cursor's card under `reading` while the read is on its way.
+#[test]
+fn a_tag_added_from_the_desk_never_sends_the_card_under_reading() {
+    let mut app = desk_fixture(12, 80, 24);
+    press(&mut app, Key::ch('j'));
+    let (at, off) = (app.desk.selected, app.desk.offset);
+    let group = app.desk.selected_group();
+    let mut project = app.library.selected().unwrap().clone();
+    project.tags.push("delivered".to_string());
+    let path = project.path.clone();
+    let effects = app.apply_change(ListChange::Patched {
+        project: Box::new(project),
+        was: path.clone(),
+        stale: vec![path.clone()],
+    });
+    assert!(!app.details.contains_key(&path), "the record is read again");
+    assert!(
+        effects.iter().any(|e| matches!(
+            e,
+            Effect::LoadDetails(paths) if paths.contains(&path)
+        ) || matches!(e, Effect::LoadDetail(p) if *p == path)),
+        "{effects:?}"
+    );
+    assert_eq!((app.desk.selected, app.desk.offset), (at, off));
+    assert!(app.desk.selected_is_read(), "drawn as read, not `reading`");
+    assert_eq!(app.desk.selected_group(), group);
+    assert!(
+        app.desk
+            .selected_card()
+            .unwrap()
+            .project
+            .tags
+            .contains(&"delivered".to_string()),
+        "the row is the project as it is now"
+    );
+}
+
+/// `s` lets the hold go: the card goes where the new order places it and
+/// the cursor follows it by path.
+#[test]
+fn s_lets_the_held_card_go_and_the_cursor_follows_it() {
+    let mut app = desk_fixture(12, 80, 24);
+    press(&mut app, Key::ch('j'));
+    let (path, rec) = ticked_record(&app);
+    let _ = update(&mut app, Msg::Details(vec![(path.clone(), rec)]));
+    assert_eq!(group_of(&app, &path), Some(Assignee::NoOwner));
+    press(&mut app, Key::ch('s'));
+    assert_eq!(app.desk.selected_path(), Some(path.as_path()));
+    assert_eq!(app.desk.selected_group(), Some(Assignee::NoOpenTodo));
+    assert_eq!(rows_as_paths(&app), natural_rows(&app));
+}
+
+/// A rename keeps the cursor on the renamed card, not on its neighbour.
+#[test]
+fn a_rename_keeps_the_cursor_on_the_renamed_card() {
+    let mut app = desk_fixture(12, 80, 24);
+    press(&mut app, Key::ch('j'));
+    let (at, off) = (app.desk.selected, app.desk.offset);
+    let was = app.library.selected().unwrap().clone();
+    let mut renamed = was.clone();
+    renamed.name = format!("{}_Final", was.name);
+    renamed.path = was.path.with_file_name(&renamed.name);
+    let _ = app.apply_change(ListChange::Patched {
+        project: Box::new(renamed.clone()),
+        was: was.path.clone(),
+        stale: vec![was.path.clone(), renamed.path.clone()],
+    });
+    assert_eq!(app.desk.selected_path(), Some(renamed.path.as_path()));
+    assert_eq!(app.library.selected().unwrap().path, renamed.path);
+    assert_eq!((app.desk.selected, app.desk.offset), (at, off));
+    assert!(app.desk.selected_is_read());
+}
+
+/// A project picked from the palette on the desk is the desk's cursor too,
+/// not only the library's selection under it.
+#[test]
+fn a_palette_jump_on_the_desk_moves_the_desks_cursor() {
+    let mut app = desk_fixture(12, 120, 40);
+    let target = app
+        .desk
+        .rows
+        .iter()
+        .rev()
+        .find_map(|row| match row {
+            DeskRow::Card { card, read: true } => Some(card.project.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_ne!(app.desk.selected_path(), Some(target.path.as_path()));
+    press(&mut app, Key::ch(':'));
+    type_text(&mut app, &target.id);
+    press(&mut app, Key::plain(KeyCode::Enter));
+    assert_eq!(app.library.selected().unwrap().path, target.path);
+    assert_eq!(app.desk.selected_path(), Some(target.path.as_path()));
+}

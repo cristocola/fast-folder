@@ -42,6 +42,8 @@ impl App {
         self.recompute();
         if screen == Screen::Desk {
             self.desk_visited = true;
+            // The desk entered afresh places every card where it belongs.
+            self.desk.release();
         }
         let mut effects = self.after_rows_changed();
         if screen == Screen::Templates {
@@ -74,13 +76,16 @@ impl App {
         let hat = self.hat();
         self.desk
             .rebuild(&self.library, &self.details, &self.working, hat.as_deref());
-        self.sync_selection_to_desk();
         if self.desk_random_once && self.desk.placed > 0 {
             self.desk_random_once = false;
             let seed = self.elapsed_ms;
             self.desk.select_random(seed);
-            self.sync_selection_to_desk();
+            if self.desk.release_if_left() {
+                self.desk
+                    .rebuild(&self.library, &self.details, &self.working, hat.as_deref());
+            }
         }
+        self.sync_selection_to_desk();
     }
 
     fn sync_selection_to_desk(&mut self) {
@@ -89,14 +94,49 @@ impl App {
         }
     }
 
-    /// After the desk's cursor moved: the library's selection follows, the
-    /// viewport keeps the cursor, and the pane and the sizes follow the
-    /// selection as they do on the library.
+    /// After the desk's cursor moved: the card it left is let go to where
+    /// its record places it, with the card the cursor moved to kept on the
+    /// line it was reached on and held from now; the library's selection
+    /// follows, and the pane and the sizes follow the selection as they do
+    /// on the library. **Every move of the desk's cursor comes through
+    /// here**, or the card it left stays where it was drawn.
     pub(super) fn desk_moved(&mut self) -> Vec<Effect> {
-        self.sync_selection_to_desk();
         let rows = self.rows_on_screen();
         self.desk.clamp_viewport(rows);
+        if self.desk.release_if_left() {
+            self.rebuild_desk();
+            self.desk.clamp_viewport(rows);
+        }
+        self.sync_selection_to_desk();
         self.after_selection_change()
+    }
+
+    /// Let go of the hold on the desk's card where nothing else rebuilds the
+    /// rows after: the card goes where its record places it, the cursor with
+    /// it on the same line.
+    pub(super) fn release_desk_hold(&mut self) {
+        if self.desk.release() && self.screen == Screen::Desk {
+            self.rebuild_desk();
+            let rows = self.rows_on_screen();
+            self.desk.clamp_viewport(rows);
+        }
+    }
+
+    /// A project picked by name from the desk — the palette's jump: the
+    /// desk's cursor goes to its card, over the rows the library now shows,
+    /// and the records of rows a cleared filter brought back are asked for.
+    /// The group shown alone is taken off when the card is in another.
+    pub(super) fn desk_jump_to(&mut self, path: &Path) -> Vec<Effect> {
+        self.desk.release();
+        self.rebuild_desk();
+        if !self.desk.select_path(path) && self.desk.filter.is_some() {
+            self.desk.filter = None;
+            self.rebuild_desk();
+            self.desk.select_path(path);
+        }
+        let mut effects = self.desk_moved();
+        effects.extend(self.desk_read_effects());
+        effects
     }
 
     /// The reads the desk is still owed: every project in view whose record

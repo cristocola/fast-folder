@@ -12,6 +12,14 @@
 //! **The desk's cursor drives the library's selection** (`App::desk_moved`),
 //! so every project verb, the pane and the action menu read the desk's row
 //! without a second copy of "which project is selected".
+//!
+//! **The card under the cursor holds its place** (`Held`): a tick, a note or
+//! a reword changes the record the card is grouped and ordered by, and a card
+//! that re-sorted under the cursor would carry the project being worked on to
+//! another group or off the screen. It is placed by the card as it was drawn
+//! while the cursor stays on it, and shows what the record says now; it goes
+//! to its own place when the hold is let go — the cursor leaves it, the
+//! order, the filters or the hat change, a reload, the tab entered again.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -66,6 +74,23 @@ impl DeskRow {
     }
 }
 
+/// The card under the cursor, kept where it was drawn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    pub path: PathBuf,
+    /// The card as it was when the hold was taken: what the project is
+    /// grouped and ordered by while the hold lasts.
+    pub drawn: Card,
+    /// Whether the row shows something other than `drawn` — a newer record,
+    /// or none while a verb's re-read is on its way — so letting go owes a
+    /// rebuild to put the card where its record places it.
+    pub displaced: bool,
+}
+
+/// What the rows were grouped under: the hat, the order and the group
+/// shown alone. A hold placed under one is let go under another.
+type PlacedUnder = (Option<String>, Order, Option<Assignee>);
+
 #[derive(Debug, Default)]
 pub struct DeskState {
     /// The grouped, filtered rows, headings among them.
@@ -88,12 +113,17 @@ pub struct DeskState {
     /// How many times `z` has been pressed: salt for the pick, so two
     /// presses in one millisecond are two picks.
     pub picks: u64,
+    /// The card under the cursor, held where it was drawn; `None` while the
+    /// cursor is on a card not read yet, or on none.
+    pub held: Option<Held>,
+    placed_under: Option<PlacedUnder>,
 }
 
 impl DeskState {
     /// The rows from the library in view and the records read so far, the
-    /// cursor kept on the card it was on. `hat` decides which group leads
-    /// and is called `yours`.
+    /// cursor kept on the card it was on and that card on the line it was
+    /// drawn on; the held card placed as it was drawn. `hat` decides which
+    /// group leads and is called `yours`.
     pub fn rebuild(
         &mut self,
         library: &LibraryState,
@@ -103,6 +133,19 @@ impl DeskState {
     ) {
         let was = self.selected_path().map(Path::to_path_buf);
         let was_at = self.selected;
+        // The line of the window the cursor is drawn on, kept below.
+        let line = was_at.and_then(|at| at.checked_sub(self.offset));
+        let under: PlacedUnder = (hat.map(str::to_string), self.order, self.filter.clone());
+        if self.placed_under.as_ref() != Some(&under) {
+            self.held = None;
+        }
+        // A hold the cursor is no longer on is let go here at the latest.
+        let mut held = self
+            .held
+            .take()
+            .filter(|held| was.as_deref() == Some(held.path.as_path()));
+        // What the held card's row shows: the card its record makes now.
+        let mut held_shows = None;
         let mut cards = Vec::new();
         let mut unread = Vec::new();
         for row in 0..library.len() {
@@ -110,23 +153,37 @@ impl DeskState {
                 continue;
             };
             let active = working.get(&project.path).cloned().unwrap_or_default();
-            match details.get(&project.path) {
-                Some(detail) => {
-                    let newest = library
-                        .sizes
-                        .get(&project.path)
-                        .and_then(|facts| facts.as_ref())
-                        .and_then(|facts| facts.newest_stamp());
-                    let quiet_since = quiet_since(detail.touched.as_deref(), newest);
-                    cards.push(Card::of(
-                        project.clone(),
-                        &detail.todos,
-                        active,
-                        quiet_since,
-                    ));
-                }
+            let now = details.get(&project.path).map(|detail| {
+                let newest = library
+                    .sizes
+                    .get(&project.path)
+                    .and_then(|facts| facts.as_ref())
+                    .and_then(|facts| facts.newest_stamp());
+                let quiet_since = quiet_since(detail.touched.as_deref(), newest);
+                Card::of(project.clone(), &detail.todos, active.clone(), quiet_since)
+            });
+            if let Some(held) = held.as_mut().filter(|held| held.path == project.path) {
+                // Placed as it was drawn. A verb that took its record away
+                // to be read again leaves the card as it was read, not a
+                // card under `reading` at the foot of the list.
+                held.displaced = now.as_ref() != Some(&held.drawn);
+                let shows = now.unwrap_or_else(|| Card {
+                    project: project.clone(),
+                    active,
+                    ..held.drawn.clone()
+                });
+                cards.push(held.drawn.clone());
+                held_shows = Some(shows);
+                continue;
+            }
+            match now {
+                Some(card) => cards.push(card),
                 None => unread.push(Card::of(project.clone(), &[], active, None)),
             }
+        }
+        // A held project that left the rows in view is let go.
+        if held_shows.is_none() {
+            held = None;
         }
         self.placed = cards.len();
         self.unread = unread.len();
@@ -141,6 +198,11 @@ impl DeskState {
                 count: group.cards.len(),
             });
             for card in group.cards {
+                let card = if held.as_ref().is_some_and(|h| h.path == card.project.path) {
+                    held_shows.take().unwrap_or(card)
+                } else {
+                    card
+                };
                 self.rows.push(DeskRow::Card {
                     card: Box::new(card),
                     read: true,
@@ -170,6 +232,72 @@ impl DeskState {
                 .or_else(|| self.card_indices().last().copied()),
             None => self.card_indices().first().copied(),
         };
+        // The cursor's card is drawn on the line it was on, whatever moved
+        // around it; `clamp_viewport` then applies its own rules.
+        if let (Some(line), Some(at)) = (line, self.selected) {
+            self.offset = at.saturating_sub(line);
+        }
+        self.held = held;
+        self.placed_under = Some(under);
+        self.hold();
+    }
+
+    /// Take the hold on the card under the cursor, if it has none and the
+    /// card has been read: a card under `reading` goes to its group when its
+    /// record lands, with the cursor following it.
+    pub fn hold(&mut self) {
+        if self
+            .held
+            .as_ref()
+            .is_some_and(|held| Some(held.path.as_path()) == self.selected_path())
+        {
+            return;
+        }
+        self.held = match self.selected_row() {
+            Some(DeskRow::Card { card, read: true }) => Some(Held {
+                path: card.project.path.clone(),
+                drawn: (**card).clone(),
+                displaced: false,
+            }),
+            _ => None,
+        };
+    }
+
+    /// Let go of the hold. Whether the card was drawn anywhere but where its
+    /// record places it, so the rows are owed a rebuild.
+    pub fn release(&mut self) -> bool {
+        self.held.take().is_some_and(|held| held.displaced)
+    }
+
+    /// Let go of the hold if the cursor has left the held card, and take it
+    /// on the card the cursor is on. Whether the rows are owed a rebuild.
+    pub fn release_if_left(&mut self) -> bool {
+        let left = self
+            .held
+            .as_ref()
+            .is_some_and(|held| Some(held.path.as_path()) != self.selected_path());
+        let owed = left && self.release();
+        if !owed {
+            self.hold();
+        }
+        owed
+    }
+
+    /// A project renamed from `was` to `now`: its card and the hold on it
+    /// answer to the new path, so the rebuild that follows finds the
+    /// cursor's card rather than landing on its neighbour.
+    pub fn renamed(&mut self, was: &Path, now: &crate::core::library::Project) {
+        for row in &mut self.rows {
+            if let DeskRow::Card { card, .. } = row
+                && card.project.path == was
+            {
+                card.project = now.clone();
+            }
+        }
+        if let Some(held) = self.held.as_mut().filter(|held| held.path == was) {
+            held.path = now.path.clone();
+            held.drawn.project.path = now.path.clone();
+        }
     }
 
     fn card_indices(&self) -> Vec<usize> {
@@ -369,10 +497,11 @@ mod tests {
         assert_eq!(desk.rows.len(), 2, "the heading and its one card");
     }
 
-    /// The cursor walks cards only, keeps its card across a rebuild, and
-    /// lands on the nearest card when its own is gone.
+    /// The cursor walks cards only, over the headings. A record that would
+    /// carry the cursor's card to another group leaves it where it was
+    /// drawn, showing what the record says now.
     #[test]
-    fn the_cursor_skips_headings_and_follows_its_card() {
+    fn the_cursor_skips_headings_and_its_card_holds_its_place() {
         let library = library(4);
         let mut details = HashMap::new();
         for (index, owner) in [
@@ -394,12 +523,63 @@ mod tests {
         assert_eq!(desk.selected, Some(2));
         desk.step(1);
         assert_eq!(desk.selected, Some(4), "over the next heading");
+        assert!(!desk.release_if_left(), "nothing was displaced");
         let on = desk.selected_path().unwrap().to_path_buf();
+        let group = desk.selected_group();
+
+        // Its todo given to sales: it stays in its group, on its row, and the
+        // row names the new owner.
+        details.insert(on.clone(), record(&[(false, "do it", Some("sales"))]));
+        desk.rebuild(&library, &details, &HashMap::new(), None);
+        assert_eq!(desk.selected, Some(4));
+        assert_eq!(desk.selected_path(), Some(on.as_path()));
+        assert_eq!(desk.selected_group(), group);
+        assert_eq!(
+            desk.selected_card().unwrap().assignee(),
+            Assignee::Owner("sales".into())
+        );
+        assert!(desk.held.as_ref().is_some_and(|held| held.displaced));
+    }
+
+    /// Let go, the card goes where its record places it and the cursor
+    /// follows it by path; a new hat re-sorts the groups and lets go too;
+    /// and with its card gone the cursor lands on the nearest card left.
+    #[test]
+    fn a_card_let_go_goes_to_its_place_with_the_cursor_on_it() {
+        let library = library(4);
+        let mut details = HashMap::new();
+        for index in 0..4 {
+            let owner = if index % 2 == 0 { Some("claude") } else { None };
+            details.insert(
+                library.row(index).unwrap().path.clone(),
+                record(&[(false, "do it", owner)]),
+            );
+        }
+        let mut desk = DeskState::default();
+        desk.rebuild(&library, &details, &HashMap::new(), None);
+        desk.step(1);
+        desk.release_if_left();
+        let on = desk.selected_path().unwrap().to_path_buf();
+        details.insert(on.clone(), record(&[(true, "done", None)]));
+        desk.rebuild(&library, &details, &HashMap::new(), None);
+        assert_ne!(desk.selected_group(), Some(Assignee::NoOpenTodo), "held");
+
+        assert!(desk.release(), "the card was drawn out of its place");
+        desk.rebuild(&library, &details, &HashMap::new(), None);
+        assert_eq!(desk.selected_path(), Some(on.as_path()));
+        assert_eq!(desk.selected_group(), Some(Assignee::NoOpenTodo));
 
         // With the hat set to claude, @claude's group comes first; the cursor
         // stays on its card.
+        desk.select_path(library.row(0).unwrap().path.as_path());
+        let on = desk.selected_path().unwrap().to_path_buf();
         desk.rebuild(&library, &details, &HashMap::new(), Some("claude"));
         assert_eq!(desk.selected_path(), Some(on.as_path()));
+        assert_eq!(
+            desk.groups().first(),
+            Some(&Assignee::Owner("claude".into())),
+            "yours leads now"
+        );
         assert_eq!(
             desk.selected_group(),
             Some(Assignee::Owner("claude".into()))
@@ -418,6 +598,41 @@ mod tests {
         desk.rebuild(&without, &details, &HashMap::new(), Some("claude"));
         assert!(desk.selected_card().is_some());
         assert_ne!(desk.selected_path(), Some(on.as_path()));
+        assert!(desk.held.as_ref().is_some_and(|held| held.path != on));
+    }
+
+    /// A card whose record is away for a re-read is drawn as read while it
+    /// is held, and let go it waits under `reading` like any card not read.
+    #[test]
+    fn a_held_card_whose_record_is_away_waits_under_reading_once_let_go() {
+        let library = library(2);
+        let mut details = HashMap::new();
+        for index in 0..2 {
+            details.insert(
+                library.row(index).unwrap().path.clone(),
+                record(&[(false, "do it", Some("claude"))]),
+            );
+        }
+        let mut desk = DeskState::default();
+        desk.rebuild(&library, &details, &HashMap::new(), None);
+        let on = desk.selected_path().unwrap().to_path_buf();
+        details.remove(&on);
+        desk.rebuild(&library, &details, &HashMap::new(), None);
+        assert!(desk.selected_is_read(), "held, drawn as read");
+        assert_eq!(desk.unread, 0);
+
+        desk.step(1);
+        assert!(
+            desk.release_if_left(),
+            "the card was drawn out of its place"
+        );
+        desk.rebuild(&library, &details, &HashMap::new(), None);
+        assert!(
+            desk.rows.iter().any(
+                |row| matches!(row, DeskRow::Card { card, read: false } if card.project.path == on)
+            ),
+            "under `reading` now"
+        );
     }
 
     /// The viewport keeps a group's heading with its first card.
@@ -454,6 +669,152 @@ mod tests {
         desk.step(-2);
         desk.clamp_viewport(3);
         assert_eq!(desk.offset, at - 1);
+    }
+
+    /// **The hold, over any run of changes**: random records, a random
+    /// window, and a random run of record changes, re-reads on their way,
+    /// cursor moves and order changes, each settled the way the app settles
+    /// it. After every step the cursor is on a card; a record change moves
+    /// neither the cursor's card, nor its group, nor the line it is drawn on
+    /// where the window can keep it; and once the hold is let go the rows are
+    /// what a fresh grouping of the records gives.
+    #[test]
+    fn the_card_under_the_cursor_holds_its_place_until_it_is_let_go() {
+        use proptest::prelude::*;
+
+        #[derive(Clone, Debug)]
+        enum Step {
+            /// Project `at`'s record becomes kind `kind`, touched on `day`.
+            Record {
+                at: usize,
+                kind: u8,
+                day: u8,
+            },
+            /// The cursor's record dropped for a re-read, as a tag does.
+            Forget,
+            Move(isize),
+            Order,
+        }
+
+        fn shaped(kind: u8, day: u8) -> ProjectDetail {
+            let todos: &[(bool, &str, Option<&str>)] = match kind % 4 {
+                0 => &[(false, "cut", Some("claude")), (false, "grade", None)],
+                1 => &[(true, "shoot", None), (false, "invoice", Some("sales"))],
+                2 => &[(false, "receipts", None)],
+                _ => &[(true, "everything", None)],
+            };
+            ProjectDetail {
+                touched: Some(format!("2026-01-{:02}T10:00:00Z", 1 + day % 28)),
+                ..record(todos)
+            }
+        }
+
+        let step = prop_oneof![
+            4 => (0..12usize, 0..4u8, 0..28u8)
+                .prop_map(|(at, kind, day)| Step::Record { at, kind, day }),
+            1 => Just(Step::Forget),
+            3 => (-3..=3isize).prop_map(Step::Move),
+            1 => Just(Step::Order),
+        ];
+        let config = ProptestConfig {
+            cases: 256,
+            ..ProptestConfig::default()
+        };
+        proptest!(config, |(
+            n in 1..12usize,
+            start in prop::collection::vec(prop::option::of((0..4u8, 0..28u8)), 12),
+            window in 2..12usize,
+            moves in 0..8isize,
+            steps in prop::collection::vec(step, 1..40),
+        )| {
+            let library = library(n);
+            let paths: Vec<PathBuf> =
+                (0..n).map(|row| library.row(row).unwrap().path.clone()).collect();
+            let mut details = HashMap::new();
+            for (path, shape) in paths.iter().zip(&start) {
+                if let Some((kind, day)) = shape {
+                    details.insert(path.clone(), shaped(*kind, *day));
+                }
+            }
+            let working = HashMap::new();
+            let mut desk = DeskState::default();
+            let settle = |desk: &mut DeskState, details: &HashMap<PathBuf, ProjectDetail>| {
+                desk.rebuild(&library, details, &working, None);
+                desk.clamp_viewport(window);
+            };
+            let fresh = |desk: &DeskState, details: &HashMap<PathBuf, ProjectDetail>| {
+                let mut fresh = DeskState {
+                    order: desk.order,
+                    ..DeskState::default()
+                };
+                fresh.rebuild(&library, details, &working, None);
+                fresh.rows
+            };
+            settle(&mut desk, &details);
+            desk.step(moves);
+            desk.clamp_viewport(window);
+            if desk.release_if_left() {
+                settle(&mut desk, &details);
+            }
+
+            for step in steps {
+                let path = desk.selected_path().map(Path::to_path_buf);
+                let line = desk.selected.map(|at| at - desk.offset);
+                let group = desk.selected_group();
+                let held = desk.held.as_ref().map(|held| held.path.clone());
+                match step {
+                    Step::Record { at, kind, day } => {
+                        details.insert(paths[at % n].clone(), shaped(kind, day));
+                        settle(&mut desk, &details);
+                    }
+                    Step::Forget => {
+                        if let Some(path) = &path {
+                            details.remove(path);
+                        }
+                        settle(&mut desk, &details);
+                    }
+                    Step::Move(delta) => {
+                        desk.step(delta);
+                        desk.clamp_viewport(window);
+                        if desk.release_if_left() {
+                            settle(&mut desk, &details);
+                        }
+                    }
+                    Step::Order => {
+                        desk.release();
+                        desk.order = desk.order.next();
+                        settle(&mut desk, &details);
+                    }
+                }
+
+                prop_assert!(desk.selected_card().is_some(), "the cursor is on a card");
+                prop_assert_eq!(
+                    desk.held.is_some(),
+                    desk.selected_is_read(),
+                    "a card read is held, one under `reading` is not"
+                );
+                let moved_to_another = matches!(step, Step::Move(_))
+                    && desk.selected_path() != path.as_deref();
+                if moved_to_another || matches!(step, Step::Order) {
+                    prop_assert_eq!(&desk.rows, &fresh(&desk, &details), "let go: natural");
+                }
+                if matches!(step, Step::Record { .. } | Step::Forget) {
+                    prop_assert_eq!(desk.selected_path(), path.as_deref());
+                    if held.is_some() {
+                        prop_assert_eq!(desk.selected_group(), group.clone());
+                        prop_assert!(desk.selected_is_read(), "never sent under `reading`");
+                    }
+                    let at = desk.selected.unwrap();
+                    let line = line.unwrap();
+                    let keepable = at >= line
+                        && at - line <= desk.rows.len().saturating_sub(window)
+                        && !(line == 0 && matches!(desk.rows[at - 1], DeskRow::Heading { .. }));
+                    if keepable {
+                        prop_assert_eq!(at - desk.offset, line, "on the line it was on");
+                    }
+                }
+            }
+        });
     }
 
     #[test]

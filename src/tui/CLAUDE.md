@@ -795,8 +795,31 @@ walk's newest file, so `Msg::Sizes` rebuilds the desk too.
 (`DeskOrder`/`DeskOrderPick`, `Then::DeskOrder`) and `z` (`DeskRandom`, seeded
 by `elapsed_ms` and a press count, so a test can set it). The rows are
 `DeskRow::{Heading, Card}`; the cursor walks cards only (`DeskState::step`),
-is kept by path across a rebuild, and `clamp_viewport` keeps a group's heading
-with its first card. The bar reports `placed/in_view`, `reading n`, the order
+and `clamp_viewport` keeps a group's heading with its first card.
+
+**The card under the cursor is held** (`DeskState.held`, a `Held` with the
+card as it was drawn): `rebuild` groups and orders that project by the drawn
+card and shows the record's card on its row, and while a `Patched` verb has
+taken the record away for a re-read it draws the held card as read, never
+under `reading`. A card under `reading` is not held; its record lands, it
+goes to its group with the cursor following it by path, and the hold is
+taken then. The hold is let go — the card goes where its record places it —
+when the cursor leaves the card (**every move comes through `desk_moved`**,
+whose `release_if_left` rebuilds only when the held card was displaced: step,
+page, first and last, `z`, `<`/`>` from the pane, the palette's jump through
+`desk_jump_to`), when the hat, the order or the group shown alone differs
+from what the rows were placed under (checked in `rebuild` itself), in
+`reordered` (`s`, `S`, `f`, `F`, the template and base filters, the bases'
+view), on a query change, on F5 (`release_desk_hold`) and on entering the
+tab (`show_screen`). A focus change between the list and the pane is not a
+release. A rename re-keys the row and the hold to the new path
+(`DeskState::renamed`, from `apply_change`) before the rebuild; a project
+that left the rows lets the hold go and the cursor lands on the card at or
+after its row. **Every rebuild keeps the cursor's screen line**: `offset` is
+set to `selected - line` before `clamp_viewport` applies its own rules, so a
+card that moves around the cursor's, or a release that re-sorts, never moves
+the line being read. `core::desk` knows nothing of this; `fastf desk` prints
+no hold. The bar reports `placed/in_view`, `reading n`, the order
 and the group (`view::desk::report`); the view draws `active` from the
 holders and `⚠` for a todo assigned to an owner in a project quiet for
 `STUCK_AFTER_DAYS` with nobody working — facts, never a status. The ages are read from

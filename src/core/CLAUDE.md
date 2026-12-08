@@ -124,7 +124,10 @@ not a race-free `openat2` fortress: the threat model is one user's own filesyste
 `paths::is_link_like` is the **one** definition of "link", and the widest — any
 Windows reparse point, junctions included — and `tree_size` shares it.
 `paths::display_path` strips `\\?\` **for display and metadata only**; the
-verbatim form is what makes paths past MAX_PATH work.
+verbatim form is what makes paths past MAX_PATH work. A child program's
+working folder and `FASTF_PROJECT_PATH` go through `paths::child_path`
+(`post_create::project_command`, the one door): the ordinary form, which `cmd`
+can enter, except for a volume path and one past `CHILD_PATH_LIMIT`.
 
 **Every recursive walk stops at `paths::MAX_WALK_DEPTH` (64)** through
 `paths::too_deep` (`tree_size` maps it to `None`). 64, not 256, because a Windows

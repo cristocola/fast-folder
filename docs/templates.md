@@ -316,6 +316,10 @@ commands = [
 ]
 ```
 
+On Windows the path is the ordinary one (`C:\Projects\…`, not the
+`\\?\C:\…` form fastf uses itself), so `cmd` can enter it; only a path longer
+than 258 characters, or one with no ordinary form, is handed in that long form.
+
 `{path}` still works and needs no migration. It is **not** replaced with the
 path: it expands to a quoted reference to that same variable, so the folder's
 name never becomes part of the command's source text. That matters because a

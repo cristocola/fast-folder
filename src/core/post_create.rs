@@ -192,16 +192,19 @@ enum Runs<'a> {
 /// A child process that knows which project it is being run for.
 ///
 /// **Every child fastf spawns for a project goes through this**: the project
-/// arrives as `current_dir` and as [`PROJECT_PATH_VAR`], so a command never has
+/// arrives as `current_dir` and as [`PROJECT_PATH_VAR`], in its ordinary form
+/// ([`crate::util::paths::child_path`]), so a command never has
 /// to interpolate a path into its own source to find the folder it was run for.
 /// It also gets the `PATH` the user's shell builds when fastf's own cannot be
 /// trusted to hold what the user installed (`util::login_path`), so an agent
 /// in `~/.local/bin` starts from a desktop launcher as it does from a terminal.
 fn project_command(program: &str, runs: Runs<'_>, project_path: &Path) -> Command {
+    // The form `cmd` can enter, not the verbatim one (`paths::child_path`).
+    let project_path = crate::util::paths::child_path(project_path);
     let mut command = Command::new(program);
     command
-        .current_dir(project_path)
-        .env(PROJECT_PATH_VAR, project_path);
+        .current_dir(&project_path)
+        .env(PROJECT_PATH_VAR, &project_path);
     let path = match runs {
         Runs::Program => crate::util::login_path::path_for_program(program),
         Runs::Line(line) => crate::util::login_path::path_for_line(line),
@@ -302,10 +305,15 @@ fn spawn_editor(editor: &str, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// **The line reaches `cmd` as written.** `Command::arg` escapes a quote as
+/// `\"`, which is C's rule and not `cmd`'s, so every line holding a quote —
+/// and `{path}` always becomes `"%FASTF_PROJECT_PATH%"` — would run mangled.
+/// `/s /c "<line>"` has `cmd` strip the outer pair and run the rest.
 #[cfg(windows)]
 fn run_shell(cmd: &str, cwd: &Path) -> std::io::Result<std::process::ExitStatus> {
+    use std::os::windows::process::CommandExt;
     project_command("cmd", Runs::Line(cmd), cwd)
-        .args(["/c", cmd])
+        .raw_arg(format!("/s /c \"{cmd}\""))
         .status()
 }
 
@@ -351,6 +359,32 @@ mod tests {
         };
         assert!(!printed.starts_with(r"\\?\"), "{printed}");
         assert!(std::path::Path::new(printed).is_dir(), "{printed}");
+    }
+
+    /// `cmd` cannot enter the verbatim form `canonicalize` gives on Windows,
+    /// so a command line is handed the ordinary path, as its variable and as
+    /// its working folder; and a line holding quotes reaches `cmd` as written.
+    #[cfg(windows)]
+    #[test]
+    fn a_command_line_can_enter_the_folder_it_is_handed() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = crate::util::paths::canonical(temp.path()).unwrap();
+        assert!(
+            project.as_os_str().to_string_lossy().starts_with(r"\\?\"),
+            "the form a project's path has: {}",
+            project.display()
+        );
+        let ordinary = crate::util::paths::display_path(&project);
+        // No quote in this line: what the variable holds, alone.
+        let status = super::run_line_in("echo %FASTF_PROJECT_PATH%> var.txt", &project).unwrap();
+        assert!(status.success(), "{status}");
+        let held = std::fs::read_to_string(project.join("var.txt")).unwrap();
+        assert_eq!(held.trim(), ordinary, "the variable");
+        // A quoted `{path}`, as every rewritten line has.
+        let status = super::run_line_in(r#"cd /d "{path}" && cd > where.txt"#, &project).unwrap();
+        assert!(status.success(), "{status}");
+        let landed = std::fs::read_to_string(project.join("where.txt")).unwrap();
+        assert_eq!(landed.trim(), ordinary, "the folder `cd` entered");
     }
 
     #[test]

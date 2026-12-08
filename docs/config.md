@@ -108,7 +108,7 @@ fastf config set confirm-create false            # skip "Create this project?" l
 fastf config set recent-limit 50                 # the default --limit for `fastf recent`
 fastf config set preview-lines 12                # how many template files a create preview lists; 0 is none
 fastf config set register-naming-pattern "{id}_{name}"
-fastf config set on-name-collision error         # refuse a duplicate folder name instead of adding _2
+fastf config set on-name-collision error         # refuse a duplicate folder name (or one in other capitals) instead of adding _2
 
 # Post-create defaults
 fastf config set post_create.git_init true

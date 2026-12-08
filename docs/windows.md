@@ -80,6 +80,8 @@ Windows reserves a handful of names and quietly rewrites others, so fastf adjust
 
 These rules run on every platform, not just Windows, so a project created on Linux still opens here. The files and folders a template creates are held to the same rules, but refused by name rather than adjusted ([templates.md](templates.md)).
 
+Windows also sees `Album` and `album` as one folder, so a base never holds both, on any platform: a create takes the next free name (`Album_2`), or refuses with `on-name-collision = error`, and a rename or `register --rename` to a name another folder in the base has in other capitals is refused, naming that folder. Changing only the capitals of a project's own name is an ordinary rename.
+
 ## Editing templates in Notepad
 
 Save `template.yaml` as **UTF-8**. Notepad and `Out-File -Encoding utf8` in Windows PowerShell 5.1 add a byte-order mark; fastf skips it, so either encoding loads. If a template fails to parse, the error names the file and reminds you to check the encoding.

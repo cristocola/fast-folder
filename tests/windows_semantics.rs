@@ -376,6 +376,89 @@ fn no_shipped_template_holds_a_name_windows_cannot_open() {
     );
 }
 
+/// A template named by its one variable, so a test chooses the folder name.
+fn named_template(sb: &Sandbox) {
+    let dir = sb.install.join("templates/named");
+    fs::create_dir_all(dir.join("files")).unwrap();
+    fs::write(
+        dir.join("template.yaml"),
+        "name: Named\nslug: named\nnaming_pattern: \"{name}\"\n\
+         id:\n  prefix: ID\n  digits: 4\n\
+         variables:\n  - slug: name\n    label: Name\n    type: text\n\
+         \x20   required: true\n    transform: none\n",
+    )
+    .unwrap();
+}
+
+/// The names in `base`, fastf's own dot-names left out, sorted.
+fn names_in(base: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(base)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    names.sort();
+    names
+}
+
+/// `Album` beside `album` is one folder to Windows, and to any drive it
+/// reads too. A create takes the next free name, or with
+/// `on_name_collision = error` refuses, naming the folder that is there.
+#[test]
+fn a_create_never_makes_a_name_that_differs_from_another_only_in_case() {
+    let sb = Sandbox::new();
+    named_template(&sb);
+    sb.plant_project(&sb.base, "album", "ID0001");
+
+    sb.ok(&["config", "set", "on-name-collision", "error"]);
+    let said = sb.fails(&["new", "named", "--name=Album", "--yes", "--no-preview"]);
+    assert!(said.contains("'album'"), "{said}");
+    assert_eq!(names_in(&sb.base), ["album"]);
+
+    sb.ok(&["config", "set", "on-name-collision", "suffix"]);
+    sb.ok(&["new", "named", "--name=Album", "--yes", "--no-preview"]);
+    assert_eq!(names_in(&sb.base), ["Album_2", "album"]);
+}
+
+/// A rename, and register's `--rename`, refuse a name another folder in
+/// the base has in other capitals, naming it; a folder of that name in
+/// another base is no matter, and a project may change the case of its own
+/// name.
+#[test]
+fn a_rename_refuses_a_name_another_folder_has_in_other_capitals() {
+    let sb = Sandbox::new();
+    named_template(&sb);
+    let bases = sb.with_bases(&["other"]);
+    sb.plant_project(&sb.base, "album", "ID0001");
+    sb.plant_project(&sb.base, "Shoot", "ID0002");
+    sb.plant_project(&bases[0], "single", "ID0003");
+
+    let said = sb.fails(&["rename", "ID0002", "Album", "--yes"]);
+    assert!(said.contains("'album'"), "{said}");
+    assert_eq!(names_in(&sb.base), ["Shoot", "album"]);
+
+    let unregistered = sb.base.join("Draft");
+    fs::create_dir(&unregistered).unwrap();
+    let out = sb.run(&[
+        "register",
+        &unregistered.display().to_string(),
+        "--template",
+        "named",
+        "--name=ALBUM",
+        "--rename",
+        "--yes",
+    ]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("'album'"), "{said}");
+    assert_eq!(names_in(&sb.base), ["Draft", "Shoot", "album"]);
+
+    sb.ok(&["rename", "ID0003", "ALBUM", "--yes"]);
+    assert_eq!(names_in(&bases[0]), ["ALBUM"]);
+    sb.ok(&["rename", "ID0001", "Album", "--yes"]);
+    assert_eq!(names_in(&sb.base), ["Album", "Draft", "Shoot"]);
+}
+
 // ---------------------------------------------------------------------------
 // Windows-only behaviours
 // ---------------------------------------------------------------------------

@@ -237,7 +237,13 @@ whose parent is outside the library). Everything after the claim is in
 between the claim and that call**. A collision walks `name`, `name_2`, … each an
 atomic `create_dir`, so racers take different suffixes; the loop wraps only the
 claim, and `create` returns the plan **as realized**, which callers must report
-from. `on_name_collision = "error"` refuses instead.
+from. `on_name_collision = "error"` refuses instead. **A name another folder in
+the base has in other capitals is a collision too** (`library::case_twin`, one
+names-only listing, lowercased): Windows sees `Album` and `album` as one
+folder. The claim skips it or refuses naming the folder there, `plan`'s
+preview skips it, and `rename_checked` — rename and register's `--rename` —
+refuses it; the project's own folder is not its twin, so a case-only rename
+of it stays allowed.
 
 **Register** writes a `PROJECT_INFO.md` into a folder that lacks one and builds
 its own `ProjectPlan`, because `plan` sets `root_path = base.join(folder_name)`

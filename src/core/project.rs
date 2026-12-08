@@ -319,7 +319,10 @@ pub fn plan(
     let folder_name = if config.suffix_on_name_collision() {
         (1..=MAX_NAME_ATTEMPTS)
             .map(|attempt| suffixed_name(&base_name, attempt))
-            .find(|candidate| !base.join(candidate).exists())
+            .find(|candidate| {
+                !base.join(candidate).exists()
+                    && crate::core::library::case_twin(&base, candidate, None).is_none()
+            })
             .unwrap_or(base_name)
     } else {
         base_name
@@ -386,11 +389,24 @@ fn create_inner(
     // The loop deliberately wraps ONLY the claim. Nothing may sit between a
     // successful claim and `provision_project` (see its doc comment): an early
     // return in that gap skips the rollback and leaks the folder.
+    //
+    // A name another folder there has in other capitals is taken too: Windows
+    // sees the two as one folder, and the base may be a drive it reads. That
+    // is a listing, not a claim, so a racer can still slip one past; the
+    // exact name stays the filesystem's to arbitrate.
     let suffixing = config.suffix_on_name_collision();
     let attempts = if suffixing { MAX_NAME_ATTEMPTS } else { 1 };
     let mut claimed: Option<(String, PathBuf)> = None;
     for attempt in 1..=attempts {
         let candidate = suffixed_name(&plan.folder_name, attempt);
+        if let Some(there) = crate::core::library::case_twin(&parent, &candidate, None) {
+            if suffixing {
+                continue;
+            }
+            return Err(crate::core::library::case_twin_refusal(
+                &parent, &candidate, &there,
+            ));
+        }
         let path = parent.join(&candidate);
         match fs::create_dir(&path) {
             Ok(()) => {

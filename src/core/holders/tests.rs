@@ -1181,7 +1181,12 @@ fn a_library_loaded_from_the_folder_is_seen() {
             .current_dir("/"),
     );
     let pid = loader.0.id();
-    let found = wait_for(&root, |found| use_of(found, pid).is_some());
+    // Until the library is mapped: while the loader is reading it, the
+    // `sleep` holds it open as a file, which is a use too, and on a slow
+    // machine the first look can land there.
+    let found = wait_for(&root, |found| {
+        matches!(use_of(found, pid), Some(How::Loaded(_)))
+    });
     assert!(
         matches!(use_of(&found, pid), Some(How::Loaded(path)) if path.starts_with("lib")),
         "{found:?}"

@@ -115,7 +115,7 @@ Because `gates` is the whole of CI, **any CI failure is a failed release**.
 Every release failure this project has had was a *test* failure — never a
 build, the MSI or the AUR packages — and each one was an environment delta that
 does not reproduce on the maintainer's Arch desktop, which is why `cargo test`
-was green when the tag went up. Nine patterns:
+was green when the tag went up. Ten patterns:
 
 | pattern | platform | nature | how it reads |
 |---|---|---|---|
@@ -128,6 +128,7 @@ was green when the tag went up. Nine patterns:
 | a forked child holding a file the test just let go of | Linux, mostly the AUR `check()` | racy | a script just written fails to run (`ETXTBSY`, a shell read as silent), or a lock just dropped is found held |
 | the terminal the suite runs in announcing itself | Linux, the AUR `check()` | deterministic in that terminal | a palette or alphabet assertion (`Ansi` read as `DoomOne`) failing in one emulator and passing in the next |
 | the builder's temporary folder: a space in its path, or mounted `noexec` | Linux, the AUR `check()` | deterministic on that machine | a fake terminal, shell or editor "never started", `Permission denied` running a script just written, a shell line split at a space |
+| a test looking at a process it started before that process settles | Linux, a slow or memory-limited builder | racy | a use found, but of another kind than expected: a library held `Open` by the loader where `Loaded` was waited for (`holders`) |
 
 Recognising them: a Windows-only failure in a path comparison is almost always
 the first; `traced()` prints the whole trace file beside its count for the
@@ -150,7 +151,11 @@ which runs a script it wrote or takes a lock twice. The fixed instance is
 lock without the lock. The eighth is what the gate above that runs the suite
 in a terminal that announces everything is for: a test that clears the
 variables its author's terminal sets passes there and on every runner (which
-announces nothing), and fails in every other emulator.
+announces nothing), and fails in every other emulator. The tenth showed only
+in the install lab's 3 GB source build: a test that waits for the first sign
+of a process it started can catch it half-way; wait for the very state the
+test asserts (the holders test of 3.22.0 waits for the mapping, not for any
+use).
 
 **The step that avoids all of it** is step 2: push the work as a branch, open
 the PR, and let the full matrix run there. `fail-fast: false` on both matrices

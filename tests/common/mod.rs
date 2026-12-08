@@ -96,6 +96,19 @@ pub struct Sandbox {
     programs: tempfile::TempDir,
 }
 
+/// **A sandbox waits for its jobs before it goes.** `fastf move` and the
+/// other job verbs return once the job's state says it is done, and the
+/// worker writes its last log line after that, through a `create_dir_all`:
+/// a sandbox removed in between is made again by that write, and left in
+/// the builder's temporary folder. A job still running after the bound is
+/// left to its own test, which says so if it cares; a `Drop` never panics.
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        let _ = self.job_still_running_after(std::time::Duration::from_secs(30));
+    }
+}
+
 /// A folder for programs a test writes and then runs, under cargo's own
 /// `CARGO_TARGET_TMPDIR` beside the test binaries. The builder's temporary
 /// folder may be mounted `noexec`, as hardening guides advise, and nothing
@@ -154,6 +167,15 @@ impl Sandbox {
     /// temporary folder by every run.
     #[cfg(unix)]
     pub fn wait_for_jobs(&self, within: std::time::Duration) {
+        if let Some(job) = self.job_still_running_after(within) {
+            panic!("a job of this sandbox did not end: {}", job.display());
+        }
+    }
+
+    /// The first job of this sandbox still holding its lock once `within`
+    /// has passed, or `None` when every one has let go.
+    #[cfg(unix)]
+    fn job_still_running_after(&self, within: std::time::Duration) -> Option<PathBuf> {
         use std::os::fd::AsRawFd;
         let started = std::time::Instant::now();
         let jobs = fs::read_dir(self.install.join("jobs"));
@@ -169,14 +191,13 @@ impl Sandbox {
                 if free {
                     break;
                 }
-                assert!(
-                    started.elapsed() < within,
-                    "a job of this sandbox did not end: {}",
-                    job.path().display()
-                );
+                if started.elapsed() >= within {
+                    return Some(job.path());
+                }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
         }
+        None
     }
 
     /// Say the template guide has already been read.

@@ -847,7 +847,7 @@ destination):
 | phase | on disk | action |
 |---|---|---|
 | any | a path it names does not answer (`presence` is `Unknown`), or its source base is configured but not mounted | `waiting`; nothing changed |
-| any | `host` is another machine's | report only |
+| any | another machine's: its `machine` or `host` is not this one, or its source base is in the other system's form (`D:\…` read on unix, `/…` on Windows), which is read, never refused as malformed | report only |
 | any | `operation = Copy` | discard T if unpublished, clear the record; never touch S |
 | Copying, ReadyToCommit | R present | report |
 | Copying | S ours; F absent, or fastf's own unfinished in-place copy (no readable identity) | discard, F included |

@@ -591,7 +591,8 @@ A move left half-finished by fastf 3.11 or older may have deleted part of its
 original already, since those versions removed it in place. Reconcile finishes
 it when everything left is exactly what the move recorded, and otherwise lists
 what differs. A move another machine began is reported, never acted on: the
-source path it names means something else here.
+source path it names means something else here. That includes a move fastf
+began under Windows on a drive Linux mounts too, and the other way round.
 
 Hidden folders fastf leaves beside the projects are handled too. A set-aside
 original with no record left — fastf 3.13 could leave one — is

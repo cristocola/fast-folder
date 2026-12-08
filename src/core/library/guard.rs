@@ -125,7 +125,9 @@ pub(crate) fn revalidate_project_in_base(candidate: &Project, base: &Path) -> Re
             });
         }
     };
-    if pinfo_metadata.file_type().is_symlink() || !pinfo_metadata.file_type().is_file() {
+    if crate::util::paths::names_another_path(&pinfo_metadata.file_type())
+        || !pinfo_metadata.file_type().is_file()
+    {
         anyhow::bail!(
             "refusing to modify: {} is not a real PROJECT_INFO.md file",
             crate::util::paths::display_path(&pinfo)

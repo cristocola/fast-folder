@@ -118,7 +118,7 @@ fn require_real_directory(source: &Path) -> Result<()> {
             crate::util::paths::display_path(source)
         )
     })?;
-    if metadata.file_type().is_symlink() || !metadata.file_type().is_dir() {
+    if paths::names_another_path(&metadata.file_type()) || !metadata.file_type().is_dir() {
         bail!(
             "source is not a real directory: {}",
             crate::util::paths::display_path(source)
@@ -170,7 +170,7 @@ fn scan_dir_at(
             continue;
         }
         let path = entry.path();
-        if file_type.is_symlink() {
+        if paths::names_another_path(&file_type) {
             continue;
         }
         if file_type.is_dir() {
@@ -258,7 +258,7 @@ fn materialize(
     let template_dir = paths::template_dir(slug);
     if force && crate::core::assets::entry_exists(&template_dir)? {
         let metadata = fs::symlink_metadata(&template_dir)?;
-        if metadata.file_type().is_symlink() || !metadata.file_type().is_dir() {
+        if paths::names_another_path(&metadata.file_type()) || !metadata.file_type().is_dir() {
             bail!(
                 "refusing to replace a non-directory template path: {}",
                 crate::util::paths::display_path(&template_dir)

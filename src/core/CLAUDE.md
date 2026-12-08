@@ -121,8 +121,12 @@ all use it; `copy_job`'s caller derives its destination through it first. This i
 not a race-free `openat2` fortress: the threat model is one user's own filesystem
 (`docs/projects.md`, "What fastf promises").
 
-`paths::is_link_like` is the **one** definition of "link", and the widest — any
-Windows reparse point, junctions included — and `tree_size` shares it.
+**What is a link is two questions, each with its function** (`clippy.toml`
+holds std's `is_symlink` to them). *May a write or a containment check pass
+through it?* `paths::is_link_like`: any Windows reparse point, junctions
+included (`contained_destination`, `tree_size`, removal). *How is an entry
+classified?* `paths::names_another_path`: std's name surrogates, symlinks and
+junctions. A cloud placeholder is a reparse point and a file.
 `paths::display_path` strips `\\?\` **for display and metadata only**; the
 verbatim form is what makes paths past MAX_PATH work. A child program's
 working folder and `FASTF_PROJECT_PATH` go through `paths::child_path`

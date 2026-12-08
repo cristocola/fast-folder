@@ -153,6 +153,10 @@ fn run_probe(probe: &Path, renamed: &Path) -> std::result::Result<(), String> {
 
 /// Make a file and a link to it in `probe`, which exists, and read the link
 /// back.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "asks whether the link fastf just made reads back as one"
+)]
 fn read_back_a_link(probe: &Path) -> std::io::Result<LinkProbe> {
     fs::write(probe.join(PROBE_FILE), b"fastf")?;
     let link = probe.join(PROBE_LINK);

@@ -81,14 +81,14 @@ pub fn list_incomplete_in(bases: &[PathBuf]) -> Vec<Incomplete> {
                 continue;
             };
             if name == transactions::TRANSACTIONS_DIR {
-                if file_type.is_dir() && !file_type.is_symlink() {
+                if file_type.is_dir() && !crate::util::paths::names_another_path(&file_type) {
                     list_move_transactions(&base, &path, &mut out, &mut operations, &live);
                 } else {
                     out.push(Incomplete::at(&path, IncompleteKind::MoveV2Invalid));
                 }
                 continue;
             }
-            if file_type.is_dir() && !file_type.is_symlink() {
+            if file_type.is_dir() && !crate::util::paths::names_another_path(&file_type) {
                 if is_stranded_case_rename(&name, &path) {
                     out.push(Incomplete::at(&path, IncompleteKind::RenameStaging));
                     continue;
@@ -175,7 +175,7 @@ fn list_move_transactions(
         let operation_dir = entry.path();
         let valid_dir = entry
             .file_type()
-            .is_ok_and(|kind| kind.is_dir() && !kind.is_symlink());
+            .is_ok_and(|kind| kind.is_dir() && !crate::util::paths::names_another_path(&kind));
         if let Some(name) = operation_dir.file_name().and_then(|name| name.to_str()) {
             operations.insert(name.to_string());
             if crate::core::jobs::owned_by(name, live) {

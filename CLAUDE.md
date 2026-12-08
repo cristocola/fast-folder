@@ -61,6 +61,9 @@ Dependabot's weekly cargo PR moves `Cargo.lock` alone, within what the manifest
 allows. The full gate list is in the `release` skill
 (`.claude/skills/release/SKILL.md`).
 
+`clippy.toml` holds the calls fastf makes in one place only, each with its
+reason; the owner carries an `#[allow(clippy::disallowed_methods, reason = …)]`.
+
 `.cargo/config.toml` sets `target-feature=+crt-static` for
 `x86_64-pc-windows-msvc` alone, so the Windows exe carries its own C runtime and
 starts where no Visual C++ Redistributable is installed — a clean install, a
@@ -555,6 +558,6 @@ skips the `$EDITOR` fallback `cfg.resolve_editor()` applies.
   `util::win`), and `libc` is the only platform crate. No bindings crate is
   added for a handful of calls. (mimalloc, the musl build's allocator, is
   no binding: see *Build commands*.)
-- `util::yaml` is the only module that names the YAML crate, and
+- `util::yaml` is the only module that names the YAML crate (`clippy.toml`), and
   `the_emitted_bytes_are_the_ones_we_have_always_emitted` pins its output: users
   diff, commit and hand-edit these files, so the bytes may not move.

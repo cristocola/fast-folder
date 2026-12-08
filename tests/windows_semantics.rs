@@ -547,6 +547,10 @@ fn transient_sharing_violation_is_retried_not_fatal() {
 /// two real filesystems.
 #[cfg(windows)]
 #[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "asserts the fixture is a junction, which std reports as a symlink"
+)]
 fn same_filesystem_move_preserves_a_junction() {
     let tmp = tempfile::tempdir().unwrap();
     let target = tmp.path().join("shared_assets");

@@ -259,7 +259,9 @@ fn registration_target(path: &Path) -> Result<PathBuf> {
             crate::util::paths::display_path(path)
         )
     })?;
-    if original_metadata.file_type().is_symlink() || !original_metadata.file_type().is_dir() {
+    if crate::util::paths::names_another_path(&original_metadata.file_type())
+        || !original_metadata.file_type().is_dir()
+    {
         bail!(
             "path is not a directory (or is a link): {}",
             crate::util::paths::display_path(path)
@@ -311,7 +313,9 @@ fn existing_registration(
             }
             PinfoConflict::Overwrite => {
                 let metadata = fs::symlink_metadata(&pinfo)?;
-                if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+                if crate::util::paths::names_another_path(&metadata.file_type())
+                    || !metadata.file_type().is_file()
+                {
                     bail!(
                         "{} is not a real PROJECT_INFO.md file",
                         crate::util::paths::display_path(&pinfo)

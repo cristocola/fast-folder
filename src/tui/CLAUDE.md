@@ -124,13 +124,11 @@ A third owner would be two unsynchronised writers on one tty. `Suspended` has tw
 variants, both because the *terminal* is needed: `Note` (the `$EDITOR` flow) and
 `PostCreate` (`git init`, the editor, a template's commands).
 
-**Never ask the terminal where its cursor is** (`ESC [ 6 n`): it waits up to two
-seconds for an answer a pty under test, and some real terminals, never send. So
-never call `Terminal::clear` — a fresh `Terminal` and a fresh alternate screen are
-already blank — and never use `Viewport::Inline`. `inline` reserves its rows by
-printing newlines and repaints as *move up n, draw*, colouring with SGR from the
-theme's own `Style` (`inline::paint_span`), so `NO_COLOR` and ANSI behave as in the
-app.
+**Never ask the terminal where its cursor is, and never call `Terminal::clear`**
+(`clippy.toml`): a pty under test, and some real terminals, never answer. Nor
+`Viewport::Inline`. `inline` reserves its rows by printing newlines and repaints
+as *move up n, draw*, colouring with SGR from the theme's own `Style`
+(`inline::paint_span`), so `NO_COLOR` and ANSI behave as in the app.
 
 **The terminal is always given back.** A second external signal (`kill -INT`
 twice, SIGHUP) exits from the handler, where nothing of ratatui may run:

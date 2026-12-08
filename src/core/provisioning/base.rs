@@ -42,7 +42,7 @@ pub(super) fn reconcile_base(
             }
         };
         if name == transactions::TRANSACTIONS_DIR {
-            if file_type.is_dir() && !file_type.is_symlink() {
+            if file_type.is_dir() && !crate::util::paths::names_another_path(&file_type) {
                 transaction_root = Some(path);
             } else {
                 report.unrecoverable.push(format!(
@@ -52,7 +52,7 @@ pub(super) fn reconcile_base(
             }
             continue;
         }
-        if file_type.is_dir() && !file_type.is_symlink() {
+        if file_type.is_dir() && !crate::util::paths::names_another_path(&file_type) {
             // fastf's own hidden folders are never looked inside for a create
             // to resume: a retired project may well hold one.
             // A case-only rename first: its staging name carries the

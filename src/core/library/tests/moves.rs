@@ -338,10 +338,9 @@ fn a_staged_move_carries_a_link_and_never_deletes_through_it() {
     );
     let moved_link = new_path.join("linked");
     assert!(
-        fs::symlink_metadata(&moved_link)
-            .unwrap()
-            .file_type()
-            .is_symlink(),
+        crate::util::paths::names_another_path(
+            &fs::symlink_metadata(&moved_link).unwrap().file_type()
+        ),
         "a link, not a copy of what is behind it"
     );
     assert_eq!(fs::read_link(&moved_link).unwrap(), recorded_target);

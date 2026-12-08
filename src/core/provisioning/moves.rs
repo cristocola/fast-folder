@@ -36,7 +36,7 @@ pub(super) fn reconcile_transactions(
         let operation_dir = entry.path();
         if !entry
             .file_type()
-            .is_ok_and(|kind| kind.is_dir() && !kind.is_symlink())
+            .is_ok_and(|kind| kind.is_dir() && !crate::util::paths::names_another_path(&kind))
         {
             report.unrecoverable.push(format!(
                 "{}: transaction entry is not a real directory; fastf changed nothing",

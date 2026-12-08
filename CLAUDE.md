@@ -217,8 +217,12 @@ tell you.
   `inline.rs` (**the other module that may take the terminal** — rows at the
   cursor, never the alternate screen), `prompt.rs` (the contract over it),
   `pickers.rs`, `vars.rs`, `rows.rs`.
-- `docs/` — the user-facing reference, six guides. **When behaviour changes,
-  update the matching `docs/` file, not the README.**
+- `docs/` — the user-facing reference, seven guides. **When behaviour changes,
+  update the matching `docs/` file, not the README.** `docs/features.md` is the
+  one generated guide (`cli::features`, through the hidden `fastf feature-map`):
+  `tests/feature_map.rs` fails when it differs from the code, and when a
+  command, flag, app key or setting is named in no guide.
+  `FASTF_UPDATE_FEATURES=1 cargo test --test feature_map` rewrites it.
 - `packaging/` + `.github/workflows/` — release machinery; see the `release`
   skill. Release automation must never mutate installed packages.
 - `tests/` — see `tests/CLAUDE.md`.

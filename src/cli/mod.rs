@@ -6,6 +6,7 @@ pub mod copy_to;
 pub mod desc;
 pub mod desk;
 pub mod extra;
+pub mod features;
 pub mod folder_verbs;
 
 pub mod hat;

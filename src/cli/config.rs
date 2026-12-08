@@ -277,6 +277,106 @@ pub fn normalize_base_entry(raw: &str) -> Result<String> {
 
 /// `fastf config set <key> <value>` — the same write the guided app performs,
 /// with its answer printed.
+/// Every key `config set` takes, as it is typed, with what it sets: the one
+/// list `config set --help`, the refusal of an unknown key and the feature
+/// map (`docs/features.md`) are read from. A key added to `apply` and not
+/// here is a key nobody can find.
+pub const KEYS: &[(&str, &str)] = &[
+    (
+        "base-dir",
+        "Directory where new projects are created (default: home directory)",
+    ),
+    (
+        "bases",
+        "Extra project folders to index, comma-separated (empty value clears the list)",
+    ),
+    (
+        "editor",
+        "Editor command for opening templates (default: $EDITOR)",
+    ),
+    (
+        "terminal",
+        "Terminal emulator to open when launched without one (default: $TERMINAL, else probe; \"none\" disables)",
+    ),
+    (
+        "agent",
+        "The agent `fastf agent` starts in a project's folder, as one shell line (default: none)",
+    ),
+    (
+        "hat",
+        "The owner name for your own todos; the desk lists them as yours (default: none; FASTF_HAT sets one for a shell)",
+    ),
+    (
+        "theme",
+        "The app's palette: auto, doom-one, rich, ansi or mono (default: auto — Doom One where the terminal draws 24-bit colour)",
+    ),
+    (
+        "motion",
+        "Whether the app moves: on or off (default: on; a palette with no colour is always off)",
+    ),
+    (
+        "log-level",
+        "How much the log keeps: trace, debug, info, warn, error or off (default: info)",
+    ),
+    (
+        "default-template",
+        "Slug of template to use without prompting (e.g. music-video)",
+    ),
+    (
+        "date-format",
+        "strftime format for the {date} token (default: %Y-%m-%d)",
+    ),
+    (
+        "preview-lines",
+        "Lines per file in dry-run preview (default: 8, 0 = none)",
+    ),
+    (
+        "prompt-open-after-create",
+        "Ask 'Open project folder?' after `fastf new` (default: true)",
+    ),
+    (
+        "confirm-create",
+        "Ask 'Create this project?' in `fastf new` (default: true)",
+    ),
+    (
+        "recent-limit",
+        "Default `fastf recent --limit` (default: 20)",
+    ),
+    (
+        "register-naming-pattern",
+        "Pattern for `fastf register --rename` w/o a template (default: \"{date}_{name}_{id}\")",
+    ),
+    (
+        "on-name-collision",
+        "What to do when the folder name is taken: suffix (add _2, _3…) or error (default: suffix)",
+    ),
+    (
+        "post_create.git_init",
+        "Run `git init` automatically (default: false)",
+    ),
+    (
+        "post_create.reveal",
+        "Open folder in file manager automatically (default: false)",
+    ),
+    (
+        "post_create.open_in_editor",
+        "Open folder in $EDITOR automatically (default: false)",
+    ),
+    (
+        "post_create.print_path",
+        "Print absolute path on stdout (default: false)",
+    ),
+];
+
+/// The keys as `config set --help` lists them: one a line, the key in a
+/// column of its own.
+pub fn keys_help() -> String {
+    KEYS.iter()
+        .map(|(key, what)| format!("  {key:<28}{what}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub fn set(key: &str, value: &str) -> Result<()> {
     let said = set_quietly(key, value)?;
     println!("{said}");
@@ -403,11 +503,12 @@ pub fn apply(config: &mut Config, key: &str, value: &str) -> Result<String> {
             )
         }
         other => bail!(
-            "unknown config key '{}'. Valid keys: base-dir, bases, editor, terminal, agent, hat, theme, motion, log-level, default-template, date-format, \
-         preview-lines, prompt-open-after-create, confirm-create, \
-         recent-limit, register-naming-pattern, on-name-collision, \
-         post_create.git_init, post_create.reveal, post_create.open_in_editor, post_create.print_path",
-            other
+            "unknown config key '{}'. Valid keys: {}",
+            other,
+            KEYS.iter()
+                .map(|(key, _)| *key)
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     })
 }

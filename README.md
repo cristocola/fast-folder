@@ -239,6 +239,7 @@ Configuration and templates live together in one data folder: `$FASTF_INSTALL_DI
 | [docs/templates.md](docs/templates.md) | Template authoring: `template.yaml`, variables, transforms, tokens, starter todos, the builder, the guide |
 | [docs/projects.md](docs/projects.md) | The project model: `PROJECT_INFO.md`, todos with their owner and dates, what the desk reads, discovery, bases, safe moves, copies, crash recovery, what fastf promises |
 | [docs/windows.md](docs/windows.md) | Windows install, PATH setup, the console, rclone and WinFsp drives |
+| [docs/features.md](docs/features.md) | Every command, flag, app key and setting on one page, generated from the code |
 
 ## Contributing
 

@@ -967,6 +967,10 @@ enum Commands {
         /// Output directory for the generated .1 files
         dir: std::path::PathBuf,
     },
+
+    /// Print the feature map, docs/features.md (used by its test)
+    #[command(hide = true)]
+    FeatureMap,
 }
 
 #[derive(Subcommand)]
@@ -1022,43 +1026,7 @@ enum ConfigAction {
     /// Display current configuration and file locations
     Show,
     /// Set a configuration value
-    #[command(after_help = "Valid keys:\n  \
-            base-dir                    Directory where new projects are created (default: home directory)\n  \
-            bases                       Extra project folders to index, comma-separated (empty value clears the list)\n  \
-            editor                      Editor command for opening templates (default: $EDITOR)\n  \
-            terminal                    Terminal emulator to open when launched without one (default: $TERMINAL, else probe; \"none\" disables)\n  \
-            agent                       The agent `fastf agent` starts in a project's folder, as one shell line (default: none)\n  \
-            hat                         The owner name for your own todos; the desk lists them as yours (default: none; FASTF_HAT sets one for a shell)\n  \
-            theme                       The app's palette: auto, doom-one, rich, ansi or mono (default: auto — Doom One where the terminal draws 24-bit colour)\n  \
-            motion                      Whether the app moves: on or off (default: on; a palette with no colour is always off)\n  \
-            log-level                   How much the log keeps: debug, info, warn, error or off (default: info)\n  \
-            default-template            Slug of template to use without prompting (e.g. music-video)\n  \
-            date-format                 strftime format for the {date} token (default: %Y-%m-%d)\n  \
-            preview-lines               Lines per file in dry-run preview (default: 8, 0 = none)\n  \
-            prompt-open-after-create    Ask 'Open project folder?' after `fastf new` (default: true)\n  \
-            confirm-create              Ask 'Create this project?' in `fastf new` (default: true)\n  \
-            recent-limit                Default `fastf recent --limit` (default: 20)\n  \
-            register-naming-pattern     Pattern for `fastf register --rename` w/o a template (default: \"{date}_{name}_{id}\")\n  \
-            on-name-collision           What to do when the folder name is taken: suffix (add _2, _3…) or error (default: suffix)\n  \
-            post_create.git_init        Run `git init` automatically (default: false)\n  \
-            post_create.reveal          Open folder in file manager automatically (default: false)\n  \
-            post_create.open_in_editor  Open folder in $EDITOR automatically (default: false)\n  \
-            post_create.print_path      Print absolute path on stdout (default: false)\n\n\
-            Booleans accept: true/false, on/off, yes/no, 1/0\n\n\
-            Path format for base-dir and bases:\n  \
-            Linux / macOS               /home/user/Projects  or  /Volumes/Drive/Projects\n  \
-            Windows                     C:\\Users\\user\\Projects  or  C:/Users/user/Projects\n  \
-            (Both slash styles work on Windows)\n\n\
-            Examples:\n  \
-            fastf config set base-dir /Volumes/Drive/Projects\n  \
-            fastf config set bases \"/mnt/projects/clients,/srv/archive\"\n  \
-            fastf config set default-template music-video\n  \
-            fastf config set date-format %d-%m-%Y\n  \
-            fastf config set terminal kitty\n  \
-            fastf config set terminal none          # never open a terminal window\n  \
-            fastf config set prompt-open-after-create false\n  \
-            fastf config set on-name-collision error\n  \
-            fastf config set post_create.reveal true")]
+    #[command(after_help = config_set_help())]
     Set {
         /// Config key (run `fastf config set --help` for the full list)
         key: String,
@@ -1226,6 +1194,30 @@ enum IdAction {
     /// Removed — the counter cannot be reset. Use `fastf id sync`.
     #[command(hide = true)]
     Reset,
+}
+
+/// `config set`'s long help: the keys from the one list `config set` reads
+/// ([`fastf::cli::config::KEYS`]), then how values are written.
+fn config_set_help() -> String {
+    format!(
+        "Valid keys:\n{}\n\n{}",
+        fastf::cli::config::keys_help(),
+        "Booleans accept: true/false, on/off, yes/no, 1/0\n\n\
+            Path format for base-dir and bases:\n  \
+            Linux / macOS               /home/user/Projects  or  /Volumes/Drive/Projects\n  \
+            Windows                     C:\\Users\\user\\Projects  or  C:/Users/user/Projects\n  \
+            (Both slash styles work on Windows)\n\n\
+            Examples:\n  \
+            fastf config set base-dir /Volumes/Drive/Projects\n  \
+            fastf config set bases \"/mnt/projects/clients,/srv/archive\"\n  \
+            fastf config set default-template music-video\n  \
+            fastf config set date-format %d-%m-%Y\n  \
+            fastf config set terminal kitty\n  \
+            fastf config set terminal none          # never open a terminal window\n  \
+            fastf config set prompt-open-after-create false\n  \
+            fastf config set on-name-collision error\n  \
+            fastf config set post_create.reveal true"
+    )
 }
 
 /// `template from-folder`'s long help, with the skipped names read from the
@@ -1420,10 +1412,13 @@ fn run() -> Result<()> {
     fastf::util::paths::try_install_dir()?;
 
     // Bootstrap on every run (idempotent — no-op after first run). Skipped for
-    // completions/mangen so packaging steps never write to the user's home.
+    // completions, mangen and the feature map, so packaging steps never write
+    // to the user's home.
     if !matches!(
         cli.command,
-        Some(Commands::Completions { .. }) | Some(Commands::Mangen { .. })
+        Some(Commands::Completions { .. })
+            | Some(Commands::Mangen { .. })
+            | Some(Commands::FeatureMap)
     ) {
         bootstrap::ensure_bootstrapped()?;
         start_the_log();
@@ -1670,6 +1665,13 @@ fn run() -> Result<()> {
         Some(Commands::Completions { shell }) => generate_completions(&shell),
         Some(Commands::Paths) => cli::paths_cmd::run(),
         Some(Commands::Mangen { dir }) => generate_man_pages(&dir),
+        Some(Commands::FeatureMap) => {
+            print!(
+                "{}",
+                fastf::cli::features::render(&<Cli as clap::CommandFactory>::command())
+            );
+            Ok(())
+        }
     }
 }
 

@@ -32,6 +32,9 @@ What each suite guards — the intent, not the case list:
 - `log.rs` — the log and the messages: two processes appending at once (this
   binary started again as a writer), `fastf log` and `fastf messages` after a
   real move.
+- `feature_map.rs` — `docs/features.md` is what the code declares (the hidden
+  `fastf feature-map` prints it; `FASTF_UPDATE_FEATURES=1` rewrites the file),
+  and every command, long flag, app key and setting is named in its guide.
 - `dead_base.rs` — every kind of command beside a base that stopped answering
   (`paths:stall-base`): each has to be done long before a look into that base
   would come back. Debug-only.

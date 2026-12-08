@@ -41,7 +41,7 @@ On the very first launch fastf asks where your projects should live and suggests
 | `fastf messages` | What fastf said to you, in the app and here, from every session |
 | `fastf log` | Everything fastf did: every step of every move and reconcile, every warning |
 | `fastf config show` / `set` | View and edit [configuration](config.md) |
-| `fastf id show` / `sync` / `set` | Inspect, synchronize, and raise the [ID counter](config.md#the-id-counter) |
+| `fastf id show`, `fastf id sync`, `fastf id set` | Inspect, synchronize, and raise the [ID counter](config.md#the-id-counter) |
 | `fastf paths` | Show where fastf keeps its data and why |
 | `fastf completions <shell>` | Print shell completions (bash, zsh, fish, PowerShell) |
 
@@ -1072,7 +1072,7 @@ the old copy afterwards does not hold it.
 
 ```bash
 fastf messages              # the last 20 things fastf said, newest last
-fastf messages -n 100
+fastf messages --lines 100  # -n for short
 fastf log                   # the last 40 events
 fastf log -n 500
 fastf log --follow          # and keep printing new ones until Ctrl-C

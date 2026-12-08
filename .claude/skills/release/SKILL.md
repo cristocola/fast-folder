@@ -68,34 +68,23 @@ green rather than a checklist to work through. Each one runs locally:
   from Linux. CI lints on a real Windows runner as well, where some lint
   thresholds differ.
 - `cargo test` and `cargo test --release`.
-- `cargo test --release` once more **in a terminal that announces
-  everything**, since the AUR `check()` runs in whatever terminal the person
-  installing has open, and no CI runner announces one:
-  ```
-  ALACRITTY_WINDOW_ID=1 ALACRITTY_SOCKET=/run/x.sock WEZTERM_PANE=1 \
-  WEZTERM_EXECUTABLE=/usr/bin/wezterm WT_SESSION=1 ConEmuANSI=ON \
-  COLORTERM=truecolor TERM_PROGRAM=WezTerm TERM=dumb NO_COLOR=1 \
-  FASTF_THEME=mono FASTF_ASCII=1 FASTF_MOTION=off cargo test --release
-  ```
-  A test that reads the terminal clears `theme::Env::VARIABLES` whole, and a
-  spawned fastf is started without them (`tests/CLAUDE.md`).
-- `cargo test --release` **in a clean room**: nothing in the environment but
-  `PATH` and `HOME`, the C locale, a strict umask, a time zone far from UTC,
-  and a temporary folder with a space in its path, in a build folder of its
-  own so it never shares one with another run:
-  ```
-  T="$(mktemp -d)/tmp dir with space"; mkdir -p "$T"
-  (umask 077; env -i PATH=/usr/bin:/bin HOME="$HOME" LANG=C \
-    TZ=Pacific/Kiritimati TMPDIR="$T" CARGO_TARGET_DIR="$(mktemp -d)" \
-    cargo test --release)
-  ```
-  **`ls -A "$T"` is empty afterwards**: the AUR build runs in the
-  installer's own temporary folder, and a test that leaves something there
+- `cargo test --release` **in a terminal that announces everything** and **in
+  a clean room** (nothing but `PATH` and `HOME`, the C locale, umask 077,
+  `TZ=Pacific/Kiritimati`, a temporary folder with a space in its path, which
+  must be empty afterwards): CI's `test --release (linux, hostile environment)`
+  job runs both on every pull request, with the variables of the AUR
+  `check()`'s worst case. A test that reads the terminal clears
+  `theme::Env::VARIABLES` whole, and a spawned fastf is started without them
+  (`tests/CLAUDE.md`); a test that leaves something in its temporary folder
   (a sealed folder its `TempDir` cannot remove, a job whose last write lands
   after its sandbox is gone — `Sandbox::wait_for_jobs`) leaves it on every
-  machine that installs fastf.
-  and once with a **`noexec` temporary folder**, as hardening guides advise,
-  mounted in a private namespace and run as yourself, not its root (whose
+  machine that installs fastf. To run one by hand, the job's steps are the
+  commands; give the clean room a build folder of its own
+  (`CARGO_TARGET_DIR="$(mktemp -d)"`), so it never shares one with another
+  run on the same machine, which a runner never has.
+- `cargo test` with a **`noexec` temporary folder**, as hardening guides
+  advise, by hand, since it needs a mount: mounted in a private namespace and
+  run as yourself, not its root (whose
   permissions would change what the permission tests see). The
   systemd-unit job test fails there alone: its unit runs outside the
   namespace and cannot see the folder.
@@ -108,9 +97,11 @@ green rather than a checklist to work through. Each one runs locally:
   WAYLAND_DISPLAY` in front of every run here, a subagent's included. The
   suites start nothing on a display (`tests/CLAUDE.md`), and that is what
   keeps it true while a change to them is being tried.
-- `cargo build --release --locked --target x86_64-unknown-linux-musl`: no PR
-  job builds the static musl archive, and it is the one target that compiles
-  C (mimalloc). Only the Release workflow would find a break, after the tag.
+- The static musl build is CI's `static musl build` job on every pull request
+  (`cargo build --release --locked --target x86_64-unknown-linux-musl`, the
+  one target that compiles C, mimalloc); `cargo test --target
+  x86_64-unknown-linux-musl` runs every suite against it by hand when a
+  change touches the allocator or a C dependency.
 - `cargo deny --locked check licenses bans sources`, by `deny.toml`
   (cargo-deny 0.20; duplicate versions are warnings). Advisories are the
   `audit` job's, `rustsec/audit-check`.

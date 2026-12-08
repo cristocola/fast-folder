@@ -100,6 +100,71 @@ jobs:
         shell: pwsh
         run: ./packaging/windows/assert-standalone.ps1 target/release/fastf.exe
 
+  # The static archive the AUR's fast-folder-bin ships, and the one target that
+  # compiles C (mimalloc). Without this job only the Release workflow builds
+  # it, after the tag.
+  musl:
+    name: static musl build
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # v1
+        with:
+          toolchain: stable
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: musl
+      - run: cargo build --release --locked --target x86_64-unknown-linux-musl
+
+  # The release suite where an AUR `check()` runs it: in a terminal that
+  # announces itself (no runner does), and in a clean room — nothing but PATH
+  # and HOME, the C locale, a strict umask, a time zone far from UTC, and a
+  # temporary folder with a space in its path, which the suite must leave
+  # empty, since the installer's own temporary folder is where it runs.
+  test-release-hostile:
+    name: test --release (linux, hostile environment)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: hostile
+      - name: in a terminal that announces everything
+        env:
+          ALACRITTY_WINDOW_ID: "1"
+          ALACRITTY_SOCKET: /run/x.sock
+          WEZTERM_PANE: "1"
+          WEZTERM_EXECUTABLE: /usr/bin/wezterm
+          WT_SESSION: "1"
+          ConEmuANSI: "ON"
+          COLORTERM: truecolor
+          TERM_PROGRAM: WezTerm
+          TERM: dumb
+          NO_COLOR: "1"
+          FASTF_THEME: mono
+          FASTF_ASCII: "1"
+          FASTF_MOTION: "off"
+        run: cargo test --locked --release
+      - name: in a clean room
+        run: |
+          T="$(mktemp -d)/tmp dir with space"
+          mkdir -p "$T"
+          cargo_bin="$(dirname "$(command -v cargo)")"
+          (umask 077; env -i PATH="$cargo_bin:/usr/bin:/bin" HOME="$HOME" LANG=C \
+            TZ=Pacific/Kiritimati TMPDIR="$T" cargo test --locked --release)
+          left="$(ls -A "$T")"
+          if [ -n "$left" ]; then
+            echo "::error::the suite left this in its temporary folder (a TempDir it could not remove, or a job still writing after its sandbox went): $left"
+            exit 1
+          fi
+
   # `rust-version` in Cargo.toml is a promise to users on older toolchains, and
   # nothing verified it — the stated MSRV could break with no signal at all.
   msrv:

@@ -277,7 +277,8 @@ through `builder::key_line`, cut at whole pairs with the way out before the
 extras; the action menu drops its description column under `DESCRIPTION_MIN`;
 the first-run prose wraps and the box is its height. The too-small screen is
 centred, unboxed, and says which side is short and by how much. The frame sweep
-(`every_state_draws_at_every_size`) holds all of it from 40×12 up.
+(`every_state_draws_at_every_size`) holds all of it from 40×12 up for the states
+built by hand, and `tests/tui_update/walk.rs` for the states random keys reach.
 
 **The pane goes where the room is** (`layout::place`, one pure function of the
 body and `TableNeeds`): **beside** the table when the names fit whole with

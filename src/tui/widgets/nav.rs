@@ -90,4 +90,45 @@ mod tests {
         assert_eq!(viewport_offset(0, None, 3, 5), 0);
         assert_eq!(viewport_offset(9, Some(0), 20, 0), 0);
     }
+
+    /// **The window holds the selection and never runs past the list's
+    /// end**, for any offset it held before: a selection already in sight
+    /// leaves it where it was, and one out of sight moves it by the least.
+    #[test]
+    fn the_window_keeps_the_selection_in_sight_and_stops_at_the_end() {
+        use proptest::prelude::*;
+        let config = ProptestConfig {
+            cases: 512,
+            ..ProptestConfig::default()
+        };
+        proptest!(config, |(
+            len in 0..200usize,
+            rows in 0..60usize,
+            offset in 0..400usize,
+            pick in prop::option::of(0..200usize),
+        )| {
+            let selected = pick.filter(|_| len > 0).map(|at| at % len);
+            let got = viewport_offset(offset, selected, len, rows);
+            if len == 0 || rows == 0 {
+                prop_assert_eq!(got, 0);
+                return Ok(());
+            }
+            let end = len.saturating_sub(rows);
+            prop_assert!(got <= end, "{got} runs past the end {end}");
+            match selected {
+                Some(at) => {
+                    prop_assert!(got <= at && at < got + rows, "{at} out of {got}..+{rows}");
+                    let before = offset.min(end);
+                    if before <= at && at < before + rows {
+                        prop_assert_eq!(got, before, "in sight, the window stays");
+                    } else if at < before {
+                        prop_assert_eq!(got, at, "above, the selection is the top row");
+                    } else {
+                        prop_assert_eq!(got, at + 1 - rows, "below, it is the bottom row");
+                    }
+                }
+                None => prop_assert_eq!(got, offset.min(end)),
+            }
+        });
+    }
 }

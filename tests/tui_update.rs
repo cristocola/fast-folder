@@ -68,3 +68,5 @@ mod terminal;
 mod theme;
 #[path = "tui_update/verbs.rs"]
 mod verbs;
+#[path = "tui_update/walk.rs"]
+mod walk;

@@ -79,7 +79,9 @@ green rather than a checklist to work through. Each one runs locally:
   (a sealed folder its `TempDir` cannot remove, a job whose last write lands
   after its sandbox is gone — `Sandbox::wait_for_jobs`) leaves it on every
   machine that installs fastf. To run one by hand, the job's steps are the
-  commands.
+  commands; give the clean room a build folder of its own
+  (`CARGO_TARGET_DIR="$(mktemp -d)"`), so it never shares one with another
+  run on the same machine, which a runner never has.
 - `cargo test` with a **`noexec` temporary folder**, as hardening guides
   advise, by hand, since it needs a mount: mounted in a private namespace and
   run as yourself, not its root (whose

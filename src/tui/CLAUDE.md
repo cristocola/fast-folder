@@ -685,7 +685,12 @@ count of the warnings that arrived under a dialog. Each also lands in
 screen** (`Modal::Activity`): the messages of every session and the log, a page
 each — a journal page after the messages (see **The desk**) and a jobs page
 between them, one line a job with a cursor, Enter opening that job's own log
-(`Effect::LoadJobLog`) — newest first. It goes up
+(`Effect::LoadJobLog`) — newest first. Its messages, jobs and journal show
+their times at `App.utc_offset`, seconds east of UTC that the runtime hands in
+once at start (`util::time::local_offset_seconds`) and a fixture leaves at
+zero: `update` reads no environment, so the app never asks the system's zone,
+and a session that crosses a daylight-saving change keeps the offset it
+started with. It goes up
 with this session's messages at once
 (`Effect::LoadActivity` reads the files), and `Runtime::watch_activity` reads
 them again once a second while it is open. Tab turns the page — it is the

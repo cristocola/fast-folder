@@ -343,6 +343,12 @@ pub struct App {
     /// The same clock as a full stamp, for the desk's ages (`4 d` since a
     /// project last moved); a fixture's stands still too.
     pub now: fn() -> String,
+    /// Seconds east of UTC the activity screen shows its times in. Handed in
+    /// once by the runtime, since `update` reads no environment, so a
+    /// session that crosses a daylight-saving change keeps the offset it
+    /// started with; zero in a fixture, so a frame never depends on the
+    /// zone it is drawn in.
+    pub utc_offset: i32,
     /// Where the data lives, for the help's footer. Set by the runtime, which
     /// may look; `None` in a fixture, so no snapshot can name a real path.
     pub data_dir: Option<String>,
@@ -463,6 +469,7 @@ impl App {
             outbox: Vec::new(),
             clock: crate::util::time::now_hms,
             now: crate::util::time::now_iso8601,
+            utc_offset: 0,
             data_dir: None,
             has_display: true,
             session: crate::tui::frame::recent_actions(),

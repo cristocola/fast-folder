@@ -667,3 +667,31 @@ fn a_palette_jump_on_the_desk_moves_the_desks_cursor() {
     assert_eq!(app.library.selected().unwrap().path, target.path);
     assert_eq!(app.desk.selected_path(), Some(target.path.as_path()));
 }
+
+/// The journal page reads its times at the offset the app was handed: at
+/// +14:00 a todo ticked at 17:30 UTC was ticked at 07:30 the next morning,
+/// and the rule where the desk was last open moves with it. The order is
+/// the stamps' own, whatever the offset.
+#[test]
+fn the_journal_page_reads_its_times_at_the_apps_offset() {
+    let mut app = fixture(6, 120, 40);
+    app.utc_offset = 14 * 3600;
+    app.desk_seen_at = Some("2026-01-10T00:00:00Z".to_string());
+    let _ = update(&mut app, Msg::Details(desk_records(&sample_projects(6))));
+    press(&mut app, Key::ch('L'));
+    press(&mut app, Key::plain(KeyCode::Tab));
+    let Some(Modal::Activity(activity)) = app.modals.top() else {
+        panic!("L opens the activity screen");
+    };
+    let rows = &activity.journal;
+    assert!(rows[0].starts_with("2026-01-13 07:30"), "{rows:?}");
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("the desk was last open 2026-01-10 14:00")),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter().any(|row| row.starts_with("2026-01-04 01:00")),
+        "a note written at 11:00 UTC: {rows:?}"
+    );
+}

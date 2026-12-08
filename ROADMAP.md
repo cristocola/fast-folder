@@ -170,9 +170,6 @@ fix is the one `Builder::summary` and `transform_example` took: hand it the
   `- [ ] @editor cut v1`, the owner first, is a todo with no owner and the
   desk lists it under `no owner`; reading a leading run of `@name` as the
   owner too would take in lists written that way.
-- The app's journal page prints a stamp's UTC time and `fastf journal` the
-  local one. The page's snapshot fixes the bytes, so local time there needs
-  a clock the test can pin.
 - The app offers *Move anyway* only from its own question. Something that
   starts using a folder between that question and the job's own look fails
   the job's item with what used it, in the report dialog; the command line

@@ -223,6 +223,7 @@ impl Runtime {
             &crate::util::paths::install_dir(),
         ));
         app.has_display = tty::has_display();
+        app.utc_offset = crate::util::time::local_offset_seconds();
         app.apply_session(&self.remembered);
 
         if let Some(suggested) = onboarding {

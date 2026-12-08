@@ -561,6 +561,24 @@ fn activity_journal_page() {
     snap("activity_journal_page", frame);
 }
 
+/// The journal page at +14:00: the times are the offset's, a todo ticked
+/// at 17:30 UTC on the 12th reads 07:30 on the 13th.
+#[test]
+fn activity_journal_page_east() {
+    let mut app = fixture(6, 100, 30);
+    app.utc_offset = 14 * 3600;
+    app.desk_seen_at = Some("2026-01-10T00:00:00Z".to_string());
+    let _ = update(&mut app, Msg::Details(desk_records(&sample_projects(6))));
+    let _ = update(&mut app, Msg::Key(Key::ch('L')));
+    let _ = update(&mut app, Msg::Key(Key::plain(KeyCode::Tab)));
+    let frame = render_to_string(&app, 100, 30);
+    assert!(
+        frame.contains("journal") && frame.contains("2026-01-13 07:30"),
+        "{frame}"
+    );
+    snap("activity_journal_page_east", frame);
+}
+
 /// The pane's glance: what last moved under the folder, the repository's
 /// head and who is working in it, each a row once it is known, in the
 /// reference section ahead of the variables.

@@ -336,7 +336,7 @@ impl App {
     /// The journal page: every dated note and every todo's `done:` and
     /// `added:` event across the projects the list shows — the desk's rows,
     /// whose records are the ones read — newest first, each row the day and
-    /// time, the project's id, what it is and its first line, with a rule
+    /// time at `utc_offset`, the project's id, what it is and its first line, with a rule
     /// where a previous run last had the desk on screen, so what happened
     /// since you last looked reads above it. Over the whole library it would
     /// show an inactive base's or a filtered-out project's events only where
@@ -405,12 +405,16 @@ impl App {
             .max()
             .unwrap_or(0);
         let g = self.theme.glyphs;
-        let when = |stamp: &str| {
-            format!(
+        // The day and the minute at the app's offset. A stamp that is no
+        // full time (a day written by hand) has no offset to move it by, and
+        // is cut as it was written.
+        let when = |stamp: &str| match crate::util::time::at_offset(stamp, self.utc_offset) {
+            Some(local) => local.get(..16).unwrap_or(&local).to_string(),
+            None => format!(
                 "{} {}",
                 stamp.get(..10).unwrap_or(stamp),
                 stamp.get(11..16).unwrap_or("")
-            )
+            ),
         };
         let mut rows = Vec::with_capacity(events.len() + 1);
         let mut rule_drawn = self.desk_seen_at.is_none();

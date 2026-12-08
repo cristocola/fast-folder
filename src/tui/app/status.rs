@@ -86,7 +86,7 @@ impl App {
     /// Put the jobs the app knows of on the activity screen's jobs page, if
     /// it is open, keeping the cursor on the job it was on.
     pub(super) fn refresh_activity_jobs(&mut self) {
-        let (rows, ids) = modal::job_rows(&self.background.jobs);
+        let (rows, ids) = modal::job_rows(&self.background.jobs, self.utc_offset);
         if let Some(Modal::Activity(activity)) = self.modals.top_mut() {
             let was = activity.job_at_cursor().map(str::to_string);
             activity.jobs = rows;

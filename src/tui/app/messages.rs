@@ -155,7 +155,8 @@ impl App {
             Msg::ActivityLoaded { messages, log } => {
                 let g = self.theme.glyphs;
                 if let Some(Modal::Activity(activity)) = self.modals.top_mut() {
-                    activity.messages = crate::tui::app::modal::message_rows(&messages, &g);
+                    activity.messages =
+                        crate::tui::app::modal::message_rows(&messages, &g, self.utc_offset);
                     activity.log = crate::tui::app::modal::log_rows(&log);
                     activity.loaded = true;
                 }

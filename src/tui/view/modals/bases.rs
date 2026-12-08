@@ -106,7 +106,7 @@ pub(super) fn render_bases(app: &App, panel: &BasesPanel, frame: &mut Frame, are
             app.base_is_active(base),
             app.library.view == BasesView::Every,
         ),
-        None => "reading the bases…".to_string(),
+        None => format!("reading the bases{}", app.theme.glyphs.ellipsis),
     };
     footer_line(
         frame,

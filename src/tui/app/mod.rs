@@ -312,7 +312,9 @@ pub struct App {
     /// cannot be a tab.
     pub studio: Studio,
     pub modals: ModalStack,
-    /// What the one running mutation is doing, for the status line.
+    /// What the one running mutation is doing, for the status line: the
+    /// words alone (`writing`), which whatever shows them follows with the
+    /// theme's ellipsis, so a console with no `…` draws `...`.
     pub busy: Option<&'static str>,
     pub busy_id: Option<ActionId>,
     /// Jobs — moves, copies, deletes, reconciles in processes of their own —

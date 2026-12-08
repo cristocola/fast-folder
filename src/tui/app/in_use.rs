@@ -71,9 +71,10 @@ pub const ANYWAY: &str = "anyway";
 pub const OTHERS: &str = "others";
 pub const CANCEL: &str = "cancel";
 
-/// What the status line says while a rename's question is out; the answer
-/// takes it away, unless something newer has replaced it.
-const CHECKING: &str = "checking what uses it…";
+/// What the status line says while a rename's question is out, followed by
+/// the theme's ellipsis; the answer takes it away, unless something newer
+/// has replaced it.
+const CHECKING: &str = "checking what uses it";
 
 /// Lines of each busy project's detail, before `and k more`: the picker's
 /// detail is a few wrapped rows.
@@ -96,16 +97,16 @@ impl App {
             return Vec::new();
         }
         if let Some(starting) = self.background.starting {
-            self.warn(format!("still {starting}"));
+            self.warn(format!("still {starting}{}", self.theme.glyphs.ellipsis));
             return Vec::new();
         }
         self.in_use_request += 1;
         let request = self.in_use_request;
         let hidden = self.background.hidden;
         match after {
-            After::Move(_) => self.background.starting = Some("moving…"),
-            After::Delete => self.background.starting = Some("deleting…"),
-            After::Rename(_) => self.info(CHECKING),
+            After::Move(_) => self.background.starting = Some("moving"),
+            After::Delete => self.background.starting = Some("deleting"),
+            After::Rename(_) => self.info(format!("{CHECKING}{}", self.theme.glyphs.ellipsis)),
         }
         if after.starts_a_job() {
             self.background.hidden = false;
@@ -149,7 +150,7 @@ impl App {
                 self.info(format!("Cancelled — nothing was {}.", verb.past()));
                 return Vec::new();
             }
-        } else if self.status.text == CHECKING {
+        } else if self.status.text == format!("{CHECKING}{}", self.theme.glyphs.ellipsis) {
             self.status = super::Status::default();
         }
         let projects = self.still_here(&checking.targets);
@@ -290,7 +291,7 @@ impl App {
                     return Vec::new();
                 };
                 self.run_action(
-                    "renaming…",
+                    "renaming",
                     Action::Rename {
                         project: Box::new(project),
                         name: name.clone(),

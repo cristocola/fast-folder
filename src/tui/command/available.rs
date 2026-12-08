@@ -132,9 +132,9 @@ pub(super) fn batch_target(app: &App) -> Availability {
 
 pub(super) fn not_busy(app: &App) -> Availability {
     if app.busy.is_some() || app.job.is_some() {
-        Availability::Disabled("working…")
+        Availability::Disabled("still working")
     } else if app.background.starting.is_some() {
-        Availability::Disabled("starting a job…")
+        Availability::Disabled("a job is starting")
     } else if app.background.lock_holder().is_some() {
         // A job holds the library while it copies; every change would only
         // wait for it. Browsing and reading go on.
@@ -216,7 +216,7 @@ pub(super) fn pane_todo_row(app: &App) -> Availability {
 pub(super) fn pane_line_editing(app: &App) -> Availability {
     match &app.pane_edit {
         Some(edit) if edit.is_note() => Availability::Hidden,
-        Some(edit) if edit.pending() => Availability::Disabled("writing…"),
+        Some(edit) if edit.pending() => Availability::Disabled("still writing"),
         Some(_) => Availability::Enabled,
         None => Availability::Hidden,
     }
@@ -226,7 +226,7 @@ pub(super) fn pane_line_editing(app: &App) -> Availability {
 pub(super) fn pane_note_editing(app: &App) -> Availability {
     match &app.pane_edit {
         Some(edit) if !edit.is_note() => Availability::Hidden,
-        Some(edit) if edit.pending() => Availability::Disabled("writing…"),
+        Some(edit) if edit.pending() => Availability::Disabled("still writing"),
         Some(_) => Availability::Enabled,
         None => Availability::Hidden,
     }

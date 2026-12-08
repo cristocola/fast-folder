@@ -103,7 +103,7 @@ impl App {
                 Vec::new()
             }
             CommandId::Reload => self.reload(),
-            CommandId::Reindex => self.run_action("reindexing…", Action::Reindex),
+            CommandId::Reindex => self.run_action("reindexing", Action::Reindex),
             CommandId::FocusNext | CommandId::FocusPrevious => self.cycle_focus(id),
             CommandId::Down | CommandId::Up => self.move_one_row(id),
             CommandId::PageDown | CommandId::PageUp | CommandId::HalfDown | CommandId::HalfUp => {
@@ -254,7 +254,7 @@ impl App {
                 let Some(project) = self.library.selected().cloned() else {
                     return Vec::new();
                 };
-                self.run_action("re-deriving tags…", Action::ReautoTags(Box::new(project)))
+                self.run_action("re-deriving tags", Action::ReautoTags(Box::new(project)))
             }
             CommandId::AddNote => {
                 // The editor opens once; over marks the text it comes back
@@ -956,7 +956,7 @@ impl App {
     /// screens whose rows are not commands.
     pub(super) fn run_action(&mut self, what: &'static str, action: Action) -> Vec<Effect> {
         if let Some(running) = self.busy {
-            self.warn(format!("still {running}"));
+            self.warn(format!("still {running}{}", self.theme.glyphs.ellipsis));
             return Vec::new();
         }
         self.next_action += 1;

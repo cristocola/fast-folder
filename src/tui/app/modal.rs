@@ -344,6 +344,7 @@ pub fn message_rows(
 /// outcome — with the id of each.
 pub fn job_rows(
     jobs: &[crate::core::jobs::JobView],
+    glyphs: &crate::tui::theme::Glyphs,
     utc_offset: i32,
 ) -> (Vec<String>, Vec<String>) {
     use crate::core::jobs::Standing;
@@ -360,7 +361,7 @@ pub fn job_rows(
                 "its process ended before it said how it went; Reconcile finishes anything it left"
                     .to_string()
             }
-            Standing::Running => crate::tui::app::background::step_of(job),
+            Standing::Running => crate::tui::app::background::step_of(job, glyphs),
             _ => job.summary(),
         };
         let started = job

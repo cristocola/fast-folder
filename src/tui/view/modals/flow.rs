@@ -97,7 +97,7 @@ pub(super) fn render_flow(
 
     let (footer_text, footer_style) = match (flow.form.error(), flow.pending) {
         (Some(error), _) => (format!(" {} {error}", theme.glyphs.warn), theme.warn()),
-        (None, true) => (" working…".to_string(), theme.dim()),
+        (None, true) => (format!(" working{}", theme.glyphs.ellipsis), theme.dim()),
         (None, false) => match flow.step {
             Step::Form => (
                 format!(

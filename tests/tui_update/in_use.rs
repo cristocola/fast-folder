@@ -197,7 +197,7 @@ fn a_refused_question_names_what_it_waits_for() {
     press(&mut app, Key::ch('r'));
     press(&mut app, Key::ctrl('u'));
     type_text(&mut app, "New_Name");
-    app.background.starting = Some("copying…");
+    app.background.starting = Some("copying");
     let refused = press(&mut app, Key::plain(KeyCode::Enter));
     assert!(in_use_asked(&refused).is_none(), "{refused:?}");
     assert_eq!(app.status.text, "still copying…");
@@ -430,7 +430,7 @@ fn a_delete_asks_the_same_way() {
     press(&mut app, Key::ch('D'));
     type_text(&mut app, "delete");
     let effects = press(&mut app, Key::plain(KeyCode::Enter));
-    assert_eq!(app.shown_title(), "deleting…");
+    assert_eq!(app.shown_title(), "deleting");
     let effects = answer_in_use(&mut app, &effects, &[(&selected.path, vec![sitter(9)])]);
     assert!(job_started(&effects).is_none());
     assert_eq!(choices(&app), ["Delete anyway", "Cancel"]);

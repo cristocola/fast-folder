@@ -571,7 +571,7 @@ impl Runtime {
                         self.reported.remove(path);
                     }
                 }
-                Effect::Run(id, action) => self.start_action(id, action),
+                Effect::Run(id, action) => self.start_action(id, action, app.theme.glyphs),
                 Effect::Spawn(kind) => {
                     let tx = self.tx.clone();
                     spawn_worker("fastf-spawn", move || {
@@ -735,11 +735,12 @@ impl Runtime {
         Ok(None)
     }
 
-    /// One mutation on a worker, answered by `Msg::ActionDone` in the app's words.
-    fn start_action(&self, id: ActionId, action: Box<Action>) {
+    /// One mutation on a worker, answered by `Msg::ActionDone` in the app's
+    /// words, its session line written in the theme's alphabet.
+    fn start_action(&self, id: ActionId, action: Box<Action>, g: crate::tui::theme::Glyphs) {
         let tx = self.tx.clone();
         spawn_worker("fastf-action", move || {
-            let outcome = match run_action(*action) {
+            let outcome = match run_action(*action, &g) {
                 Ok(mut outcome) => {
                     outcome.message = for_the_app(&outcome.message);
                     outcome.warning = outcome.warning.map(|w| for_the_app(&w));

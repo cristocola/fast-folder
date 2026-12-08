@@ -191,7 +191,10 @@ fn template_detail(app: &App, frame: &mut Frame, area: Rect, pane_focused: bool)
             ]
         }
         Some(_) if studio.lines.is_empty() => {
-            vec![Line::from(Span::styled(" reading…", theme.dim()))]
+            vec![Line::from(Span::styled(
+                format!(" reading{}", theme.glyphs.ellipsis),
+                theme.dim(),
+            ))]
         }
         // Cut to the pane with the app's own ellipsis, like every other cell,
         // so a cut line says it was cut. A line never wraps, or the tree

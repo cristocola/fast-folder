@@ -249,7 +249,7 @@ pub(super) fn render_activity(
     }
     let key = command::key_of_in(CommandId::FocusNext, &theme.glyphs);
     tabs.push(Span::styled(
-        format!("{key} turns the page · newest first"),
+        format!("{key} turns the page {} newest first", theme.glyphs.sep),
         theme.dim(),
     ));
     let header = Rect {

@@ -392,7 +392,7 @@ impl App {
         }
         if events.is_empty() {
             return vec![if unread {
-                "reading…".to_string()
+                format!("reading{}", self.theme.glyphs.ellipsis)
             } else {
                 "Nothing dated yet: a note or a todo ticked by fastf is an entry here.".to_string()
             }];

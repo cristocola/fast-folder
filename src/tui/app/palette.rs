@@ -104,6 +104,7 @@ pub fn build(
         empty,
         library,
         fuzzy,
+        g,
     ));
     if !projects_only {
         candidates.extend(template_candidates(query, cards, fuzzy));
@@ -171,6 +172,7 @@ fn project_candidates(
     empty: bool,
     library: &LibraryState,
     fuzzy: &mut Fuzzy,
+    g: &crate::tui::theme::Glyphs,
 ) -> Vec<Candidate> {
     let mut candidates: Vec<Candidate> = Vec::new();
     let projects: Vec<(usize, String)> = library
@@ -195,14 +197,15 @@ fn project_candidates(
                 // A project the view leaves out is still found here, by
                 // name; going to it shows its base alone.
                 detail: format!(
-                    "go to · {} · {}{}",
+                    "go to {sep} {} {sep} {}{}",
                     p.template,
                     p.created.get(..10).unwrap_or(&p.created),
                     if library.is_inactive(&p.base) {
-                        " · inactive base"
+                        format!(" {} inactive base", g.sep)
                     } else {
-                        ""
-                    }
+                        String::new()
+                    },
+                    sep = g.sep
                 ),
                 key: String::new(),
                 enabled: true,

@@ -39,9 +39,15 @@ pub fn render_job_progress(app: &App, frame: &mut Frame, area: Rect) {
     lines.push(Line::from(Span::styled(
         fit(
             &if progress.committed {
-                format!(" {hide} hides · it finishes by itself, even if fastf closes")
+                format!(
+                    " {hide} hides {} it finishes by itself, even if fastf closes",
+                    theme.glyphs.sep
+                )
             } else {
-                format!(" {hide} hides · {cancel} cancels · it goes on if fastf closes")
+                format!(
+                    " {hide} hides {sep} {cancel} cancels {sep} it goes on if fastf closes",
+                    sep = theme.glyphs.sep
+                )
             },
             inner_width,
             theme.glyphs.ellipsis,
@@ -53,11 +59,7 @@ pub fn render_job_progress(app: &App, frame: &mut Frame, area: Rect) {
         lines.remove(lines.len() - 3);
     }
 
-    let title = app
-        .shown_title()
-        .trim_end_matches('…')
-        .trim_end_matches("...")
-        .trim();
+    let title = app.shown_title();
     let area = centered_fixed(area, width, lines.len() as u16 + 2);
     super::clear(frame, area, &app.theme);
     let block = frame_block(app, format!(" {title} "), true);
@@ -220,7 +222,7 @@ pub fn render_job(app: &App, frame: &mut Frame, area: Rect) {
 
     let mut lines = vec![
         Line::from(Span::styled(
-            format!(" {} ", job.progress_line()),
+            format!(" {} ", job.progress_line(&g)),
             theme.accent(),
         )),
         // The items — a batch of tags or notes has no bytes to report, and
@@ -231,7 +233,7 @@ pub fn render_job(app: &App, frame: &mut Frame, area: Rect) {
                 " {}",
                 match &job.inflight {
                     Some(project) => fit(&project.name, width as usize - 3, g.ellipsis),
-                    None => "finishing…".to_string(),
+                    None => format!("finishing{}", g.ellipsis),
                 }
             ),
             theme.text(),

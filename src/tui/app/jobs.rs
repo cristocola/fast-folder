@@ -50,14 +50,15 @@ impl JobKind {
         }
     }
 
-    /// The busy label while one item runs, matching the single-verb wording.
+    /// The busy label while one item runs, matching the single-verb wording;
+    /// the words alone, as `App.busy` holds them.
     pub fn busy(&self) -> &'static str {
         match self {
-            JobKind::Unregister => "unregistering…",
-            JobKind::AddTag(_) => "tagging…",
-            JobKind::RemoveTags(_) => "removing tags…",
-            JobKind::ReautoTags => "re-deriving tags…",
-            JobKind::Note(_) => "adding a note…",
+            JobKind::Unregister => "unregistering",
+            JobKind::AddTag(_) => "tagging",
+            JobKind::RemoveTags(_) => "removing tags",
+            JobKind::ReautoTags => "re-deriving tags",
+            JobKind::Note(_) => "adding a note",
         }
     }
 
@@ -170,8 +171,9 @@ impl Job {
         }
     }
 
-    /// The progress modal's line: "tagging 2 of 4", plus a live failure count.
-    pub fn progress_line(&self) -> String {
+    /// The progress modal's line: "tagging 2 of 4", plus a live failure count
+    /// after `g`'s separator.
+    pub fn progress_line(&self, g: &crate::tui::theme::Glyphs) -> String {
         let mut line = format!(
             "{} {} of {}",
             self.kind.verb(),
@@ -179,7 +181,7 @@ impl Job {
             self.total()
         );
         if !self.failed.is_empty() {
-            line.push_str(&format!("  ·  {} failed", self.failed.len()));
+            line.push_str(&format!("  {}  {} failed", g.sep, self.failed.len()));
         }
         line
     }

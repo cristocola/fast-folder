@@ -862,6 +862,60 @@ fn job_progress_with_bytes_modal() {
     snap("job_progress_move", frame);
 }
 
+/// What a console with no `…`, `·` or `→` is shown, on the screens that
+/// spelled them out: a batch's dialog with a failure counted, the status line
+/// saying what the running action is doing, and the tag picker's row for a
+/// new tag. Nothing the ASCII alphabet replaces is drawn.
+fn assert_ascii_only(frame: &str) {
+    let unicode = fastf::tui::theme::Glyphs::unicode();
+    for glyph in [unicode.ellipsis, unicode.sep, unicode.arrow, unicode.cursor] {
+        assert!(
+            !frame.contains(glyph),
+            "the ASCII theme still drew {glyph:?}:\n{frame}"
+        );
+    }
+}
+
+#[test]
+fn job_progress_with_a_failure_ascii() {
+    use fastf::tui::theme::{Glyphs, Theme};
+    let mut app = fixture(12, 100, 30);
+    app.theme = Theme::mono().with_glyphs(Glyphs::ascii());
+    for _ in 0..3 {
+        let _ = update(&mut app, Msg::Key(Key::ch(' ')));
+    }
+    let _ = update(&mut app, Msg::Key(Key::ch('u')));
+    let effects = update(&mut app, Msg::Key(Key::ch('y')));
+    let id = match effects.as_slice() {
+        [fastf::tui::effect::Effect::Run(id, _)] => *id,
+        other => panic!("expected one run, got {other:?}"),
+    };
+    let _ = update(
+        &mut app,
+        Msg::ActionDone {
+            id,
+            outcome: Err("injected fault at 'unregister:mid-copy'".to_string()),
+        },
+    );
+    let frame = render_to_string(&app, 100, 30);
+    assert!(frame.contains("2 of 3  -  1 failed"), "{frame}");
+    assert!(frame.contains("unregistering..."), "{frame}");
+    assert_ascii_only(&frame);
+    snap("job_progress_with_a_failure_ascii", frame);
+}
+
+#[test]
+fn tag_picker_ascii() {
+    use fastf::tui::theme::{Glyphs, Theme};
+    let mut app = fixture(12, 100, 30);
+    app.theme = Theme::mono().with_glyphs(Glyphs::ascii());
+    let _ = update(&mut app, Msg::Key(Key::ch('A')));
+    let frame = render_to_string(&app, 100, 30);
+    assert!(frame.contains("New tag..."), "{frame}");
+    assert_ascii_only(&frame);
+    snap("tag_picker_ascii", frame);
+}
+
 /// The report after a two-item unregister batch where one item failed: the
 /// failed row is named, the clean one is not the story.
 #[test]

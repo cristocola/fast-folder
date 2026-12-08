@@ -27,7 +27,8 @@ pub struct Background {
     pub following: Option<String>,
     /// Esc hid the dialog; the job goes on.
     pub hidden: bool,
-    /// A job being started: its worker has not answered yet.
+    /// A job being started: its worker has not answered yet. The words
+    /// alone, as `App.busy` holds them.
     pub starting: Option<&'static str>,
     /// Jobs this session started, whose end it reports whatever else did.
     pub started_here: HashSet<String>,
@@ -108,8 +109,9 @@ pub fn short_title(job: &JobView) -> String {
     }
 }
 
-/// A job's current step, as the chip and the jobs page say it.
-pub fn step_of(job: &JobView) -> String {
+/// A job's current step, as the chip and the jobs page say it, the item and
+/// the step apart by `g`'s separator.
+pub fn step_of(job: &JobView, g: &crate::tui::theme::Glyphs) -> String {
     let Some(state) = job.state.as_ref() else {
         return "starting".to_string();
     };
@@ -118,7 +120,7 @@ pub fn step_of(job: &JobView) -> String {
     if item.is_empty() {
         step
     } else {
-        format!("{item} · {step}")
+        format!("{item} {} {step}", g.sep)
     }
 }
 
@@ -134,7 +136,7 @@ impl App {
         force: bool,
     ) -> Vec<Effect> {
         if let Some(starting) = self.background.starting {
-            self.warn(format!("still {starting}"));
+            self.warn(format!("still {starting}{}", self.theme.glyphs.ellipsis));
             return Vec::new();
         }
         let mut items = Vec::new();
@@ -148,10 +150,10 @@ impl App {
             }
         }
         self.background.starting = Some(match kind {
-            JobKind::Move => "moving…",
-            JobKind::Copy => "copying…",
-            JobKind::Delete => "deleting…",
-            JobKind::Reconcile => "reconciling…",
+            JobKind::Move => "moving",
+            JobKind::Copy => "copying",
+            JobKind::Delete => "deleting",
+            JobKind::Reconcile => "reconciling",
         });
         self.background.hidden = false;
         vec![Effect::StartJob { kind, items, force }]
@@ -385,7 +387,7 @@ impl App {
     pub(super) fn cancel_followed_job(&mut self) -> Vec<Effect> {
         if self.background.starting.is_some() {
             self.background.cancel_when_started = true;
-            self.info("cancelling…");
+            self.info(format!("cancelling{}", self.theme.glyphs.ellipsis));
             return Vec::new();
         }
         let Some(job) = self.background.shown() else {
@@ -407,7 +409,7 @@ impl App {
             self.info(late);
             return Vec::new();
         }
-        self.info("cancelling…");
+        self.info(format!("cancelling{}", self.theme.glyphs.ellipsis));
         vec![Effect::CancelJob(id)]
     }
 

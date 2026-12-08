@@ -286,16 +286,31 @@ pub fn variable_field(var: &crate::tui::app::data::VarInfo) -> Field {
     }
 }
 
+/// The two keys that step a choice, `← →`, as `g` names them: a console
+/// with no arrows reads `Left Right`.
+pub fn change_keys(g: &crate::tui::theme::Glyphs) -> String {
+    format!(
+        "{} {}",
+        Key::plain(KeyCode::Left).label_in(g),
+        Key::plain(KeyCode::Right).label_in(g)
+    )
+}
+
 /// The create form: which template, which base, and the template's variables.
 ///
 /// The template is a field rather than a picker that runs first, so changing
 /// your mind about it costs one keystroke instead of the whole flow — and the
 /// base is only asked about when there is more than one to choose from.
-pub fn create_form(templates: &[String], template_at: usize, bases: &[String]) -> Form {
+pub fn create_form(
+    templates: &[String],
+    template_at: usize,
+    bases: &[String],
+    g: &crate::tui::theme::Glyphs,
+) -> Form {
     let mut fields = vec![Field::choice(
         FIELD_TEMPLATE,
         "Template",
-        "← → to change, Space for the list",
+        &format!("{} to change, Space for the list", change_keys(g)),
         templates.to_vec(),
         template_at,
     )];
@@ -352,12 +367,12 @@ pub fn from_folder_form() -> Form {
 /// The apply form: which template, which folder, and the variables its files
 /// interpolate. The target comes second and is checked before anything that
 /// depends on it.
-pub fn apply_form(templates: &[String], template_at: usize) -> Form {
+pub fn apply_form(templates: &[String], template_at: usize, g: &crate::tui::theme::Glyphs) -> Form {
     Form::new(vec![
         Field::choice(
             FIELD_TEMPLATE,
             "Template",
-            "← → to change, Space for the list",
+            &format!("{} to change, Space for the list", change_keys(g)),
             templates.to_vec(),
             template_at,
         ),
@@ -423,7 +438,7 @@ impl App {
         let at = slugs.iter().position(|slug| *slug == default).unwrap_or(0);
         let mut flow = Flow::new(
             FlowKind::Create,
-            create_form(&slugs, at, &self.base_options()),
+            create_form(&slugs, at, &self.base_options(), &self.theme.glyphs),
         );
         flow.auto_commit = !self.prefs().confirm_create;
         flow.pending = true;
@@ -441,7 +456,7 @@ impl App {
         }
         let default = self.prefs().default_template;
         let at = slugs.iter().position(|slug| *slug == default).unwrap_or(0);
-        let mut flow = Flow::new(FlowKind::Apply, apply_form(&slugs, at));
+        let mut flow = Flow::new(FlowKind::Apply, apply_form(&slugs, at, &self.theme.glyphs));
         flow.pending = true;
         let slug = slugs[at].clone();
         self.modals.push(Modal::Flow(Box::new(flow)));
@@ -714,16 +729,16 @@ impl App {
         self.modals.pop();
         match request {
             Request::Create(request) => {
-                self.run_action("creating…", Action::Create(Box::new(request)))
+                self.run_action("creating", Action::Create(Box::new(request)))
             }
             Request::Apply(request) => {
-                self.run_action("applying…", Action::Apply(Box::new(request)))
+                self.run_action("applying", Action::Apply(Box::new(request)))
             }
             Request::Register(request) => {
-                self.run_action("registering…", Action::Register(Box::new(request)))
+                self.run_action("registering", Action::Register(Box::new(request)))
             }
             Request::FromFolder(request) => self.run_action(
-                "generating the template…",
+                "generating the template",
                 Action::TemplateFromFolder(Box::new(request)),
             ),
         }
@@ -761,6 +776,7 @@ mod tests {
                 &["music-video".into(), "general".into()],
                 0,
                 &["base".into()],
+                &crate::tui::theme::Glyphs::unicode(),
             ),
         );
         flow.set_template(Some(info(
@@ -783,7 +799,10 @@ mod tests {
 
     #[test]
     fn a_required_variable_left_empty_is_named_before_any_preview() {
-        let mut flow = Flow::new(FlowKind::Create, create_form(&["t".into()], 0, &[]));
+        let mut flow = Flow::new(
+            FlowKind::Create,
+            create_form(&["t".into()], 0, &[], &crate::tui::theme::Glyphs::unicode()),
+        );
         flow.set_template(Some(info("t", &[("artist", true), ("note", false)])));
         let (key, message) = flow.missing_required().expect("artist is required");
         assert_eq!(key, "var:artist");

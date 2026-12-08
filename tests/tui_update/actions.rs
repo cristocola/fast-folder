@@ -70,7 +70,7 @@ fn move_picks_a_target_and_starts_a_move_job() {
     let effects = press(&mut app, Key::plain(KeyCode::Enter));
     assert_eq!(
         app.shown_title(),
-        "moving…",
+        "moving",
         "the dialog is up while the folder is asked about"
     );
     let effects = nothing_uses_them(&mut app, &effects);
@@ -83,7 +83,7 @@ fn move_picks_a_target_and_starts_a_move_job() {
         app.busy.is_none(),
         "the app is not busy: the job is not its work"
     );
-    assert_eq!(app.shown_title(), "moving…");
+    assert_eq!(app.shown_title(), "moving");
     assert!(app.shown_progress().is_some(), "the dialog is up");
 
     let effects = update(&mut app, Msg::JobStarted(Ok("18d8-1-0".to_string())));

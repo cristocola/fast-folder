@@ -229,7 +229,7 @@ impl App {
         }
 
         let effects = self.run_action(
-            "saving the template…",
+            "saving the template",
             Action::SaveTemplate {
                 template: Box::new(template),
                 original_slug,

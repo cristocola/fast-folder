@@ -175,14 +175,24 @@ pub fn render_builder(
     let (body, footer, keys) = frame_parts(app, title, frame, area)?;
 
     if builder.pending.is_some() {
-        footer_line(frame, footer, " reading the template…", theme.dim());
+        footer_line(
+            frame,
+            footer,
+            &format!(" reading the template{}", theme.glyphs.ellipsis),
+            theme.dim(),
+        );
         return None;
     }
     if builder.saving {
         // The list stays drawn under it: a refusal lands here and the answers
         // have to still be on screen when it does.
         render_sections(app, builder, frame, body);
-        footer_line(frame, footer, " saving…", theme.dim());
+        footer_line(
+            frame,
+            footer,
+            &format!(" saving{}", theme.glyphs.ellipsis),
+            theme.dim(),
+        );
         return None;
     }
 
@@ -682,7 +692,12 @@ pub fn render_settings(
     };
     let (body, footer, keys) = frame_parts(app, title, frame, area)?;
     if state.rows.is_empty() {
-        footer_line(frame, footer, " reading the settings…", theme.dim());
+        footer_line(
+            frame,
+            footer,
+            &format!(" reading the settings{}", theme.glyphs.ellipsis),
+            theme.dim(),
+        );
         frame.render_widget(
             Paragraph::new(key_line(
                 theme,
@@ -819,7 +834,7 @@ fn render_settings_footer(
     let g = theme.glyphs;
     let (text, style) = match (state.error(), state.pending) {
         (Some(error), _) => (format!(" {} {error}", g.warn), theme.warn()),
-        (None, true) => (" working…".to_string(), theme.dim()),
+        (None, true) => (format!(" working{}", theme.glyphs.ellipsis), theme.dim()),
         (None, false) => (
             format!(" {}", state.row().map(|row| row.hint).unwrap_or_default()),
             theme.dim(),
@@ -975,7 +990,10 @@ pub fn render_onboarding(
 
     let (text, style) = match (&state.error, state.pending) {
         (Some(error), _) => (format!(" {} {error}", theme.glyphs.warn), theme.warn()),
-        (None, true) => (" creating it…".to_string(), theme.dim()),
+        (None, true) => (
+            format!(" creating it{}", theme.glyphs.ellipsis),
+            theme.dim(),
+        ),
         (None, false) => (
             " an empty answer skips — the question comes back next time".to_string(),
             theme.dim(),

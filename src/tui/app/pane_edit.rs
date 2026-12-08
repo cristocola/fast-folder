@@ -106,7 +106,7 @@ impl App {
                     return Vec::new();
                 };
                 let effects = self.run_action(
-                    "writing…",
+                    "writing",
                     Action::ToggleTodo {
                         project: Box::new(project),
                         ordinal,
@@ -551,7 +551,7 @@ impl App {
         if let Some(edit) = &mut self.pane_edit {
             edit.set_pending(true);
         }
-        let effects = self.run_action("writing…", action);
+        let effects = self.run_action("writing", action);
         if effects.is_empty()
             && let Some(edit) = &mut self.pane_edit
         {

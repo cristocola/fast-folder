@@ -1140,19 +1140,13 @@ mod tests {
         );
     }
 
-    /// **No character the theme owns a glyph for may be written into this
-    /// module.**
-    ///
-    /// Every one of them has an ASCII spelling for terminals that draw the
-    /// Unicode form as a replacement box, and a literal written into prose has
-    /// no theme to ask. Prose punctuation — an em dash, an ellipsis spelled
-    /// with three dots — is not a glyph and is fine.
-    #[test]
-    fn no_glyph_the_theme_owns_is_written_into_the_prose() {
+    /// Every character the theme owns a glyph for, in its Unicode form, and
+    /// the arrow keys. Each has an ASCII spelling for a terminal that draws
+    /// the Unicode form as a replacement box.
+    fn owned_glyphs() -> Vec<&'static str> {
         use crate::tui::theme::Glyphs;
-
         let unicode = Glyphs::unicode();
-        let owned: Vec<&str> = vec![
+        let mut owned = vec![
             unicode.cursor,
             unicode.mark,
             unicode.dot,
@@ -1167,12 +1161,38 @@ mod tests {
             unicode.bar_full,
             unicode.bar_empty,
         ];
-        // The box-drawing pieces `widgets::tree` draws, which are the theme's
-        // too.
-        let drawing = ["├", "└", "│", "┌", "┐", "┘", "┬", "┴"];
+        // The arrow keys, which `Key::label_in` names on such a terminal.
+        owned.extend(["←", "↑", "↓"]);
+        owned
+    }
+
+    /// The box-drawing pieces `widgets::tree` draws. The legacy console has
+    /// them in its own code page, as it has ratatui's borders, so code may
+    /// draw them; prose may not, since a literal block is copied as text.
+    const DRAWING: [&str; 8] = ["├", "└", "│", "┌", "┐", "┘", "┬", "┴"];
+
+    /// **No character the theme owns a glyph for may be written into a
+    /// string: not into the guide's prose, and not anywhere in `src/tui/`.**
+    ///
+    /// A literal has no theme to ask, so on a console with no `…`, `·` or
+    /// `→` it draws a replacement box; what draws one asks the theme's
+    /// `Glyphs` instead. Prose punctuation — an em dash, an ellipsis spelled
+    /// with three dots — is not a glyph and is fine. Test code is not read:
+    /// it draws nothing. The exceptions, each with why:
+    ///
+    /// - `theme.rs` holds the two alphabets themselves;
+    /// - `widgets/tree.rs` draws its branches after asking
+    ///   `Glyphs::is_ascii`;
+    /// - `command/key.rs`'s `Key::label` is the Unicode alphabet by name, and
+    ///   every screen draws `Key::label_in`;
+    /// - `runtime/mod.rs` prints a line to the terminal it hands an agent or
+    ///   a shell, after leaving the screen, in the command line's alphabet.
+    #[test]
+    fn no_glyph_the_theme_owns_is_written_into_the_prose() {
+        let owned = owned_glyphs();
         for block in all_blocks() {
             for text in texts(block) {
-                for bad in owned.iter().copied().chain(drawing) {
+                for bad in owned.iter().chain(&DRAWING) {
                     assert!(
                         !text.contains(bad),
                         "{bad:?} is a theme glyph and has an ASCII form; \
@@ -1181,6 +1201,217 @@ mod tests {
                 }
             }
         }
+
+        let allowed: &[(&[&str], Option<&[&str]>)] = &[
+            (&["theme.rs"], None),
+            (&["widgets", "tree.rs"], None),
+            (&["command", "key.rs"], Some(&["↑", "↓", "←", "→"])),
+            (
+                &["runtime", "mod.rs"],
+                Some(&["→", "press Enter to return to fastf…"]),
+            ),
+        ];
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui");
+        let mut found = Vec::new();
+        for path in rust_files(&root) {
+            let rel: Vec<String> = path
+                .strip_prefix(&root)
+                .expect("under src/tui")
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            if rel.last().is_some_and(|name| name == "tests.rs") {
+                continue;
+            }
+            let rule = allowed
+                .iter()
+                .find(|(file, _)| rel.iter().map(String::as_str).eq(file.iter().copied()));
+            if matches!(rule, Some((_, None))) {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("readable source");
+            for (line, literal) in literals_outside_tests(&source) {
+                if rule.is_some_and(|(_, ok)| ok.is_some_and(|ok| ok.contains(&literal.as_str()))) {
+                    continue;
+                }
+                if let Some(bad) = owned.iter().find(|bad| literal.contains(*bad)) {
+                    found.push(format!("{}:{line}: {bad:?} in {literal:?}", rel.join("/")));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "a glyph the theme owns, written into a string; ask the theme's \
+             Glyphs instead:\n{}",
+            found.join("\n")
+        );
+    }
+
+    /// Every `.rs` file under `dir`, sorted, so a failure reads the same on
+    /// every run.
+    fn rust_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let mut out = Vec::new();
+        let mut entries: Vec<_> = std::fs::read_dir(dir)
+            .expect("a readable folder")
+            .map(|entry| entry.expect("an entry").path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                out.extend(rust_files(&path));
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+        out
+    }
+
+    /// The string and character literals of `source` with the line each
+    /// starts on, leaving out comments and every `#[cfg(test)]` module. A
+    /// small reader of Rust's lexical rules, enough for this crate: line and
+    /// block comments, escapes, raw strings, and a lifetime told from a
+    /// character literal.
+    fn literals_outside_tests(source: &str) -> Vec<(usize, String)> {
+        let chars: Vec<char> = source.chars().collect();
+        let mut out = Vec::new();
+        let mut line = 1;
+        let mut depth = 0usize;
+        // The depth a `#[cfg(test)]` module opened at, while inside one.
+        let mut test_module: Option<usize> = None;
+        let mut armed = false;
+        let mut i = 0;
+        let starts = |i: usize, text: &str| {
+            text.chars()
+                .enumerate()
+                .all(|(k, c)| chars.get(i + k) == Some(&c))
+        };
+        while i < chars.len() {
+            let c = chars[i];
+            if c == '\n' {
+                line += 1;
+                i += 1;
+            } else if starts(i, "//") {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+            } else if starts(i, "/*") {
+                i += 2;
+                while i < chars.len() && !starts(i, "*/") {
+                    line += usize::from(chars[i] == '\n');
+                    i += 1;
+                }
+                i += 2;
+            } else if starts(i, "#[cfg(test)]") {
+                armed = true;
+                i += "#[cfg(test)]".len();
+            } else if c == '{' {
+                depth += 1;
+                if armed && test_module.is_none() {
+                    test_module = Some(depth);
+                }
+                armed = false;
+                i += 1;
+            } else if c == '}' {
+                if test_module == Some(depth) {
+                    test_module = None;
+                }
+                depth = depth.saturating_sub(1);
+                i += 1;
+            } else if c == ';' {
+                // `#[cfg(test)] use …;` or `fn …;`: no module opened.
+                armed = false;
+                i += 1;
+            } else if c == '"' || ((c == 'r' || c == 'b') && raw_or_byte_string_at(&chars, i)) {
+                let at = line;
+                let mut text = String::new();
+                let mut k = i;
+                while chars[k] != '"' && chars[k] != '#' {
+                    k += 1;
+                }
+                let raw = k > i && chars[i..k].contains(&'r');
+                let hashes = chars[k..].iter().take_while(|&&c| c == '#').count();
+                k += hashes + 1;
+                loop {
+                    let c = chars[k];
+                    if !raw && c == '\\' {
+                        text.push(chars[k + 1]);
+                        k += 2;
+                        continue;
+                    }
+                    if c == '"' && chars[k + 1..].iter().take(hashes).all(|&c| c == '#') {
+                        k += 1 + hashes;
+                        break;
+                    }
+                    line += usize::from(c == '\n');
+                    text.push(c);
+                    k += 1;
+                }
+                if test_module.is_none() {
+                    out.push((at, text));
+                }
+                i = k;
+            } else if c == '\'' {
+                // A character literal is one character or one escape between
+                // quotes; anything else is a lifetime or a label.
+                let end = if chars.get(i + 1) == Some(&'\\') {
+                    (i + 2..chars.len()).find(|&k| chars[k] == '\'')
+                } else if chars.get(i + 2) == Some(&'\'') {
+                    Some(i + 2)
+                } else {
+                    None
+                };
+                match end {
+                    Some(end) => {
+                        if test_module.is_none() {
+                            out.push((line, chars[i + 1..end].iter().collect()));
+                        }
+                        i = end + 1;
+                    }
+                    None => i += 1,
+                }
+            } else {
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// Whether a raw or byte string opens at `i`: `r"`, `r#"`, `b"`, `br"`,
+    /// not an identifier that happens to end in `r` or `b`.
+    fn raw_or_byte_string_at(chars: &[char], i: usize) -> bool {
+        if i > 0 && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '_') {
+            return false;
+        }
+        let mut k = i;
+        if chars.get(k) == Some(&'b') {
+            k += 1;
+        }
+        if chars.get(k) == Some(&'r') {
+            k += 1;
+            while chars.get(k) == Some(&'#') {
+                k += 1;
+            }
+        }
+        k > i && chars.get(k) == Some(&'"')
+    }
+
+    /// The reader finds what the guard needs it to: literals on their lines,
+    /// none in a comment or a test module, a lifetime not taken for a
+    /// character.
+    #[test]
+    fn the_literal_reader_reads_what_rust_would() {
+        let source = "fn a<'x>(s: &'x str) {\n    let b = \"one → two\"; // \"in a comment →\"\n    let c = r#\"raw \"·\" here\"#;\n    let d = '…';\n    let e = \"esc \\\" …\";\n}\n#[cfg(test)]\nmod tests {\n    fn f() { let _ = \"→ in a test\"; }\n}\nfn g() { let _ = \"after ·\"; }\n";
+        let found = literals_outside_tests(source);
+        assert_eq!(
+            found,
+            [
+                (2, "one → two".to_string()),
+                (3, "raw \"·\" here".to_string()),
+                (4, "…".to_string()),
+                (5, "esc \" …".to_string()),
+                (11, "after ·".to_string()),
+            ]
+        );
     }
 
     /// A literal block is never wrapped, so it has to fit the narrowest guide

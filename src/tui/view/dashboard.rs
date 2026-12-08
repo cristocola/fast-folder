@@ -128,7 +128,11 @@ fn bases_line(
             Span::styled(format!("{} ", g.spin(app.elapsed_ms)), theme.accent()),
             Span::styled(crate::tui::app::background::chip_title(job), theme.text()),
             Span::styled(
-                format!(" {} {}", g.sep, crate::tui::app::background::step_of(job)),
+                format!(
+                    " {} {}",
+                    g.sep,
+                    crate::tui::app::background::step_of(job, &g)
+                ),
                 theme.dim(),
             ),
         ];
@@ -193,7 +197,10 @@ fn base_spans(app: &App, known: Option<&[BaseInfo]>, gap: &'static str) -> Vec<S
                     theme.dim(),
                 ));
             }
-            None => bases.push(Span::styled("probing bases…", theme.dim())),
+            None => bases.push(Span::styled(
+                format!("probing bases{}", theme.glyphs.ellipsis),
+                theme.dim(),
+            )),
         },
     }
     bases
@@ -426,7 +433,7 @@ pub fn status(app: &App, frame: &mut Frame, area: Rect) {
                 format!(" {} ", theme.glyphs.spin(app.elapsed_ms)),
                 theme.accent(),
             ),
-            Span::styled(what, theme.text()),
+            Span::styled(format!("{what}{}", g.ellipsis), theme.text()),
         ])
     } else if !app.status.text.is_empty() {
         // On its way out it dims, so it reads as expiring rather than as a
@@ -469,7 +476,10 @@ pub fn status(app: &App, frame: &mut Frame, area: Rect) {
             theme.warn(),
         ))
     } else if !app.library.loaded {
-        Line::from(Span::styled(" reading the library…", theme.dim()))
+        Line::from(Span::styled(
+            format!(" reading the library{}", theme.glyphs.ellipsis),
+            theme.dim(),
+        ))
     } else if let Some(error) = &app.library.error {
         Line::from(Span::styled(format!(" {error}"), theme.bad()))
     } else {

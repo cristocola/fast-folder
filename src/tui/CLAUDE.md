@@ -56,8 +56,16 @@ every variable `Env::read` asks about**, held to it by
 and the suites' spawned fastf is started without it (`tests/CLAUDE.md`). A theme set on the settings screen lands through
 `Effect::Retheme` → `Msg::Themed`, so `update` reads no environment.
 
-**Glyphs come from `Glyphs`** wherever a theme is in reach, so the ASCII alphabet
-holds (the ROADMAP lists four screens that still spell characters out). **A key
+**Glyphs come from `Glyphs`**, so the ASCII alphabet holds: **no string under
+`src/tui/` spells a glyph the theme owns or an arrow key**
+(`no_glyph_the_theme_owns_is_written_into_the_prose` reads the source; test code
+and four named exceptions aside — the alphabets, the tree, `Key::label`, and the
+lines the runtime prints to a terminal it hands over). A function with no theme in
+reach is handed the `Glyphs` (`Job::progress_line`, `background::step_of`,
+the worker's session lines, the forms' arrow hints). **A busy label is the words
+alone** (`App.busy`, `background.starting`, `JobKind::busy`): what shows it adds
+`g.ellipsis`. Box drawing is no glyph: the legacy console has it in its own code
+page, as it has ratatui's borders. **A key
 label is drawn in the alphabet too**: `Key::label_in(g)` spells an arrow as the
 word on the key (`Right`, `Up/Down`) where the terminal has no arrow to draw, and
 the hint bar, the movement pair, the help and the guide's key line all ask it;
@@ -685,7 +693,12 @@ count of the warnings that arrived under a dialog. Each also lands in
 screen** (`Modal::Activity`): the messages of every session and the log, a page
 each — a journal page after the messages (see **The desk**) and a jobs page
 between them, one line a job with a cursor, Enter opening that job's own log
-(`Effect::LoadJobLog`) — newest first. It goes up
+(`Effect::LoadJobLog`) — newest first. Its messages, jobs and journal show
+their times at `App.utc_offset`, seconds east of UTC that the runtime hands in
+once at start (`util::time::local_offset_seconds`) and a fixture leaves at
+zero: `update` reads no environment, so the app never asks the system's zone,
+and a session that crosses a daylight-saving change keeps the offset it
+started with. It goes up
 with this session's messages at once
 (`Effect::LoadActivity` reads the files), and `Runtime::watch_activity` reads
 them again once a second while it is open. Tab turns the page — it is the
@@ -896,8 +909,9 @@ once. It is pure — no I/O, clock or `Config` — and takes only the scratch
 spelled in prose** (`{key:BuilderSave}` resolves through `command::key_of`;
 `every_key_placeholder_names_a_command`), and **no character the theme owns a
 glyph for is written into prose**, which has no theme to ask for an ASCII spelling
-(`no_glyph_the_theme_owns_is_written_into_the_prose`; the live tree asks
-`Glyphs::is_ascii()`). An em dash is punctuation, not a glyph.
+(`no_glyph_the_theme_owns_is_written_into_the_prose`, which also holds every
+string under `src/tui/` to it; the live tree asks `Glyphs::is_ascii()`). An em
+dash is punctuation, not a glyph.
 
 **The panel explains; the footer refuses and warns**, because the footer is a
 fixed row a warning cannot be pushed off. So `pattern_warning` is in the footer

@@ -561,6 +561,24 @@ fn activity_journal_page() {
     snap("activity_journal_page", frame);
 }
 
+/// The journal page at +14:00: the times are the offset's, a todo ticked
+/// at 17:30 UTC on the 12th reads 07:30 on the 13th.
+#[test]
+fn activity_journal_page_east() {
+    let mut app = fixture(6, 100, 30);
+    app.utc_offset = 14 * 3600;
+    app.desk_seen_at = Some("2026-01-10T00:00:00Z".to_string());
+    let _ = update(&mut app, Msg::Details(desk_records(&sample_projects(6))));
+    let _ = update(&mut app, Msg::Key(Key::ch('L')));
+    let _ = update(&mut app, Msg::Key(Key::plain(KeyCode::Tab)));
+    let frame = render_to_string(&app, 100, 30);
+    assert!(
+        frame.contains("journal") && frame.contains("2026-01-13 07:30"),
+        "{frame}"
+    );
+    snap("activity_journal_page_east", frame);
+}
+
 /// The pane's glance: what last moved under the folder, the repository's
 /// head and who is working in it, each a row once it is known, in the
 /// reference section ahead of the variables.
@@ -842,6 +860,60 @@ fn job_progress_with_bytes_modal() {
     let frame = render_to_string(&app, 100, 30);
     assert!(frame.contains("1 of 2"), "{frame}");
     snap("job_progress_move", frame);
+}
+
+/// What a console with no `…`, `·` or `→` is shown, on the screens that
+/// spelled them out: a batch's dialog with a failure counted, the status line
+/// saying what the running action is doing, and the tag picker's row for a
+/// new tag. Nothing the ASCII alphabet replaces is drawn.
+fn assert_ascii_only(frame: &str) {
+    let unicode = fastf::tui::theme::Glyphs::unicode();
+    for glyph in [unicode.ellipsis, unicode.sep, unicode.arrow, unicode.cursor] {
+        assert!(
+            !frame.contains(glyph),
+            "the ASCII theme still drew {glyph:?}:\n{frame}"
+        );
+    }
+}
+
+#[test]
+fn job_progress_with_a_failure_ascii() {
+    use fastf::tui::theme::{Glyphs, Theme};
+    let mut app = fixture(12, 100, 30);
+    app.theme = Theme::mono().with_glyphs(Glyphs::ascii());
+    for _ in 0..3 {
+        let _ = update(&mut app, Msg::Key(Key::ch(' ')));
+    }
+    let _ = update(&mut app, Msg::Key(Key::ch('u')));
+    let effects = update(&mut app, Msg::Key(Key::ch('y')));
+    let id = match effects.as_slice() {
+        [fastf::tui::effect::Effect::Run(id, _)] => *id,
+        other => panic!("expected one run, got {other:?}"),
+    };
+    let _ = update(
+        &mut app,
+        Msg::ActionDone {
+            id,
+            outcome: Err("injected fault at 'unregister:mid-copy'".to_string()),
+        },
+    );
+    let frame = render_to_string(&app, 100, 30);
+    assert!(frame.contains("2 of 3  -  1 failed"), "{frame}");
+    assert!(frame.contains("unregistering..."), "{frame}");
+    assert_ascii_only(&frame);
+    snap("job_progress_with_a_failure_ascii", frame);
+}
+
+#[test]
+fn tag_picker_ascii() {
+    use fastf::tui::theme::{Glyphs, Theme};
+    let mut app = fixture(12, 100, 30);
+    app.theme = Theme::mono().with_glyphs(Glyphs::ascii());
+    let _ = update(&mut app, Msg::Key(Key::ch('A')));
+    let frame = render_to_string(&app, 100, 30);
+    assert!(frame.contains("New tag..."), "{frame}");
+    assert_ascii_only(&frame);
+    snap("tag_picker_ascii", frame);
 }
 
 /// The report after a two-item unregister batch where one item failed: the

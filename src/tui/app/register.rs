@@ -39,12 +39,15 @@ pub const CREATED_TODAY: &str = "today";
 pub const CREATED_TYPED: &str = "a date I type";
 
 /// The register form. `templates` already carries [`NO_TEMPLATE`] first.
-pub fn register_form(templates: &[String]) -> Form {
+pub fn register_form(templates: &[String], g: &crate::tui::theme::Glyphs) -> Form {
     Form::new(vec![
         Field::choice(
             FIELD_SCOPE,
             "Register",
-            "← → to change: one folder, or every unregistered child of a base",
+            &format!(
+                "{} to change: one folder, or every unregistered child of a base",
+                crate::tui::app::wizard::change_keys(g)
+            ),
             vec![SCOPE_ONE.to_string(), SCOPE_RECURSIVE.to_string()],
             0,
         ),
@@ -176,7 +179,10 @@ impl App {
     pub(super) fn open_register(&mut self) -> Vec<Effect> {
         let mut options = vec![wizard::NO_TEMPLATE.to_string()];
         options.extend(self.template_slugs());
-        let mut flow = Flow::new(FlowKind::Register, register_form(&options));
+        let mut flow = Flow::new(
+            FlowKind::Register,
+            register_form(&options, &self.theme.glyphs),
+        );
         sync_visibility(&mut flow);
         self.modals.push(Modal::Flow(Box::new(flow)));
         Vec::new()
@@ -191,7 +197,10 @@ mod tests {
     fn flow() -> Flow {
         Flow::new(
             FlowKind::Register,
-            register_form(&[NO_TEMPLATE.to_string(), "general".to_string()]),
+            register_form(
+                &[NO_TEMPLATE.to_string(), "general".to_string()],
+                &crate::tui::theme::Glyphs::unicode(),
+            ),
         )
     }
 

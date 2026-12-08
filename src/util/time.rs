@@ -34,15 +34,48 @@ pub fn now_iso8601_millis() -> String {
 }
 
 /// An ISO-8601 stamp as a person reads it here: local time, to the second,
-/// `2026-09-25 16:03:11`. Anything that does not parse is shown as it is.
+/// `2026-09-25 16:03:11`, in the offset the system had at that instant, so a
+/// stamp from the other side of a daylight-saving change reads in the offset
+/// it was written in. Anything that does not parse is shown as it is.
 pub fn local_readable(stamp: &str) -> String {
+    use chrono::TimeZone;
     match chrono::DateTime::parse_from_rfc3339(stamp) {
-        Ok(at) => at
-            .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d %H:%M:%S")
-            .to_string(),
+        Ok(at) => readable_at(
+            stamp,
+            chrono::Local
+                .offset_from_utc_datetime(&at.naive_utc())
+                .local_minus_utc(),
+        ),
         Err(_) => stamp.to_string(),
     }
+}
+
+/// [`local_readable`] at a fixed offset, `offset_seconds` east of UTC: what
+/// the app shows, since `update` reads no environment and is handed the
+/// offset once ([`local_offset_seconds`]). Anything that does not parse is
+/// shown as it is.
+pub fn readable_at(stamp: &str, offset_seconds: i32) -> String {
+    at_offset(stamp, offset_seconds).unwrap_or_else(|| stamp.to_string())
+}
+
+/// `stamp` at `offset_seconds` east of UTC as `YYYY-MM-DD HH:MM:SS`, or
+/// `None` when it is no ISO-8601 time (a day written by hand). An offset of
+/// a day or more is no offset any zone has, and reads as UTC.
+pub fn at_offset(stamp: &str, offset_seconds: i32) -> Option<String> {
+    let at = chrono::DateTime::parse_from_rfc3339(stamp).ok()?;
+    let offset = chrono::FixedOffset::east_opt(offset_seconds)
+        .unwrap_or_else(|| chrono::FixedOffset::east_opt(0).expect("zero is an offset"));
+    Some(
+        at.with_timezone(&offset)
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string(),
+    )
+}
+
+/// The system's offset from UTC now, in seconds east: what the app is handed
+/// once when it starts.
+pub fn local_offset_seconds() -> i32 {
+    chrono::Local::now().offset().local_minus_utc()
 }
 
 /// The local wall-clock time as `HH:MM:SS` — what a message log stamps a
@@ -70,6 +103,32 @@ mod tests {
         // Lexicographic order is chronological order, which is what the search
         // predicates and the journal both rely on.
         assert!("2026-01-01T00:00:00Z" < now.as_str());
+    }
+
+    /// A stamp read at an offset lands on the offset's own day and hour;
+    /// what is no time is shown as written.
+    #[test]
+    fn a_stamp_reads_at_the_offset_it_is_handed() {
+        use super::{at_offset, readable_at};
+        assert_eq!(
+            readable_at("2026-01-12T17:30:00Z", 14 * 3600),
+            "2026-01-13 07:30:00"
+        );
+        assert_eq!(
+            readable_at("2026-01-12T17:30:00Z", -5 * 3600),
+            "2026-01-12 12:30:00"
+        );
+        assert_eq!(
+            readable_at("2026-01-12T17:30:00Z", 0),
+            "2026-01-12 17:30:00"
+        );
+        assert_eq!(at_offset("2026-01-13", 3600), None);
+        assert_eq!(readable_at("Remember", 3600), "Remember");
+        assert_eq!(
+            readable_at("2026-01-12T17:30:00Z", 86_400),
+            "2026-01-12 17:30:00",
+            "no zone is a day from UTC"
+        );
     }
 
     #[test]

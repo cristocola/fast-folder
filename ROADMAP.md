@@ -127,22 +127,6 @@ place where the code is longer or looser than the rest.
    they are three.
 7. `project::create` takes `run_post`, which no surface sets, and about forty
    tests pass `false`.
-### The ASCII alphabet on three more screens
-
-A console with no `·`, `…` or `→` draws a replacement box. The theme's glyphs
-already answer for the tick, the template editor and the guide; three screens
-still spell the characters out:
-
-- `app/jobs.rs` — `busy()`'s eight `…` labels and the report's `·` separator.
-- `runtime/actions.rs` — the session lines (`renamed X → Y`, `moved`,
-  `applied`) and `run_action`'s `·`-joined warning.
-- `app/actions.rs` — `NEW_TAG` (`"New tag…"`), a picker row.
-
-Each is a function that builds a display string with no theme in reach, so the
-fix is the one `Builder::summary` and `transform_example` took: hand it the
-`Glyphs`. One change, with the guard test `guide.rs` already has extended over
-`src/tui/`.
-
 ### Smaller findings
 
 - `query::resolve_field` clones per field access and `Predicate::Free`
@@ -170,9 +154,6 @@ fix is the one `Builder::summary` and `transform_example` took: hand it the
   `- [ ] @editor cut v1`, the owner first, is a todo with no owner and the
   desk lists it under `no owner`; reading a leading run of `@name` as the
   owner too would take in lists written that way.
-- The app's journal page prints a stamp's UTC time and `fastf journal` the
-  local one. The page's snapshot fixes the bytes, so local time there needs
-  a clock the test can pin.
 - The app offers *Move anyway* only from its own question. Something that
   starts using a folder between that question and the job's own look fails
   the job's item with what used it, in the report dialog; the command line

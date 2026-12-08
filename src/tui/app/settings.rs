@@ -69,13 +69,15 @@ pub enum Job {
 }
 
 impl Job {
+    /// The busy label while it runs; the words alone, as `App.busy` holds
+    /// them.
     pub fn busy(self) -> &'static str {
         match self {
-            Job::RaiseCounter => "raising the counter…",
-            Job::SyncCounters => "syncing the counters…",
-            Job::Reindex => "reindexing…",
-            Job::Reconcile => "reconciling…",
-            Job::DataLocations => "reading…",
+            Job::RaiseCounter => "raising the counter",
+            Job::SyncCounters => "syncing the counters",
+            Job::Reindex => "reindexing",
+            Job::Reconcile => "reconciling",
+            Job::DataLocations => "reading",
         }
     }
 }
@@ -530,7 +532,7 @@ fn project_basics(s: &Settings) -> Vec<Row> {
             "Agent",
             "agent",
             or(&s.agent, "(none)"),
-            "one shell line `fastf agent` and `x` run in a project's folder: claude, codex, …",
+            "one shell line `fastf agent` and `x` run in a project's folder: claude, codex, ...",
         ),
         text(
             "Hat",
@@ -571,7 +573,7 @@ fn creating_a_project(s: &Settings) -> Vec<Row> {
         Row {
             label: "Name collision",
             value: s.on_name_collision.clone(),
-            hint: "suffix gives a taken folder name _2, _3, …; error refuses it",
+            hint: "suffix gives a taken folder name _2, _3, ...; error refuses it",
             kind: Kind::Choice("on-name-collision", COLLISION),
         },
     ]
@@ -642,7 +644,7 @@ fn after_creation(s: &Settings) -> Vec<Row> {
             "Print the path",
             "post_create.print_path",
             s.print_path,
-            "print the absolute path on its own line, for `cd \\\"$(fastf new …)\\\"`",
+            "print the absolute path on its own line, for `cd \\\"$(fastf new ...)\\\"`",
         ),
     ]
 }
@@ -797,7 +799,7 @@ impl App {
     }
 
     fn write_setting(&mut self, key: &'static str, value: String) -> Vec<Effect> {
-        self.run_action("saving…", Action::SetConfig { key, value })
+        self.run_action("saving", Action::SetConfig { key, value })
     }
 
     /// One of the settings screen's verbs.
@@ -873,7 +875,7 @@ impl App {
         // error and no question.
         state.pending = true;
         state.error = None;
-        self.run_action("creating the base…", Action::InitBaseDir(answer))
+        self.run_action("creating the base", Action::InitBaseDir(answer))
     }
 }
 

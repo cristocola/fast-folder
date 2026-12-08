@@ -68,7 +68,7 @@ impl App {
             page: ActivityPage::Messages,
             messages,
             journal,
-            log: vec!["reading…".to_string()],
+            log: vec![format!("reading{}", self.theme.glyphs.ellipsis)],
             jobs: Vec::new(),
             job_ids: Vec::new(),
             job_cursor: 0,
@@ -86,7 +86,8 @@ impl App {
     /// Put the jobs the app knows of on the activity screen's jobs page, if
     /// it is open, keeping the cursor on the job it was on.
     pub(super) fn refresh_activity_jobs(&mut self) {
-        let (rows, ids) = modal::job_rows(&self.background.jobs);
+        let (rows, ids) =
+            modal::job_rows(&self.background.jobs, &self.theme.glyphs, self.utc_offset);
         if let Some(Modal::Activity(activity)) = self.modals.top_mut() {
             let was = activity.job_at_cursor().map(str::to_string);
             activity.jobs = rows;
@@ -113,7 +114,8 @@ impl App {
                 return Vec::new();
             };
             let title = format!(
-                "log · {}",
+                "log {} {}",
+                self.theme.glyphs.sep,
                 self.background
                     .job(&id)
                     .map(|job| job.title())

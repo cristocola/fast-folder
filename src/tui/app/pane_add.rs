@@ -289,7 +289,7 @@ impl App {
         let place = place.clone();
         sending.clone_from(&texts);
         let effects = self.run_action(
-            "writing…",
+            "writing",
             Action::AddTodos {
                 project: Box::new(project),
                 texts: texts.clone(),

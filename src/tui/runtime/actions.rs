@@ -3,8 +3,9 @@
 
 use super::*;
 
-/// One mutation through `core::operations`, on a worker.
-pub(super) fn run_action(action: Action) -> Result<ActionOutcome> {
+/// One mutation through `core::operations`, on a worker. `g` is the
+/// theme's alphabet, for the session lines that draw an arrow.
+pub(super) fn run_action(action: Action, g: &crate::tui::theme::Glyphs) -> Result<ActionOutcome> {
     match action {
         Action::Reindex => reindex(),
         Action::AddTag { project, tag } => add_tag(project, tag),
@@ -69,9 +70,9 @@ pub(super) fn run_action(action: Action) -> Result<ActionOutcome> {
             project,
             name,
             force,
-        } => rename_project(project, name, force),
+        } => rename_project(project, name, force, g),
         Action::Create(request) => create_project(&request),
-        Action::Apply(request) => apply_template(&request),
+        Action::Apply(request) => apply_template(&request, g),
         Action::Register(request) if request.recursive => register_recursively(request),
         Action::Register(request) => {
             let outcome = register_one(&request, &request.path)?;
@@ -331,7 +332,12 @@ fn rederive_auto_tags(project: Box<Project>) -> Result<ActionOutcome> {
     ))
 }
 
-fn rename_project(project: Box<Project>, name: String, force: bool) -> Result<ActionOutcome> {
+fn rename_project(
+    project: Box<Project>,
+    name: String,
+    force: bool,
+    g: &crate::tui::theme::Glyphs,
+) -> Result<ActionOutcome> {
     // Asked as the app, so the shell it was started from is not what keeps
     // the folder from being renamed.
     let crate::core::library::Renamed {
@@ -355,7 +361,7 @@ fn rename_project(project: Box<Project>, name: String, force: bool) -> Result<Ac
         },
         said,
     )
-    .session(format!("renamed {} → {}", renamed.id, renamed.name)))
+    .session(renamed_line(&renamed.id, &renamed.name, g)))
 }
 
 fn create_project(request: &CreateRequest) -> Result<ActionOutcome> {
@@ -391,7 +397,7 @@ fn create_project(request: &CreateRequest) -> Result<ActionOutcome> {
     })
 }
 
-fn apply_template(request: &ApplyRequest) -> Result<ActionOutcome> {
+fn apply_template(request: &ApplyRequest, g: &crate::tui::theme::Glyphs) -> Result<ActionOutcome> {
     let outcome =
         crate::core::operations::apply(&request.template_slug, &request.target, &request.vars)?;
     let created = outcome
@@ -413,10 +419,10 @@ fn apply_template(request: &ApplyRequest) -> Result<ActionOutcome> {
             crate::util::plural::s(created)
         ),
     )
-    .session(format!(
-        "applied {} → {}",
-        request.template_slug,
-        display_path(&request.target)
+    .session(applied_line(
+        &request.template_slug,
+        &display_path(&request.target),
+        g,
     )))
 }
 
@@ -581,5 +587,40 @@ pub(super) fn spawn(kind: &SpawnKind) -> Result<String, String> {
         SpawnKind::Clipboard(text) => crate::util::clipboard::copy(text)
             .map(str::to_string)
             .ok_or_else(|| "no clipboard tool found".to_string()),
+    }
+}
+
+/// The session line a rename leaves, `renamed ID0047 → new_name`, its arrow
+/// in `g`'s alphabet.
+fn renamed_line(id: &str, name: &str, g: &crate::tui::theme::Glyphs) -> String {
+    format!("renamed {id} {} {name}", g.arrow)
+}
+
+/// The session line an apply leaves, `applied slug → folder`.
+fn applied_line(slug: &str, target: &str, g: &crate::tui::theme::Glyphs) -> String {
+    format!("applied {slug} {} {target}", g.arrow)
+}
+
+#[cfg(test)]
+mod session_lines {
+    use super::{applied_line, renamed_line};
+    use crate::tui::theme::Glyphs;
+
+    /// A console with no arrow reads the session's arrow as `->`.
+    #[test]
+    fn a_session_line_draws_its_arrow_in_the_theme_s_alphabet() {
+        let ascii = Glyphs::ascii();
+        assert_eq!(
+            renamed_line("ID0047", "Lullaby_v2", &ascii),
+            "renamed ID0047 -> Lullaby_v2"
+        );
+        assert_eq!(
+            applied_line("general", "/mnt/projects/x", &ascii),
+            "applied general -> /mnt/projects/x"
+        );
+        assert_eq!(
+            renamed_line("ID0047", "Lullaby_v2", &Glyphs::unicode()),
+            "renamed ID0047 → Lullaby_v2"
+        );
     }
 }

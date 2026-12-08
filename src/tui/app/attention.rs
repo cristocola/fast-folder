@@ -36,7 +36,10 @@ impl App {
     /// `!`: the page. With nothing unfinished it says so instead.
     pub(super) fn open_attention(&mut self) -> Vec<Effect> {
         let Some(summary) = &self.summary else {
-            self.info("still reading the bases…");
+            self.info(format!(
+                "still reading the bases{}",
+                self.theme.glyphs.ellipsis
+            ));
             return Vec::new();
         };
         let attention = &summary.attention;
@@ -64,7 +67,7 @@ impl App {
                 ),
             };
             PickItem {
-                label: format!("{who} · {about}"),
+                label: format!("{who} {} {about}", self.theme.glyphs.sep),
                 detail: capitalised(&item.reason),
                 value: item.path.display().to_string(),
             }
@@ -194,7 +197,7 @@ impl App {
 
     /// Settle the item at `path` as chosen, on a worker, under the lock.
     pub(super) fn resolve_attention(&mut self, path: PathBuf, action: Resolution) -> Vec<Effect> {
-        self.run_action("settling…", Action::ResolveAttention { path, action })
+        self.run_action("settling", Action::ResolveAttention { path, action })
     }
 
     /// The summary landed: start a reconcile of the app's own when fastf has

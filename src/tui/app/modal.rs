@@ -303,11 +303,13 @@ impl Activity {
     }
 }
 
-/// The messages page's rows, newest first: when, how it read, what it said,
-/// and who said it when that was not this app.
+/// The messages page's rows, newest first: when, at `utc_offset`
+/// (`App.utc_offset`), how it read, what it said, and who said it when that
+/// was not this app.
 pub fn message_rows(
     messages: &[crate::util::messages::Message],
     glyphs: &crate::tui::theme::Glyphs,
+    utc_offset: i32,
 ) -> Vec<String> {
     use crate::util::messages::Level;
     if messages.is_empty() {
@@ -329,7 +331,7 @@ pub fn message_rows(
         let mut lines = message.text.lines();
         rows.push(format!(
             "{}  {mark}{}{source}",
-            crate::util::time::local_readable(&message.at),
+            crate::util::time::readable_at(&message.at, utc_offset),
             lines.next().unwrap_or("")
         ));
         rows.extend(lines.map(|line| format!("{:21}{line}", "")));
@@ -337,9 +339,14 @@ pub fn message_rows(
     rows
 }
 
-/// The jobs page's rows, newest first — when it started, how it stands, what
-/// it is, and its step or its outcome — with the id of each.
-pub fn job_rows(jobs: &[crate::core::jobs::JobView]) -> (Vec<String>, Vec<String>) {
+/// The jobs page's rows, newest first — when it started, at `utc_offset`
+/// (`App.utc_offset`), how it stands, what it is, and its step or its
+/// outcome — with the id of each.
+pub fn job_rows(
+    jobs: &[crate::core::jobs::JobView],
+    glyphs: &crate::tui::theme::Glyphs,
+    utc_offset: i32,
+) -> (Vec<String>, Vec<String>) {
     use crate::core::jobs::Standing;
     if jobs.is_empty() {
         return (vec!["No jobs yet.".to_string()], Vec::new());
@@ -354,13 +361,13 @@ pub fn job_rows(jobs: &[crate::core::jobs::JobView]) -> (Vec<String>, Vec<String
                 "its process ended before it said how it went; Reconcile finishes anything it left"
                     .to_string()
             }
-            Standing::Running => crate::tui::app::background::step_of(job),
+            Standing::Running => crate::tui::app::background::step_of(job, glyphs),
             _ => job.summary(),
         };
         let started = job
             .state
             .as_ref()
-            .map(|state| crate::util::time::local_readable(&state.started))
+            .map(|state| crate::util::time::readable_at(&state.started, utc_offset))
             .unwrap_or_default();
         rows.push(format!(
             "{started}  {word:<9}  {}  {detail}",

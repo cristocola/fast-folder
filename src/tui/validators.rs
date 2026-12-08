@@ -84,7 +84,7 @@ pub fn unregister_prompt(names: &[String]) -> String {
     }
 }
 
-/// `A, B, C … and 2 more`: the first `shown` names, then the count of the
+/// `A, B, C and 2 more`: the first `shown` names, then the count of the
 /// rest, so a confirmation over fifty marks still fits a dialog.
 pub fn name_list(names: &[String], shown: usize) -> String {
     let head = names
@@ -95,7 +95,7 @@ pub fn name_list(names: &[String], shown: usize) -> String {
         .join(", ");
     match names.len().saturating_sub(shown) {
         0 => head,
-        rest => format!("{head} … and {rest} more"),
+        rest => format!("{head} and {rest} more"),
     }
 }
 
@@ -111,7 +111,7 @@ pub fn discard_template_prompt(editing: bool) -> String {
 
 /// The first-run question, and what skipping it says.
 pub const ONBOARDING_PROMPT: &str = "Where should your projects live?";
-pub const ONBOARDING_SKIPPED: &str = "Skipped — set it anytime in Settings → Base directory.";
+pub const ONBOARDING_SKIPPED: &str = "Skipped — set it anytime in Settings, under Base directory.";
 
 /// `Raise the counter to (the next project will be this + 1)`, with the floor
 /// it cannot go below named, because that refusal is the one people meet.
@@ -162,7 +162,7 @@ mod tests {
     fn a_confirmation_names_what_it_is_about_and_stops_at_six() {
         let names: Vec<String> = (1..=8).map(|i| format!("P{i}")).collect();
         assert_eq!(name_list(&names[..2], 6), "P1, P2");
-        assert_eq!(name_list(&names, 6), "P1, P2, P3, P4, P5, P6 … and 2 more");
+        assert_eq!(name_list(&names, 6), "P1, P2, P3, P4, P5, P6 and 2 more");
         assert!(delete_prompt(&names[..1]).contains("'P1' and everything inside it"));
         assert!(delete_prompt(&names).contains("these 8 projects"));
         assert!(unregister_prompt(&names[..3]).contains("these 3 projects"));

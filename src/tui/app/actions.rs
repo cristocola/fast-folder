@@ -18,8 +18,9 @@ use crate::tui::effect::{Action, Effect, ViewKind};
 use crate::tui::validators;
 use crate::tui::widgets::input::LineEdit;
 
-/// The picker's "type your own" entry.
-pub const NEW_TAG: &str = "New tag…";
+/// The picker's "type your own" entry, as its value: a tag is one word, so
+/// no tag can be this. Its row reads this with the theme's ellipsis.
+pub const NEW_TAG: &str = "New tag";
 
 /// The action menu: the selected project's verbs, chosen from the registry.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -336,7 +337,7 @@ impl App {
             return Vec::new();
         }
         self.run_action(
-            "describing…",
+            "describing",
             Action::SetDescription {
                 project: Box::new(project),
                 text,
@@ -381,7 +382,7 @@ impl App {
             .map(|detail| detail.todos.len())
             .unwrap_or(0);
         let effects = self.run_action(
-            "writing…",
+            "writing",
             Action::AddTodos {
                 project: Box::new(project),
                 texts: vec![text],
@@ -515,7 +516,7 @@ impl App {
         }
         let project = projects.remove(0);
         self.run_action(
-            "tagging…",
+            "tagging",
             Action::AddTag {
                 project: Box::new(project),
                 tag,
@@ -541,7 +542,7 @@ impl App {
             .map(|detail| detail.notes.len())
             .unwrap_or(0);
         let effects = self.run_action(
-            "adding a note…",
+            "adding a note",
             Action::AppendNote {
                 project: Box::new(project),
                 text,
@@ -615,10 +616,10 @@ impl App {
                     return self.start_job_over(jobs::JobKind::Unregister, projects);
                 }
                 let project = projects.remove(0);
-                self.run_action("unregistering…", Action::Unregister(Box::new(project)))
+                self.run_action("unregistering", Action::Unregister(Box::new(project)))
             }
             ConfirmThen::DeleteTemplate(slug) => {
-                self.run_action("deleting the template…", Action::DeleteTemplate(slug))
+                self.run_action("deleting the template", Action::DeleteTemplate(slug))
             }
             ConfirmThen::DiscardTemplate { then_quit } => {
                 // The confirm was popped above; the builder under it goes now.
@@ -669,7 +670,7 @@ impl App {
                 }
                 let project = projects.remove(0);
                 self.run_action(
-                    "removing tags…",
+                    "removing tags",
                     Action::RemoveTags {
                         project: Box::new(project),
                         tags: chosen,
@@ -717,7 +718,11 @@ impl App {
             })
             .collect();
         items.push(PickItem {
-            label: crate::tui::app::actions::NEW_TAG.to_string(),
+            label: format!(
+                "{}{}",
+                crate::tui::app::actions::NEW_TAG,
+                self.theme.glyphs.ellipsis
+            ),
             detail: String::new(),
             value: crate::tui::app::actions::NEW_TAG.to_string(),
         });
@@ -763,8 +768,9 @@ impl App {
             ViewKind::Journal
         };
         let title = format!(
-            "{} · {}",
+            "{} {} {}",
             project.id,
+            self.theme.glyphs.sep,
             if kind == ViewKind::Metadata {
                 "metadata"
             } else {
@@ -799,8 +805,11 @@ impl App {
     /// carry one title, and a slow read of the first would land as the
     /// second's contents.
     pub(super) fn open_reading(&mut self, title: &str) -> u64 {
-        self.modals
-            .push(Modal::message(title, "reading…", MessageLevel::Info));
+        self.modals.push(Modal::message(
+            title,
+            format!("reading{}", self.theme.glyphs.ellipsis),
+            MessageLevel::Info,
+        ));
         self.view_request += 1;
         self.view_request
     }

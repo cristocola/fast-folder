@@ -65,26 +65,8 @@ what it cannot say is whether a real terminal, desktop or drive agrees.
 Last reviewed: 2026-11-14.
 
 ## Backlog
-- **Linux only: shelved.** Dropping the native Windows build for a 4.0.0 was
-  planned and then shelved on 2026-11-15; releases keep the Windows build.
-  If it comes back: remove the Windows code paths, the Windows-only tests
-  (the name tests in `windows_semantics.rs` run everywhere and stay), the
-  Windows CI and release legs, the MSI and its WiX source,
-  `docs/windows.md`, `build.rs` and the crt-static config, and write a short
-  guide to running fastf on Windows inside WSL. Names Windows cannot hold stay
-  refused either way: the bases are often NTFS drives Windows reads too.
-- **Shared NTFS drives, found while planning that:**
-  - A move record a Windows fastf wrote on a base Linux also mounts names its
-    source base `D:\…` or `\\server\…`. `transactions::journal::read_journal`
-    refuses it at `source_base.is_absolute()` before the check for another
-    machine's record, so on Linux it reads as malformed, and the attention
-    list offers to discard it. It should read as another machine's record.
-  - Template file and folder names are not held to the Windows rules: a
-    template file named `aux.md`, `a:b.txt` or `notes.` lands on an NTFS base
-    that Windows then cannot open.
-  - Create, rename and `register --rename` allow a folder whose name differs
-    from another in the same base only in case (`Album` beside `album`),
-    which Windows shows as one folder.
+- **Both platforms are supported.** Dropping the native Windows build (a
+  Linux-only 4.0.0) stays shelved; releases build, lint and test both.
 
 Unscheduled; nothing here is promised.
 
@@ -99,7 +81,7 @@ Unscheduled; nothing here is promised.
 - Scriptability, what is left of it: `search --limit/--template/--since/--tag`,
   `print_path` as a `new` flag rather than only a config toggle,
   `--color=auto|always|never` (`colored` gates on stdout only, so stderr gets
-  ANSI when redirected), documented exit codes, and `completions <shell>` as a
+  ANSI when redirected), and `completions <shell>` as a
   typed `clap_complete::Shell` rather than a bare `String`.
 - An ambiguity picker for `move`, `tag`, `note` and `todo`. They resolve and then act on
   the one project, so offering a choice there is a larger change than it looks.
@@ -188,9 +170,6 @@ fix is the one `Builder::summary` and `transform_example` took: hand it the
   `- [ ] @editor cut v1`, the owner first, is a todo with no owner and the
   desk lists it under `no owner`; reading a leading run of `@name` as the
   owner too would take in lists written that way.
-- `FASTF_PROJECT_PATH` on Windows is the verbatim path (`\\?\C:\…`), which
-  `cmd` and many tools will not `cd` into; `fastf agent` hands it to the
-  agent as a post-create command always got it.
 - The app's journal page prints a stamp's UTC time and `fastf journal` the
   local one. The page's snapshot fixes the bytes, so local time there needs
   a clock the test can pin.
@@ -202,9 +181,10 @@ fix is the one `Builder::summary` and `transform_example` took: hand it the
   mount table and arguments. A root container working in a folder it mounted
   from above the project (all of `~/Projects`, say) is not seen; reading
   root's working folders needs root.
-- `fastf agent` exits 1 and prints an error whenever the agent exits
-  non-zero, a Ctrl-C out of it included; its help says it exits with the
-  agent's status.
+- `fastf apply` with a template that interpolates nothing (a `structure:`
+  of literal folders, no `{token}` in a file) drops the variables it was
+  given (`cli::apply::collect_if_needed`) and then refuses a required one as
+  missing, so such a template with a required variable cannot be applied.
 - The shell is asked for its `PATH` on the first program a run starts, so a
   slow rc pauses `X`, `N` or a create by up to five seconds, silently, with
   the warning shown only after. The app could ask on a worker as it starts.

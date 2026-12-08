@@ -494,6 +494,10 @@ fn verbatim_text(text: &str) -> String {
 /// `FileType::is_symlink()` does not always flag, and walking one leaves the
 /// tree fastf thinks it is working in. There is exactly one definition of this
 /// in the crate so a second write path cannot end up with a weaker one.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the one definition of a link, which the rest of the crate asks"
+)]
 pub(crate) fn is_link_like(metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -508,6 +512,26 @@ pub(crate) fn is_link_like(metadata: &std::fs::Metadata) -> bool {
     {
         metadata.file_type().is_symlink()
     }
+}
+
+/// Whether an entry names another path — a symlink or a junction — which
+/// is what classifying an entry asks: follow it, skip it, or take it as
+/// a folder or a file. Std's own answer, for the name surrogates alone.
+///
+/// **Not [`is_link_like`]**, which counts every reparse point and is for a
+/// write or a containment check that must not pass through one. A cloud
+/// placeholder (OneDrive Files On-Demand, hydrated and pinned files too) is
+/// a reparse point that names no other path: it is a file, read and copied
+/// as data, and a project whose `PROJECT_INFO.md` is one is a project.
+///
+/// Takes the type the caller already holds, from its metadata or its
+/// listing, so asking it reads nothing more.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the one place std's symlink answer is asked for classifying"
+)]
+pub(crate) fn names_another_path(file_type: &std::fs::FileType) -> bool {
+    file_type.is_symlink()
 }
 
 /// Join `rel` beneath `root`, refusing if any existing part of the result is a

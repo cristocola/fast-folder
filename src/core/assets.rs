@@ -530,7 +530,7 @@ fn walk_inner(root: &Path, current: &Path, depth: usize, out: &mut Vec<AssetEntr
         let os_rel = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
         let rel = os_rel.to_string_lossy().replace('\\', "/");
 
-        if ft.is_symlink() {
+        if crate::util::paths::names_another_path(&ft) {
             out.push(AssetEntry {
                 rel,
                 os_rel,

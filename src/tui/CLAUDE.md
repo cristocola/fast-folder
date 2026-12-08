@@ -26,8 +26,8 @@ robust as a rock.** The rules, in the order they matter:
   `view::view` draws, then `paint_canvas` gives every cell still on the
   terminal's own background or text colour the theme's, in one pass, so a
   `Clear` or a gap can never leave a hole. A dialog blanks its box with
-  `view::clear`, which lays the theme's `surface` (Doom's `bg-alt`) under it;
-  never call `render_widget(Clear, …)` for a dialog directly. The command
+  `view::clear`, which lays the theme's `surface` (Doom's `bg-alt`) under it
+  (`tests/layering.rs`, `a_dialog_blanks_its_box_through_view_clear`). The command
   line's inline prompts paint no background: they are rows in the shell.
 - Bold is rare — the app's name, the selected row — so it keeps its weight.
 - Glyphs are few and each has one job (`▸` the cursor, `✓` a mark, `●` a tag,
@@ -93,10 +93,11 @@ terminal nobody is holding is never switched to the alternate screen.
 ## The shape: model, message, effect, view
 
 `app::update(&mut App, Msg) -> Vec<Effect>` is the one state transition and
-**performs no I/O**: everything it wants done is an `Effect` (`effect.rs`) that
-`runtime` carries out, and `view::view(&App, &mut Frame)` takes the app by
-shared reference. So `tests/tui_update/` drives the state machine with no
-terminal, `tests/tui_snapshots.rs` renders any state a test can build, and a slow
+**performs no I/O** (`tests/layering.rs` reads `src/tui/app/` for it, and for
+where the focus moves and what prints): everything it wants done is an
+`Effect` (`effect.rs`) that `runtime` carries out, and
+`view::view(&App, &mut Frame)` takes the app by shared reference. So
+`tests/tui_update/` drives the state machine with no terminal, `tests/tui_snapshots.rs` renders any state a test can build, and a slow
 filesystem can never reach the key handler.
 
 The viewport is the app's: `LibraryState.offset` is kept by `clamp_viewport`
@@ -124,13 +125,11 @@ A third owner would be two unsynchronised writers on one tty. `Suspended` has tw
 variants, both because the *terminal* is needed: `Note` (the `$EDITOR` flow) and
 `PostCreate` (`git init`, the editor, a template's commands).
 
-**Never ask the terminal where its cursor is** (`ESC [ 6 n`): it waits up to two
-seconds for an answer a pty under test, and some real terminals, never send. So
-never call `Terminal::clear` — a fresh `Terminal` and a fresh alternate screen are
-already blank — and never use `Viewport::Inline`. `inline` reserves its rows by
-printing newlines and repaints as *move up n, draw*, colouring with SGR from the
-theme's own `Style` (`inline::paint_span`), so `NO_COLOR` and ANSI behave as in the
-app.
+**Never ask the terminal where its cursor is, and never call `Terminal::clear`**
+(`clippy.toml`): a pty under test, and some real terminals, never answer. Nor
+`Viewport::Inline`. `inline` reserves its rows by printing newlines and repaints
+as *move up n, draw*, colouring with SGR from the theme's own `Style`
+(`inline::paint_span`), so `NO_COLOR` and ANSI behave as in the app.
 
 **The terminal is always given back.** A second external signal (`kill -INT`
 twice, SIGHUP) exits from the handler, where nothing of ratatui may run:
@@ -965,8 +964,8 @@ status line.
 **Focus eases between rest states**: `motion::border_style`/`title_style` take
 `focus_moved_at` and ease the gaining pane `border → border_focus` and
 `dim → accent` over `FOCUS_MS`, and the losing pane back (`eased`), so there is no
-end step to snap through. `App::set_focus` is the one mover, so every change
-stamps `focus_moved_at`; `view::projects::title_style` and `border_style` read it
+end step to snap through. `App::set_focus` is the one mover
+(`tests/layering.rs`), so every change stamps `focus_moved_at`; `view::projects::title_style` and `border_style` read it
 for the table, the pane and both templates-tab panes. Dialogs keep
 `Theme::border`.
 

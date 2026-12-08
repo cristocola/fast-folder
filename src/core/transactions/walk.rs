@@ -479,6 +479,10 @@ pub(super) fn walk_at(
 /// **The one classification of an entry**, from its `lstat`: what a manifest
 /// records for it, or why it cannot. The walk and the removal of a retired
 /// folder both ask here, so what one records the other recognises.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a link is recorded by its target text, which only std's symlink has"
+)]
 fn entry_for(
     path: &Path,
     relative: &Path,

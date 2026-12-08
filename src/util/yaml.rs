@@ -19,6 +19,11 @@
 //! keep their original positions because [`serde_yaml_ng::Mapping`] is insertion
 //! ordered.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "the one module that names the YAML crate"
+)]
+
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_yaml_ng::Value;

@@ -170,7 +170,8 @@ fn dialoguer_is_gone() {
         .collect();
     assert!(
         declared.is_empty(),
-        "dialoguer is back in Cargo.toml:\n  {}",
+        "dialoguer is back in Cargo.toml — remove it: the command line prompts through \
+         `tui::prompt`, the app through its modals:\n  {}",
         declared.join("\n  ")
     );
 
@@ -194,7 +195,8 @@ fn dialoguer_is_gone() {
     }
     assert!(
         offenders.is_empty(),
-        "these still name dialoguer:\n  {}",
+        "these still name dialoguer — prompt through `tui::prompt` on the command line, or \
+         a modal in the app:\n  {}",
         offenders.join("\n  ")
     );
 }
@@ -275,7 +277,8 @@ fn core_and_util_do_not_import_the_surfaces() {
     }
     assert!(
         offenders.is_empty(),
-        "core and util must not depend on a surface:\n  {}",
+        "core and util must not depend on a surface — return the data and let the surface \
+         act on it, or move the code to src/cli or src/tui:\n  {}",
         offenders.join("\n  ")
     );
 }
@@ -289,10 +292,11 @@ fn core_and_util_do_not_import_the_surfaces() {
 /// somebody else's line in the middle of it.
 #[test]
 fn only_the_runtime_touches_the_terminal() {
-    const TAKING: [&str; 4] = [
+    const TAKING: [&str; 5] = [
         "enable_raw_mode",
         "EnterAlternateScreen",
         "Terminal::with_options",
+        "Terminal::new",
         "event::read",
     ];
 
@@ -305,7 +309,12 @@ fn only_the_runtime_touches_the_terminal() {
             let in_runtime = path
                 .parent()
                 .is_some_and(|folder| folder.ends_with(Path::new("tui").join("runtime")));
-            if in_runtime || path.ends_with(Path::new("tui").join("inline.rs")) {
+            // `tui::testing` builds its `Terminal` on a `TestBackend`, in
+            // memory: no terminal is taken.
+            if in_runtime
+                || path.ends_with(Path::new("tui").join("inline.rs"))
+                || path.ends_with(Path::new("tui").join("testing.rs"))
+            {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();
@@ -327,7 +336,8 @@ fn only_the_runtime_touches_the_terminal() {
     }
     assert!(
         offenders.is_empty(),
-        "only tui::runtime and tui::inline may take the terminal:\n  {}",
+        "only tui::runtime and tui::inline may take the terminal — ask the runtime for it \
+         with an `Effect`, or draw the rows with `tui::inline`:\n  {}",
         offenders.join("\n  ")
     );
 }
@@ -347,7 +357,8 @@ fn util_does_not_prompt() {
     }
     assert!(
         offenders.is_empty(),
-        "util must not prompt:\n  {}",
+        "util must not prompt — return what is needed and let the caller ask through \
+         `tui::prompt`:\n  {}",
         offenders.join("\n  ")
     );
 }
@@ -394,7 +405,8 @@ fn ratatui_and_crossterm_stay_under_tui() {
     }
     assert!(
         offenders.is_empty(),
-        "only src/tui may name ratatui or crossterm:\n  {}",
+        "only src/tui may name ratatui or crossterm — move the code under src/tui, or ask \
+         `crossterm::terminal::size` if all it needs is the width:\n  {}",
         offenders.join("\n  ")
     );
 }
@@ -459,7 +471,7 @@ fn every_canonicalization_goes_through_the_helper() {
                 if helper && trimmed == "match path.canonicalize() {" {
                     continue;
                 }
-                if trimmed.contains(".canonicalize()") {
+                if trimmed.contains(".canonicalize()") || trimmed.contains("fs::canonicalize(") {
                     offenders.push(format!("{}:{number}: {trimmed}", path.display()));
                 }
             }
@@ -929,4 +941,368 @@ fn the_second_signal_exits_through_underscore_exit() {
             );
         }
     }
+}
+
+/// The production lines of every source file under `layers`, with its path,
+/// test files left out.
+fn production_sources(layers: &[&str]) -> Vec<(PathBuf, String)> {
+    layers
+        .iter()
+        .flat_map(|layer| sources(layer))
+        .filter(|path| !is_test_file(path))
+        .map(|path| {
+            let text = fs::read_to_string(&path).unwrap();
+            (path, text)
+        })
+        .collect()
+}
+
+/// **`Config::load()` is never defaulted.** It already answers `Ok(default)`
+/// for a file that is not there, so a fallback only hides a file that does
+/// not parse — and the configuration says which folders are the library.
+#[test]
+fn a_configuration_that_does_not_load_is_never_defaulted() {
+    let mut offenders = Vec::new();
+    for (path, text) in production_sources(&["cli", "core", "tui", "util"]) {
+        let code: String = production_lines(&text)
+            .into_iter()
+            .map(|(_, line)| format!("{}\n", line.trim()))
+            .collect();
+        for (at, _) in code.match_indices("Config::load()") {
+            let statement = code[at..].split(';').next().unwrap_or_default();
+            let defaulted = statement.contains("unwrap_or_default()")
+                || (["unwrap_or_else(", "unwrap_or("]
+                    .iter()
+                    .any(|call| statement.contains(call))
+                    && statement.contains("default("));
+            if defaulted {
+                offenders.push(format!(
+                    "{}: {}",
+                    path.display(),
+                    statement.replace('\n', " ")
+                ));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "propagate the error with `?` instead, whose `hint:` names the file:\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
+/// **Where fastf keeps its things is asked fresh, and never panics**:
+/// `install_dir` exits with a sentence rather than `.expect`ing, and neither
+/// it nor `try_install_dir` memoizes, since the suites swap
+/// `FASTF_INSTALL_DIR` inside one process. And the counter's floor and its
+/// propagation never read an unreadable data-dir counter as zero, which
+/// would restart the numbering an unplugged base remembers.
+#[test]
+fn the_data_dir_and_the_counter_floor_are_read_as_they_are() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let paths = fs::read_to_string(src.join("util").join("paths.rs")).unwrap();
+    let counter = fs::read_to_string(src.join("core").join("counter.rs")).unwrap();
+    let checks: [(&str, &str, &[&str], &str); 4] = [
+        (
+            "util/paths.rs",
+            "install_dir",
+            &[
+                ".expect(",
+                "OnceLock",
+                "LazyLock",
+                "static ",
+                "thread_local",
+            ],
+            "exit with the sentence `try_install_dir` gives, and resolve it on every call",
+        ),
+        (
+            "util/paths.rs",
+            "try_install_dir",
+            &["OnceLock", "LazyLock", "static ", "thread_local"],
+            "resolve it on every call",
+        ),
+        (
+            "core/counter.rs",
+            "propagate",
+            &["unwrap_or_default()"],
+            "read the data-dir counter with `Counters::load_or_report`",
+        ),
+        (
+            "core/counter.rs",
+            "floor",
+            &["unwrap_or_default()"],
+            "read the data-dir counter with `Counters::load_or_report`",
+        ),
+    ];
+    for (file, name, banned, fix) in checks {
+        let text = if file.starts_with("util") {
+            &paths
+        } else {
+            &counter
+        };
+        let found = functions_named(text, name);
+        assert!(!found.is_empty(), "no `fn {name}` in src/{file}");
+        for (_, body) in found {
+            for line in body {
+                let code = line.trim();
+                if code.starts_with("//") {
+                    continue;
+                }
+                if let Some(word) = banned.iter().find(|word| code.contains(**word)) {
+                    panic!("`{name}` in src/{file} holds `{word}`: {code}\n{fix}");
+                }
+            }
+        }
+    }
+}
+
+/// **`#[serde(flatten)]` is for the one type that is only ever written**
+/// (`fastf show --json`'s, in `src/cli/json.rs`). A flattened field that is
+/// read back turns every unknown key into data and loses the file's own
+/// order, which is why `util::yaml` keeps unknown keys another way.
+#[test]
+fn only_a_type_that_is_never_read_is_flattened() {
+    let mut offenders = Vec::new();
+    for (path, text) in production_sources(&["cli", "core", "tui", "util"]) {
+        let lines = production_lines(&text);
+        for (at, (number, line)) in lines.iter().enumerate() {
+            if !line.contains("serde(flatten)") {
+                continue;
+            }
+            let derive = lines[..at]
+                .iter()
+                .rev()
+                .map(|(_, line)| line.trim())
+                .find(|line| line.starts_with("#[derive("))
+                .unwrap_or_default();
+            let json = path.ends_with(Path::new("cli").join("json.rs"));
+            if !json || derive.contains("Deserialize") {
+                offenders.push(format!("{}:{number}  {derive}", path.display()));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "keep unknown keys through `util::yaml::to_string_preserving_unknown` instead of \
+         `#[serde(flatten)]`; it is only for a type in src/cli/json.rs that derives no \
+         `Deserialize`:\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
+/// **A failpoint's answer is never dropped.** One that is armed and thrown
+/// away is a test that injects a failure and then watches nothing happen.
+#[test]
+fn a_failpoint_is_never_asked_and_ignored() {
+    let mut offenders = Vec::new();
+    for (path, text) in production_sources(&["cli", "core", "tui", "util"]) {
+        for (number, line) in production_lines(&text) {
+            let code = line.trim();
+            let asked = code.contains("faults::check") || code.contains("faults::is_armed");
+            if (asked && code.contains(").ok()")) || (code.contains("let _ =") && asked) {
+                offenders.push(format!("{}:{number}  {code}", path.display()));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "return the failpoint's error with `?`, or act on its answer:\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
+/// **A test starts the fastf it built through the harness**
+/// (`common::fastf_command`, or a `Sandbox`), which drops what the builder's
+/// own environment would hand it — the display first, or a run opens
+/// windows on the screen of whoever builds.
+#[test]
+fn a_test_starts_fastf_only_through_the_harness() {
+    // Split so the scan does not find its own needles.
+    let needles = [
+        concat!("CARGO_BIN_", "EXE_fastf"),
+        concat!("Command::new(", "FASTF"),
+        concat!("Command::new(", "common::FASTF"),
+    ];
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut offenders = Vec::new();
+    let mut stack = vec![tests.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if path != tests.join("common") {
+                    stack.push(path);
+                }
+                continue;
+            }
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap();
+            for (number, line) in text.lines().enumerate() {
+                let code = line.trim();
+                if !code.starts_with("//") && needles.iter().any(|n| code.contains(n)) {
+                    offenders.push(format!("{}:{}  {code}", path.display(), number + 1));
+                }
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "start fastf with `common::fastf_command()`, or a `Sandbox`'s `command`:\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
+/// **Two places say an interactive surface ran**: `require_tty`'s success and
+/// `tui::runtime`'s start. `main` reads it to decide whether a window fastf
+/// opened for itself pauses before it closes, and a third caller would make
+/// a window close on output nobody had time to read.
+#[test]
+fn an_interactive_surface_is_marked_in_two_places() {
+    let mut calls = Vec::new();
+    for (path, text) in production_sources(&["cli", "core", "tui", "util"]) {
+        for (number, line) in production_lines(&text) {
+            let code = line.trim();
+            if code.contains("mark_interactive_surface()") && !code.contains("fn ") {
+                calls.push(format!("{}:{number}", path.display()));
+            }
+        }
+    }
+    assert_eq!(
+        calls.len(),
+        2,
+        "mark an interactive surface by succeeding in `util::tty::require_tty`, or by \
+         starting `tui::runtime`, never by a third call:\n  {}",
+        calls.join("\n  ")
+    );
+}
+
+/// **The app's state machine stays a state machine.** Under `src/tui/`, the
+/// focus moves only through `App::set_focus`, which stamps the moment the
+/// eye is led from; only the command line's prompts print, besides the two
+/// places that print while the app has given the screen back; and nothing
+/// under `src/tui/app/` does I/O or reads a clock — `update` asks for those
+/// with an `Effect`, and the clock is handed in.
+#[test]
+fn the_app_moves_focus_prints_and_reads_the_world_only_where_it_may() {
+    const PRINTS: [&str; 4] = ["println!", "eprintln!", "print!(", "eprint!("];
+    // Each file that may print, and why.
+    const MAY_PRINT: [(&str, &str); 4] = [
+        ("inline.rs", "the command line's prompts, rows in the shell"),
+        ("prompt.rs", "the contract over them"),
+        (
+            "mod.rs",
+            "`tui::run`'s goodbye, after the app gave the screen back",
+        ),
+        (
+            "runtime",
+            "what a program started from the app says, while the screen is given back",
+        ),
+    ];
+    const WORLD: [&str; 9] = [
+        "std::fs",
+        "fs::",
+        "process::Command",
+        "Command::new(",
+        "Config::load",
+        "env::var",
+        "::now()",
+        "now_hms()",
+        "now_iso8601()",
+    ];
+    let tui = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join("tui");
+    let mut offenders = Vec::new();
+    let mut focus_moves = Vec::new();
+    for (path, text) in production_sources(&["tui"]) {
+        let below = path.strip_prefix(&tui).unwrap_or(&path).to_path_buf();
+        let shown = path.display().to_string();
+        let in_app = below.starts_with("app");
+        let may_print = MAY_PRINT.iter().any(|(name, _)| {
+            below == Path::new(name) || (*name == "runtime" && below.starts_with("runtime"))
+        });
+        for (number, line) in production_lines(&text) {
+            let code = line.trim();
+            if code.contains(".focus = ") {
+                focus_moves.push(format!("{shown}:{number}  {code}"));
+            }
+            if !may_print && PRINTS.iter().any(|m| code.contains(m)) {
+                offenders.push(format!(
+                    "{shown}:{number}  {code}\n    show it in the app (a status, a dialog) \
+                     or return it for the command line to print"
+                ));
+            }
+            if in_app && let Some(word) = WORLD.iter().find(|w| code.contains(**w)) {
+                offenders.push(format!(
+                    "{shown}:{number}  {code}\n    `{word}` is the world: ask for it with \
+                     an `Effect`, or take it as an argument"
+                ));
+            }
+        }
+    }
+    let run = fs::read_to_string(tui.join("app").join("run.rs")).unwrap();
+    let mover: Vec<String> = functions_named(&run, "set_focus")
+        .into_iter()
+        .flat_map(|(_, body)| body)
+        .map(|line| line.trim().to_string())
+        .collect();
+    for found in &focus_moves {
+        let in_mover = found.contains("run.rs") && mover.iter().any(|line| found.ends_with(line));
+        if !in_mover {
+            offenders.push(format!("{found}\n    move the focus with `App::set_focus`"));
+        }
+    }
+    assert!(!focus_moves.is_empty(), "`App::set_focus` was not found");
+    assert!(offenders.is_empty(), "{}", offenders.join("\n"));
+}
+
+/// **Every `render_widget(Clear, …)` is a dialog's `view::clear`**, which
+/// lays the theme's surface under the box: a bare `Clear` leaves a hole in
+/// Doom One's painted canvas the shape of the dialog. The one other is the
+/// pane's note editor, which edits a row in place and keeps the pane's own
+/// background. Clippy's `disallowed-types` sees a type, not a unit struct
+/// used as a value, so this is read.
+#[test]
+fn a_dialog_blanks_its_box_through_view_clear() {
+    // Each file that names `Clear`, how often, and why.
+    const OWNERS: [(&str, usize, &str); 2] = [
+        ("mod.rs", 1, "`view::clear` itself"),
+        (
+            "projects.rs",
+            2,
+            "the pane's note editor, in place on its row: not a dialog",
+        ),
+    ];
+    let view = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join("tui")
+        .join("view");
+    let mut offenders = Vec::new();
+    for (path, text) in production_sources(&["tui"]) {
+        let found: Vec<String> = production_lines(&text)
+            .into_iter()
+            .filter(|(_, line)| line.contains("widgets::Clear"))
+            .map(|(number, line)| format!("{}:{number}  {}", path.display(), line.trim()))
+            .collect();
+        let owner = path.parent() == Some(view.as_path());
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let allowed = OWNERS
+            .iter()
+            .find(|(file, ..)| owner && *file == name)
+            .map_or(0, |(_, count, _)| *count);
+        if found.len() != allowed {
+            offenders.push(format!(
+                "{name}: {} where {allowed} are accounted for\n    {}",
+                found.len(),
+                found.join("\n    ")
+            ));
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "blank a dialog's box with `view::clear(frame, area, theme)`:\n  {}",
+        offenders.join("\n  ")
+    );
 }

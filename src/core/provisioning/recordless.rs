@@ -110,7 +110,7 @@ fn holds_only_folders(path: &Path) -> bool {
                 return false;
             };
             match entry.file_type() {
-                Ok(kind) if kind.is_dir() && !kind.is_symlink() => {
+                Ok(kind) if kind.is_dir() && !crate::util::paths::names_another_path(&kind) => {
                     folders.push((entry.path(), depth + 1));
                 }
                 _ => return false,

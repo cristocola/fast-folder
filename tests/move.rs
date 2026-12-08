@@ -572,6 +572,10 @@ fn two_bases_with_one_id_list_as_two_rows() {
 /// be the only guard on a fix.
 #[cfg(unix)]
 #[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "asserts the link a move kept is still a symlink"
+)]
 fn a_same_filesystem_move_preserves_a_symlink_inside_the_project() {
     sandboxed(|install| {
         write_template(install, "test", &minimal_template_yaml("test"));
@@ -628,6 +632,10 @@ fn a_same_filesystem_move_preserves_a_symlink_inside_the_project() {
 /// behind one.
 #[cfg(unix)]
 #[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "asserts the link a move kept is still a symlink"
+)]
 fn a_copy_carries_links_as_links() {
     sandboxed(|install| {
         write_template(install, "test", &minimal_template_yaml("test"));

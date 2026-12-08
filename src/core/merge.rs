@@ -507,6 +507,10 @@ struct Identical<'a> {
 }
 
 impl Judge for Identical<'_> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a link here is compared by the target `read_link` reads"
+    )]
     fn judge(&self, path: &Path, relative: &Path, metadata: &fs::Metadata) -> Verdict {
         let keep = |why: &str| Verdict::Keep {
             why: why.to_string(),

@@ -121,8 +121,12 @@ all use it; `copy_job`'s caller derives its destination through it first. This i
 not a race-free `openat2` fortress: the threat model is one user's own filesystem
 (`docs/projects.md`, "What fastf promises").
 
-`paths::is_link_like` is the **one** definition of "link", and the widest — any
-Windows reparse point, junctions included — and `tree_size` shares it.
+**What is a link is two questions, each with its function** (`clippy.toml`
+holds std's `is_symlink` to them). *May a write or a containment check pass
+through it?* `paths::is_link_like`: any Windows reparse point, junctions
+included (`contained_destination`, `tree_size`, removal). *How is an entry
+classified?* `paths::names_another_path`: std's name surrogates, symlinks and
+junctions. A cloud placeholder is a reparse point and a file.
 `paths::display_path` strips `\\?\` **for display and metadata only**; the
 verbatim form is what makes paths past MAX_PATH work. A child program's
 working folder and `FASTF_PROJECT_PATH` go through `paths::child_path`
@@ -172,7 +176,8 @@ starts nor ends one. Every writer changes only the bytes it is about.
 `util::yaml::to_string_preserving_unknown(&meta, frontmatter, Metadata::OWNED_KEYS)`
 merges onto the parsed `Mapping` (an `IndexMap`, so position is kept), and
 `OWNED_KEYS` separates "ours, remove" from "not ours, keep", with an exhaustiveness
-test. **Do not use `#[serde(flatten)]`**: it routes fields through serde's
+test. **No `#[serde(flatten)]` on a type that is read** (`tests/layering.rs`,
+`only_a_type_that_is_never_read_is_flattened`): it routes fields through serde's
 `Content` buffer, so `year: 2026` arrives as an integer, the `String` field fails,
 and the project drops out of discovery — by design
 (`private::de::ContentDeserializer`), not a bug to wait out.
@@ -1259,9 +1264,8 @@ filesystem call asks `faults::check_io(name)`, whose io modes (`eio`,
 `enotconn`, `enotempty`, `estale`, `eacces`, `ebusy`, `enoent`, each with an
 optional `-<n>`: fail n times, then pass) return that `io::Error`, so the code
 takes the path a real mount would send it down. **A failpoint's error
-propagates; it is never dropped with `.ok()`**: a boundary whose injected error
-is thrown away can never fire, so every test of it passes while the boundary
-goes untested. The crash-recovery registry scan knows both `check` and
+propagates** (`tests/layering.rs`, `a_failpoint_is_never_asked_and_ignored`).
+The crash-recovery registry scan knows both `check` and
 `check_io`. `fs:as-rclone` is a decision point:
 `util::fs_kind` answers `Rclone` for every folder, so the settle runs on a
 local disk.

@@ -1,0 +1,28 @@
+# Calls fastf makes in one place only. Each owner carries an
+# `#[allow(clippy::disallowed_methods, reason = "...")]` saying why it may.
+
+disallowed-methods = [
+    # src/tui/CLAUDE.md: never ask the terminal where its cursor is, and never
+    # clear one. A pty under test, and some real terminals, never answer.
+    { path = "ratatui::Terminal::clear", reason = "a fresh Terminal on a fresh alternate screen is already blank: leave the clear out" },
+    { path = "ratatui::Terminal::get_cursor_position", reason = "never ask the terminal where its cursor is: keep the position the app drew" },
+    { path = "ratatui::backend::Backend::get_cursor_position", reason = "never ask the terminal where its cursor is: keep the position the app drew" },
+    { path = "crossterm::cursor::position", reason = "never ask the terminal where its cursor is: keep the position the app drew" },
+
+    # Root CLAUDE.md: `util::yaml` is the one module that names the YAML crate,
+    # and its emitted bytes are pinned.
+    { path = "serde_yaml_ng::from_str", reason = "call util::yaml::from_str" },
+    { path = "serde_yaml_ng::from_slice", reason = "call util::yaml::from_str on the text" },
+    { path = "serde_yaml_ng::from_reader", reason = "read the text, then call util::yaml::from_str" },
+    { path = "serde_yaml_ng::from_value", reason = "add what you need to util::yaml" },
+    { path = "serde_yaml_ng::to_string", reason = "call util::yaml::to_string, or to_string_preserving_unknown for a file a person edits" },
+    { path = "serde_yaml_ng::to_writer", reason = "call util::yaml::to_string and write the text" },
+    { path = "serde_yaml_ng::to_value", reason = "call util::yaml::to_value" },
+
+    # src/core/CLAUDE.md: what is a link is two questions. A write or a
+    # containment check asks `paths::is_link_like` (any reparse point); an
+    # entry is classified by `paths::names_another_path` (std's symlinks and
+    # junctions: a cloud placeholder is a file).
+    { path = "std::path::Path::is_symlink", reason = "classify with util::paths::names_another_path, or ask util::paths::is_link_like before a write passes through" },
+    { path = "std::fs::FileType::is_symlink", reason = "classify with util::paths::names_another_path, or ask util::paths::is_link_like before a write passes through" },
+]

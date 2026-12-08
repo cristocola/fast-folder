@@ -275,6 +275,10 @@ pub fn render_to_buffer(app: &App, width: u16, height: u16) -> ratatui::buffer::
 /// The frame with its colours, and where it left the terminal's cursor —
 /// `None` when no field is being typed into. Where the caret is, is what says
 /// which field the next key will land in.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test backend answers from memory; no terminal is asked"
+)]
 pub fn render_with_caret(
     app: &App,
     width: u16,

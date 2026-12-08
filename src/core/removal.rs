@@ -687,6 +687,10 @@ fn clear_read_only_folder(folder: &Path) {
 }
 
 /// A link that Windows removes as a folder: a directory symlink or junction.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "how Windows removes a link is std's symlink kind, not every reparse point"
+)]
 fn is_folder_link(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {

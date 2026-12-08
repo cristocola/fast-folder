@@ -61,6 +61,9 @@ Dependabot's weekly cargo PR moves `Cargo.lock` alone, within what the manifest
 allows. The full gate list is in the `release` skill
 (`.claude/skills/release/SKILL.md`).
 
+`clippy.toml` holds the calls fastf makes in one place only, each with its
+reason; the owner carries an `#[allow(clippy::disallowed_methods, reason = …)]`.
+
 `.cargo/config.toml` sets `target-feature=+crt-static` for
 `x86_64-pc-windows-msvc` alone, so the Windows exe carries its own C runtime and
 starts where no Visual C++ Redistributable is installed — a clean install, a
@@ -266,8 +269,8 @@ mode.
 
 `install_dir() -> PathBuf` stays infallible for its many call sites but exits(2)
 with a message instead of panicking; `main.rs` calls `try_install_dir()?` first
-for a readable error. **Never re-add `.expect` there, and never memoize the
-resolution** — tests swap the env var within one process.
+for a readable error. **No `.expect` there and no memo** (`tests/layering.rs`,
+`the_data_dir_and_the_counter_floor_are_read_as_they_are`).
 
 **An unconfigured `base_dir` falls back to HOME, not the cwd**, which would
 scatter projects and caches wherever a command ran — and it is why every test
@@ -275,9 +278,8 @@ harness redirects `HOME`.
 
 ## Configuration
 
-**`Config::load()` is never `unwrap_or_default()`ed.** It already returns
-`Ok(default)` for an *absent* file, so a fallback only masks a parse or I/O error,
-and the config decides which directories are the library. The CLI exits 1 with a
+**`Config::load()` is never defaulted** (`tests/layering.rs`,
+`a_configuration_that_does_not_load_is_never_defaulted`). The CLI exits 1 with a
 `hint:` naming the file; the app never takes the screen, and a launcher-started
 `fastf` still opens a window so the error can be read. The hint is earned by type
 (`config::ConfigUnreadable` anywhere in the chain), never by text: every parse
@@ -433,10 +435,9 @@ anything at or below the floor and names what holds it.
 `next_value` `checked_add`s against it and `operations::set_counter` refuses above
 it, or `+ 1` on a huge value panics in debug and wraps to zero in release.
 
-**Neither `Counters::propagate` nor `Counters::floor` `unwrap_or_default()`s the
-data-dir counter.** An unreadable file read as zero would be overwritten by the
-one and ignored by the other, and it is the file that stops an unplugged base
-restarting numbering. Both use `Counters::load_or_report`, which warns **once per
+**`Counters::propagate` and `Counters::floor` never read an unreadable data-dir
+counter as zero** (`tests/layering.rs`, the data-dir scan). Both use
+`Counters::load_or_report`, which warns **once per
 process** (the floor runs several times per command) and answers `None`. For the
 same reason `cli::id::print_counter` calls an unreadable counter unknown, never
 "at its ceiling".
@@ -503,9 +504,9 @@ no further, five seconds: the module doc says what breaks without each.
 and the editor; terminals look on the shell's `PATH` after their own, the named
 one first, so a missing `xdg-terminal-exec` never asks.
 
-`util::tty::mark_interactive_surface` has exactly **two** choke points —
-`require_tty`'s success path and `tui::runtime::Runtime::init` — and `main` reads
-it only to decide whether a relaunched window pauses before closing.
+`util::tty::mark_interactive_surface` has exactly **two** callers, `require_tty`'s
+success and `Runtime::init` (`tests/layering.rs`,
+`an_interactive_surface_is_marked_in_two_places`).
 
 Everything above is `cfg(unix)`: Windows gives a console application launched from
 the shell a console, so these modules do not exist there (`login_path` keeps two
@@ -555,6 +556,6 @@ skips the `$EDITOR` fallback `cfg.resolve_editor()` applies.
   `util::win`), and `libc` is the only platform crate. No bindings crate is
   added for a handful of calls. (mimalloc, the musl build's allocator, is
   no binding: see *Build commands*.)
-- `util::yaml` is the only module that names the YAML crate, and
+- `util::yaml` is the only module that names the YAML crate (`clippy.toml`), and
   `the_emitted_bytes_are_the_ones_we_have_always_emitted` pins its output: users
   diff, commit and hand-edit these files, so the bytes may not move.

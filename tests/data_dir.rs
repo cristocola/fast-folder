@@ -144,7 +144,7 @@ fn mangen_writes_man_pages() {
     // override is explicit so the child never touches real user data — though
     // mangen also skips bootstrap entirely by design.
     let tmp = tempfile::tempdir().expect("tempdir");
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_fastf"))
+    let out = common::fastf_command()
         .arg("mangen")
         .arg(tmp.path())
         .env("FASTF_INSTALL_DIR", tmp.path())

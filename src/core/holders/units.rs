@@ -265,7 +265,10 @@ pub(super) fn unit_files(dir: &Path) -> Vec<UnitFile> {
             if !is_unit(unit) {
                 continue;
             }
-            if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
+            if entry
+                .file_type()
+                .is_ok_and(|kind| crate::util::paths::names_another_path(&kind))
+            {
                 files.push(UnitFile {
                     unit: unit.to_string(),
                     part: Part::LinkedDropIns,

@@ -51,7 +51,10 @@ const CREATE_VERSION: u32 = 2;
 
 fn remove_owned_file(path: &Path, label: &str) -> Result<()> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if !metadata.file_type().is_symlink() && metadata.file_type().is_file() => {
+        Ok(metadata)
+            if !crate::util::paths::names_another_path(&metadata.file_type())
+                && metadata.file_type().is_file() =>
+        {
             crate::util::fs_retry::remove_file(path).with_context(|| {
                 format!(
                     "removing {label} {}",

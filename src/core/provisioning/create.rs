@@ -213,7 +213,7 @@ fn resume_create_copy(
     };
     match fs::symlink_metadata(&destination) {
         Ok(metadata)
-            if !metadata.file_type().is_symlink()
+            if !crate::util::paths::names_another_path(&metadata.file_type())
                 && metadata.file_type().is_file()
                 && metadata.len() == entry.bytes =>
         {
@@ -266,7 +266,7 @@ fn create_source_metadata(
 ) -> Option<fs::Metadata> {
     match fs::symlink_metadata(source) {
         Ok(metadata)
-            if !metadata.file_type().is_symlink()
+            if !crate::util::paths::names_another_path(&metadata.file_type())
                 && metadata.file_type().is_file()
                 && metadata.len() == entry.bytes =>
         {

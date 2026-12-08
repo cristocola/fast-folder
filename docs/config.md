@@ -71,7 +71,7 @@ fastf config set terminal none                   # never relaunch (fastf term st
 # Found where your shell finds it, ~/.local/bin included, however fastf was
 # opened (cli.md, "Programs you name"); quotes around the whole line are dropped.
 fastf config set agent claude
-fastf config set agent "claude 'read PROJECT_INFO.md and take the first @claude todo'"
+fastf config set agent 'claude "$(fastf peek .)"'    # starts with the project's page
 
 # The hat: the owner name for your own todos. The desk lists them as yours,
 # `fastf todo add --mine` gives new todos that owner, and the app's header

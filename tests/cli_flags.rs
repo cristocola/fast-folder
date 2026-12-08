@@ -535,3 +535,50 @@ fn recent_refuses_a_filter_that_can_only_match_nothing() {
     assert!(out.contains("ID0001"), "{out}");
     sb.ok(&["recent", "--template", "general", "--plain"]);
 }
+
+/// One case of every exit code `docs/cli.md` promises: 0 done, 1 an error
+/// with its sentence on standard error, 2 a command line fastf could not
+/// read, 130 interrupted. (`fastf agent`, the one command that passes a
+/// child's code through, is `cli_output`'s agent module.) A design guard:
+/// each code held before the list was written down.
+#[test]
+fn every_documented_exit_code_has_a_case() {
+    let sb = Sandbox::new();
+    sb.plant_project(&sb.base, "2026-01-01_Alpha_ID0001", "ID0001");
+    let cases: [(&[&str], i32, &str); 4] = [
+        (&["path", "ID0001"], 0, ""),
+        (&["desc", "ID9999"], 1, "error:"),
+        (&["recent", "--no-such-flag"], 2, "--no-such-flag"),
+        (&["path"], 2, "required"),
+    ];
+    for (args, code, says) in cases {
+        let out = sb.run(args);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(code), "fastf {args:?}: {stderr}");
+        assert!(stderr.contains(says), "fastf {args:?}: {stderr}");
+    }
+    #[cfg(all(unix, debug_assertions))]
+    {
+        // A create held at its first file by a failpoint, then Ctrl-C.
+        sb.write_template("slow");
+        let files = sb.install.join("templates/slow/files");
+        fs::write(files.join("SECOND.md"), "two\n").unwrap();
+        let child = sb
+            .command()
+            .args(["new", "slow", "--name=Paused", "--yes", "--no-preview"])
+            .env("FASTF_FAULT", "create:mid-copy:delay-1500")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        // SAFETY: the pid is this test's own child, still waited for.
+        unsafe {
+            libc::kill(child.id() as i32, libc::SIGINT);
+        }
+        let out = child.wait_with_output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(130), "{stderr}");
+        assert!(stderr.contains("aborted."), "{stderr}");
+    }
+}

@@ -290,7 +290,8 @@ fastf agent lullaby                           # same query tiers as open/copy/pa
 shell line, run the way a template's `post_create` command runs — the project
 as its working folder, `FASTF_PROJECT_PATH` set, `{path}` rewritten to it —
 and it runs **in the terminal you typed it in**, as if you had opened that
-terminal at the project, and exits with the agent's status. You never `cd`.
+terminal at the project, and exits with the agent's status (a Ctrl-C typed
+while it runs is the agent's alone). You never `cd`.
 An agent installed where only your shell looks, as `~/.local/bin`, is found
 from the app menu too (see *Programs you name* above), and a line typed with
 quotes around the whole of it — `"claude --flag"` — is the command inside them.
@@ -425,6 +426,19 @@ The plain list (`fastf recent --plain`, `fastf search … --plain`) has the same
 stability: each project is a `•` row — id, template, created, touched, base,
 name — then, when there is one, the description on a row of its own, then the
 `→` row with the path. A script reading it keys on the two markers.
+
+## Exit codes
+
+| Code | Means |
+|---|---|
+| 0 | Done. A dry run, a prompt you cancelled, and "nothing to do" are done too. |
+| 1 | An error. The sentence that says what is on standard error, after `error:`. |
+| 2 | A command line fastf could not read: an unknown flag, a missing argument. |
+| 130 | Interrupted with Ctrl-C (`aborted.`). A second signal ends fastf at once with 128 plus its number. |
+
+`fastf agent` is the one command that passes a child's code through: it exits
+with the agent's own status, 128 plus the signal that ended the agent on unix,
+or 130 for a Ctrl-C, and prints nothing of its own about it.
 
 ## Description
 

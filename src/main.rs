@@ -1240,6 +1240,16 @@ fn main() {
         // A prompt that failed or was unwound past left the cursor hidden.
         fastf::util::interrupt::restore_terminal();
 
+        // `fastf agent` passes the agent's own status through, and adds no
+        // words: asked of the chain by type, as the config hint is.
+        if let Some(exited) = e
+            .chain()
+            .find_map(|cause| cause.downcast_ref::<cli::agent::AgentExited>())
+        {
+            pause_before_the_window_closes();
+            std::process::exit(exited.code);
+        }
+
         // An interrupt is the user's choice, not a failure. Say so, and exit
         // 130 (the shell convention for SIGINT) so scripts can tell them apart.
         //

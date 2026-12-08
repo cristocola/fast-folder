@@ -78,7 +78,9 @@ Windows reserves a handful of names and quietly rewrites others, so fastf adjust
 | `Draft.` or `Draft ` | `Draft` | Windows drops trailing dots and spaces, so the folder would not match the name fastf recorded. |
 | control characters | `_` | Illegal in Windows filenames. |
 
-These rules run on every platform, not just Windows, so a project created on Linux still opens here.
+These rules run on every platform, not just Windows, so a project created on Linux still opens here. The files and folders a template creates are held to the same rules, but refused by name rather than adjusted ([templates.md](templates.md)).
+
+Windows also sees `Album` and `album` as one folder, so a base never holds both, on any platform: a create takes the next free name (`Album_2`), or refuses with `on-name-collision = error`, and a rename or `register --rename` to a name another folder in the base has in other capitals is refused, naming that folder. Changing only the capitals of a project's own name is an ordinary rename.
 
 ## Editing templates in Notepad
 

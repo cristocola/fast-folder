@@ -319,7 +319,10 @@ pub fn plan(
     let folder_name = if config.suffix_on_name_collision() {
         (1..=MAX_NAME_ATTEMPTS)
             .map(|attempt| suffixed_name(&base_name, attempt))
-            .find(|candidate| !base.join(candidate).exists())
+            .find(|candidate| {
+                !base.join(candidate).exists()
+                    && crate::core::library::case_twin(&base, candidate, None).is_none()
+            })
             .unwrap_or(base_name)
     } else {
         base_name
@@ -386,11 +389,24 @@ fn create_inner(
     // The loop deliberately wraps ONLY the claim. Nothing may sit between a
     // successful claim and `provision_project` (see its doc comment): an early
     // return in that gap skips the rollback and leaks the folder.
+    //
+    // A name another folder there has in other capitals is taken too: Windows
+    // sees the two as one folder, and the base may be a drive it reads. That
+    // is a listing, not a claim, so a racer can still slip one past; the
+    // exact name stays the filesystem's to arbitrate.
     let suffixing = config.suffix_on_name_collision();
     let attempts = if suffixing { MAX_NAME_ATTEMPTS } else { 1 };
     let mut claimed: Option<(String, PathBuf)> = None;
     for attempt in 1..=attempts {
         let candidate = suffixed_name(&plan.folder_name, attempt);
+        if let Some(there) = crate::core::library::case_twin(&parent, &candidate, None) {
+            if suffixing {
+                continue;
+            }
+            return Err(crate::core::library::case_twin_refusal(
+                &parent, &candidate, &there,
+            ));
+        }
         let path = parent.join(&candidate);
         match fs::create_dir(&path) {
             Ok(()) => {
@@ -681,8 +697,9 @@ fn apply_plan_resolved(
     let mut out = Vec::new();
     walk_structure(&template.structure, target, vars, ctx, &mut out)?;
     let entries = assets::walk(&template.files_dir())?;
-    for planned in assets::plan_entries(&entries, &template.exclude, &template.verbatim, vars, ctx)
-    {
+    let planned = assets::plan_entries(&entries, &template.exclude, &template.verbatim, vars, ctx);
+    assets::require_portable(&planned)?;
+    for planned in planned {
         // `Skipped` is not written. `Unsupported` — a link or special file —
         // is not reproducible either; the create path skips it with a warning,
         // so the plan must not promise it.
@@ -719,6 +736,10 @@ fn walk_structure(
         let raw = SafeRelativePath::parse(&node.name)?;
         let rendered = assets::interp_rel_with(raw.as_str(), vars, ctx);
         let actual_path = SafeRelativePath::parse(&rendered)?;
+        assets::require_portable_names(
+            actual_path.as_str(),
+            &format!("template folder '{}'", node.name),
+        )?;
         let path = actual_path.join_to(parent);
         if assets::entry_exists(&path)? {
             out.push(ApplyAction::SkipFolder(path.clone()));
@@ -789,6 +810,10 @@ fn create_structure(
         let raw = SafeRelativePath::parse(&node.name)?;
         let rendered = assets::interp_rel_with(raw.as_str(), vars, ctx);
         let actual_path = SafeRelativePath::parse(&rendered)?;
+        assets::require_portable_names(
+            actual_path.as_str(),
+            &format!("template folder '{}'", node.name),
+        )?;
         let path = crate::util::paths::contained_destination(parent, &actual_path.to_path_buf())?;
         fs::create_dir_all(&path).with_context(|| {
             format!(
@@ -820,13 +845,18 @@ fn validate_rendered_template_paths(
             if crate::core::provisioning::path_is_reserved(rendered.as_str()) {
                 anyhow::bail!("'{}' is reserved for fastf create recovery", rendered);
             }
+            assets::require_portable_names(
+                rendered.as_str(),
+                &format!("template folder '{}'", node.name),
+            )?;
             validate_nodes(&node.children, vars, ctx)?;
         }
         Ok(())
     }
 
     validate_nodes(&template.structure, vars, ctx)?;
-    for entry in assets::walk(&template.files_dir())? {
+    let entries = assets::walk(&template.files_dir())?;
+    for entry in &entries {
         let raw = SafeRelativePath::parse(&entry.rel)?;
         let rendered = assets::interp_rel_with(raw.as_str(), vars, ctx);
         let rendered = SafeRelativePath::parse(&rendered)?;
@@ -834,7 +864,13 @@ fn validate_rendered_template_paths(
             anyhow::bail!("'{}' is reserved for fastf create recovery", rendered);
         }
     }
-    Ok(())
+    assets::require_portable(&assets::plan_entries(
+        &entries,
+        &template.exclude,
+        &template.verbatim,
+        vars,
+        ctx,
+    ))
 }
 
 /// Walk a template's `files/` subtree and reproduce it under `dest_root`.
@@ -852,8 +888,10 @@ fn copy_template_files(
 ) -> Result<()> {
     let files_dir = template.files_dir();
     let entries = assets::walk(&files_dir)?;
-    for planned in assets::plan_entries(&entries, &template.exclude, &template.verbatim, vars, ctx)
-    {
+    let planned = assets::plan_entries(&entries, &template.exclude, &template.verbatim, vars, ctx);
+    // Before the first write, so a refused name leaves nothing half-made.
+    assets::require_portable(&planned)?;
+    for planned in planned {
         // Between files is the safe place to notice Ctrl-C: nothing is
         // half-written, and unwinding here lets `create_inner` roll the whole
         // partial project back.

@@ -382,6 +382,33 @@ pub fn rename_project_configured(
     rename_checked(&project, new_folder, &asked, guard)
 }
 
+/// The folder in `base` whose name differs from `name` only in case, other
+/// than `own` — a project's own folder, whose case a rename may change. One
+/// names-only listing ([`base_names`](super::discovery::base_names)),
+/// compared lowercased. `None` when there is none, or when the base cannot
+/// be listed: the write that follows says why.
+///
+/// Windows sees the two names as one folder, and so does every drive it
+/// reads, so a base it may mount must never hold both.
+pub(crate) fn case_twin(base: &Path, name: &str, own: Option<&str>) -> Option<String> {
+    let folded = name.to_lowercase();
+    super::discovery::base_names(base)
+        .ok()?
+        .into_iter()
+        .find(|there| {
+            there != name && Some(there.as_str()) != own && there.to_lowercase() == folded
+        })
+}
+
+/// The refusal of `name` beside its case twin `there`, in `base`.
+pub(crate) fn case_twin_refusal(base: &Path, name: &str, there: &str) -> anyhow::Error {
+    anyhow::anyhow!(
+        "'{there}' is already in {}, and '{name}' differs from it only in capitals: Windows \
+         sees the two as one folder",
+        crate::util::paths::display_path(base)
+    )
+}
+
 /// The suffix on the folder a case-only rename passes through.
 ///
 /// The staging name is `.<target>.fastf-case[n]`: dot-prefixed so nothing can
@@ -465,6 +492,9 @@ fn rename_checked(
     let base =
         crate::util::paths::canonical(&project.base).unwrap_or_else(|_| project.base.clone());
     let new_path = base.join(&sanitized);
+    if let Some(there) = case_twin(&base, &sanitized, Some(&project.name)) {
+        return Err(case_twin_refusal(&base, &sanitized, &there));
+    }
 
     // A rename that only changes capitalisation is legitimate — and common, when
     // tidying up a folder name. On Windows `exists()` is case-insensitive, so the

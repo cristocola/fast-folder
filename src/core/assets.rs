@@ -775,6 +775,39 @@ pub fn plan_entries<'a>(
         .collect()
 }
 
+/// Refuse a project-relative path, `/`-separated, any of whose names Windows
+/// cannot hold ([`crate::core::naming::windows_refuses`]). `what` says what
+/// it is and how the template spells it, for the sentence.
+pub fn require_portable_names(rel: &str, what: &str) -> anyhow::Result<()> {
+    for name in rel.split('/') {
+        if let Some(why) = crate::core::naming::windows_refuses(name) {
+            anyhow::bail!(
+                "{what} would be named '{rel}', which Windows cannot open: {why}. Rename it in \
+                 the template; a base is often a drive Windows reads too"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Refuse the first entry a create or an apply would write whose name,
+/// tokens resolved, Windows cannot hold. Entries nothing writes (`Skipped`,
+/// `Unsupported`) are not asked: an excluded file never reaches a project.
+pub fn require_portable(planned: &[PlannedEntry<'_>]) -> anyhow::Result<()> {
+    for planned in planned {
+        if matches!(
+            planned.action,
+            FileAction::Folder | FileAction::Interpolated | FileAction::Verbatim
+        ) {
+            require_portable_names(
+                &planned.rel,
+                &format!("template file '{}'", planned.entry.rel),
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Copy one file atomically through a unique sibling temp.
 ///
 /// When `force_verbatim` is false the source is read as UTF-8 and, if that

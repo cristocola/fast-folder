@@ -74,6 +74,9 @@ proptest! {
         prop_assert!(!safe.contains('\\'), "separator in {safe:?}");
         prop_assert_ne!(safe.as_str(), "..");
         prop_assert_ne!(safe.as_str(), ".");
+        // The repair and the refusal are one set of rules: what is repaired
+        // is never refused.
+        prop_assert_eq!(naming::windows_refuses(&safe), None, "{:?} => {:?}", raw, safe);
 
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join(&safe);

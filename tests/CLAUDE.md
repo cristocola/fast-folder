@@ -85,7 +85,8 @@ What each suite guards — the intent, not the case list:
   `tui::runtime` and `tui::inline` take the terminal, no key line is written by
   hand, the env guards stay single, `dialoguer` stays gone. An import is invisible
   to a runtime test.
-- `windows_semantics.rs` — reserved names, trailing dots, control chars, unicode,
+- `windows_semantics.rs` — reserved names, trailing dots, control chars (a
+  project's folder and every name a template makes), unicode,
   >MAX_PATH, case-only rename, read-only files, a real sharing violation, junctions.
   What only a real Windows shows lives in the lib's `cfg(windows)` unit tests,
   run in the VM: the Restart Manager naming a PowerShell that holds a file,

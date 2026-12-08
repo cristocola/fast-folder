@@ -339,3 +339,143 @@ fn a_stale_copying_record_of_a_published_move_is_finished() {
     assert!(final_path.join("PROJECT_INFO.md").is_file());
     assert!(!operation.exists());
 }
+
+/// A record as a fastf on Windows writes it: its source base is the
+/// canonical, verbatim path of a drive.
+const RECORD_FROM_WINDOWS: &str = r#"{"version":3,"operation_id":"18d8f68b4e22da23-1a2b-0","project_id":"ID0042","source_base":"\\\\?\\D:\\projects","source_folder":"2026-01-01_Shoot_ID0042","target_folder":"2026-01-01_Shoot_ID0042","phase":"CleanupPending","operation":"Move","host":"WORKSTATION","machine":"6f1c2a9e-0d4b-4c8e-9b7a-2f5e8d3c1a00"}"#;
+
+/// The same move as a fastf on Linux writes it.
+const RECORD_FROM_LINUX: &str = r#"{"version":3,"operation_id":"18d8f68b4e22da23-1a2b-1","project_id":"ID0043","source_base":"/mnt/projects","source_folder":"2026-01-01_Shoot_ID0043","target_folder":"2026-01-01_Shoot_ID0043","phase":"CleanupPending","operation":"Move","host":"workstation","machine":"4c8e9b7a2f5e8d3c1a006f1c2a9e0d4b"}"#;
+
+/// Plant `record` in `target_base`'s transactions, edited by `edit`; the
+/// record's folder.
+fn plant_record(
+    target_base: &Path,
+    record: &str,
+    edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> PathBuf {
+    let mut journal: serde_json::Value = serde_json::from_str(record).unwrap();
+    edit(journal.as_object_mut().unwrap());
+    let operation = journal["operation_id"].as_str().unwrap().to_string();
+    let folder = transactions::transaction_root(target_base).join(operation);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join(transactions::JOURNAL_FILE),
+        serde_json::to_vec(&journal).unwrap(),
+    )
+    .unwrap();
+    folder
+}
+
+/// A base both systems mount holds the records of both. Whichever system
+/// reads them, the other machine's record is another machine's — whatever
+/// form its source base has — and never a record fastf cannot read.
+#[test]
+fn a_record_another_system_wrote_reads_as_another_machines() {
+    let temp = tempfile::tempdir().unwrap();
+    let target_base = temp.path().join("target");
+    fs::create_dir(&target_base).unwrap();
+    for record in [RECORD_FROM_WINDOWS, RECORD_FROM_LINUX] {
+        let folder = plant_record(&target_base, record, |_| {});
+        let journal = transactions::read_journal(&folder)
+            .unwrap_or_else(|error| panic!("{record}: {error:#}"));
+        assert!(!journal.is_from_this_host(), "{record}");
+    }
+}
+
+/// A record that names no machine — or only a host name, which a machine
+/// booting both systems may well give both — is the other system's when its
+/// source base is in the other system's form: a drive or a share read on
+/// unix, a `/…` path read on Windows.
+#[test]
+fn a_source_base_in_the_other_systems_form_is_the_sign_of_another_machine() {
+    let temp = tempfile::tempdir().unwrap();
+    let target_base = temp.path().join("target");
+    fs::create_dir(&target_base).unwrap();
+    let (other, own) = if cfg!(windows) {
+        (RECORD_FROM_LINUX, RECORD_FROM_WINDOWS)
+    } else {
+        (RECORD_FROM_WINDOWS, RECORD_FROM_LINUX)
+    };
+    let as_this_hosts_name = |journal: &mut serde_json::Map<String, serde_json::Value>| {
+        journal.remove("machine");
+        match transactions::this_host() {
+            Some(host) => journal.insert("host".into(), serde_json::json!(host)),
+            None => journal.remove("host"),
+        };
+    };
+    let folder = plant_record(&target_base, other, as_this_hosts_name);
+    assert!(
+        !transactions::read_journal(&folder)
+            .unwrap()
+            .is_from_this_host()
+    );
+    let folder = plant_record(&target_base, own, as_this_hosts_name);
+    assert!(
+        transactions::read_journal(&folder)
+            .unwrap()
+            .is_from_this_host(),
+        "a source base in this system's form, under this machine's name"
+    );
+}
+
+/// This machine's own record still has to name its source base whole.
+#[test]
+fn this_machines_record_with_a_relative_source_base_is_refused() {
+    let temp = tempfile::tempdir().unwrap();
+    let target_base = temp.path().join("target");
+    fs::create_dir(&target_base).unwrap();
+    let folder = plant_record(&target_base, RECORD_FROM_LINUX, |journal| {
+        journal.insert("source_base".into(), serde_json::json!("projects"));
+        match transactions::this_host() {
+            Some(host) => journal.insert("host".into(), serde_json::json!(host)),
+            None => journal.remove("host"),
+        };
+        match crate::util::machine::id() {
+            Some(id) => journal.insert("machine".into(), serde_json::json!(id)),
+            None => journal.remove("machine"),
+        };
+    });
+    let error = format!("{:#}", transactions::read_journal(&folder).unwrap_err());
+    assert!(error.contains("not absolute"), "{error}");
+}
+
+/// The other system's record on a base this one mounts: the attention list
+/// says where the move began and that it is finished there, never that the
+/// record cannot be read; a reconcile says the same and changes nothing.
+#[test]
+fn the_other_systems_record_is_listed_as_another_machines_and_left_alone() {
+    use crate::core::attention::{State, attention};
+    let (_env, _sandbox) = crate::util::test_env::EnvGuard::sandbox();
+    let temp = tempfile::tempdir().unwrap();
+    let (_source_base, target_base, cfg) = bases(temp.path());
+    let record = if cfg!(windows) {
+        RECORD_FROM_LINUX
+    } else {
+        RECORD_FROM_WINDOWS
+    };
+    let folder = plant_record(&target_base, record, |_| {});
+    let folder = crate::util::paths::canonical(&folder).unwrap();
+
+    let now = attention(&cfg);
+    let item = now
+        .items
+        .iter()
+        .find(|item| item.path == folder)
+        .unwrap_or_else(|| panic!("{now:?}"));
+    assert_eq!(item.state, State::NeedsYou);
+    assert_eq!(item.what, "a move", "{item:?}");
+    assert!(
+        item.reason
+            .to_lowercase()
+            .contains("this move began on 'workstation'"),
+        "{}",
+        item.reason
+    );
+
+    let report = reconcile_unlocked(&cfg);
+    let said = report.unrecoverable.join("\n");
+    assert!(said.contains("was started on"), "{report:?}");
+    assert!(!said.contains("malformed"), "{report:?}");
+    assert!(folder.join(transactions::JOURNAL_FILE).is_file());
+}

@@ -156,13 +156,45 @@ fn user_config_dir_from(xdg: Option<&str>, home: Option<&str>) -> Result<PathBuf
 /// **Display only.** The verbatim form is what makes paths beyond `MAX_PATH`
 /// work, and long-path support without it is an opt-in system setting that is
 /// off on many machines — so filesystem calls keep the canonical path and only
-/// the rendering is cleaned up.
+/// the rendering is cleaned up. A child program is handed a path through
+/// [`child_path`], which keeps the verbatim form where it is needed.
 ///
 /// - `\\?\C:\foo`            → `C:\foo`
 /// - `\\?\UNC\server\share`  → `\\server\share`
 /// - anything else           → unchanged
 pub fn display_path(path: &Path) -> String {
     strip_verbatim(&path.display().to_string())
+}
+
+/// The path to hand a child program for a folder: its variable
+/// (`FASTF_PROJECT_PATH`, and so `{path}`) and its working folder.
+///
+/// **The ordinary form, not the verbatim one** `canonical` gives on Windows:
+/// `cmd` will not take a `\\?\C:\…` working folder or `cd` into one, and
+/// many other tools cannot open it either. Two paths keep the verbatim form,
+/// because the ordinary one would not open: one with no ordinary form (a
+/// volume path, `\\?\Volume{…}\`), and one longer than [`CHILD_PATH_LIMIT`].
+/// Elsewhere a path has no verbatim form and is handed as it is.
+pub fn child_path(path: &Path) -> PathBuf {
+    match path.to_str() {
+        Some(raw) if cfg!(windows) => PathBuf::from(ordinary_for_a_child(raw)),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// The longest ordinary path [`child_path`] hands a child, in UTF-16 units:
+/// Windows opens 259 characters without the prefix (`MAX_PATH` holds the
+/// terminating NUL), and a working folder gets a trailing `\` added to that.
+pub const CHILD_PATH_LIMIT: usize = 258;
+
+/// The string half of [`child_path`].
+fn ordinary_for_a_child(raw: &str) -> String {
+    let ordinary = strip_verbatim(raw);
+    if ordinary.encode_utf16().count() > CHILD_PATH_LIMIT {
+        raw.to_string()
+    } else {
+        ordinary
+    }
 }
 
 /// The string half of [`display_path`], split out so Windows-shaped inputs can
@@ -949,6 +981,35 @@ mod tests {
         assert_eq!(strip_verbatim(r"C:\already\plain"), r"C:\already\plain");
         assert_eq!(strip_verbatim("/home/user/projects"), "/home/user/projects");
         assert_eq!(strip_verbatim(""), "");
+    }
+
+    /// A child gets the path `cmd` and other tools can enter: the ordinary
+    /// form, unless there is none or it is past what Windows opens without
+    /// the prefix.
+    #[test]
+    fn a_child_is_handed_the_ordinary_form_where_one_opens() {
+        assert_eq!(
+            ordinary_for_a_child(r"\\?\C:\Projects\2026_Shoot_ID0001"),
+            r"C:\Projects\2026_Shoot_ID0001"
+        );
+        assert_eq!(
+            ordinary_for_a_child(r"\\?\UNC\server\share\proj"),
+            r"\\server\share\proj"
+        );
+        // A volume path has no ordinary form.
+        assert_eq!(
+            ordinary_for_a_child(r"\\?\Volume{9f3a}\proj"),
+            r"\\?\Volume{9f3a}\proj"
+        );
+        // Past the limit only the verbatim form opens.
+        let fits = format!(r"\\?\C:\{}", "a".repeat(CHILD_PATH_LIMIT - 3));
+        assert_eq!(ordinary_for_a_child(&fits), &fits[4..]);
+        let long = format!(r"\\?\C:\{}", "a".repeat(CHILD_PATH_LIMIT - 2));
+        assert_eq!(ordinary_for_a_child(&long), long);
+        assert_eq!(
+            ordinary_for_a_child("/home/user/projects"),
+            "/home/user/projects"
+        );
     }
 
     #[test]

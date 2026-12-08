@@ -200,10 +200,18 @@ impl MoveJournal {
         self.legacy_cleanup
     }
 
-    /// Whether this machine began the operation: by machine id when both
-    /// sides have one, else by name. A version-2 journal names no machine and
-    /// is taken as this one's, which is how 3.11 treated it.
+    /// Whether this machine began the operation: never when its source base
+    /// is in the other system's form, else by machine id when both sides
+    /// have one, else by name. A version-2 journal names no machine and is
+    /// taken as this one's, which is how 3.11 treated it.
+    ///
+    /// The form is asked first because a machine that boots both systems
+    /// often gives both the same host name, and a record without a machine
+    /// id would otherwise read as this system's own.
     pub fn is_from_this_host(&self) -> bool {
+        if in_the_other_systems_form(&self.source_base) {
+            return false;
+        }
         if let (Some(recorded), Some(here)) = (&self.machine, crate::util::machine::id()) {
             return *recorded == here;
         }
@@ -211,6 +219,27 @@ impl MoveJournal {
             (Some(recorded), Some(here)) => *recorded == here,
             _ => true,
         }
+    }
+}
+
+/// Whether `path` is written the way only the other system writes an
+/// absolute path: a drive (`D:\…`) or a share (`\\server\…`, the verbatim
+/// `\\?\…`) read on unix, a `/…` path read on Windows. Neither is absolute
+/// here, so without this a record from a base both systems mount reads as
+/// malformed and is offered for discarding.
+fn in_the_other_systems_form(path: &Path) -> bool {
+    let Some(text) = path.to_str() else {
+        return false;
+    };
+    if cfg!(windows) {
+        text.starts_with('/')
+    } else {
+        let bytes = text.as_bytes();
+        text.starts_with(r"\\")
+            || (bytes.len() >= 2
+                && bytes[0].is_ascii_alphabetic()
+                && bytes[1] == b':'
+                && matches!(bytes.get(2), None | Some(b'\\' | b'/')))
     }
 }
 
@@ -345,7 +374,9 @@ pub fn read_journal(operation_dir: &Path) -> Result<MoveJournal> {
     validate_operation_id(&journal.operation_id)?;
     validate_folder(&journal.source_folder, "source")?;
     validate_folder(&journal.target_folder, "target")?;
-    if !journal.source_base.is_absolute() {
+    // Another machine's record names its source base in that machine's
+    // terms, which may not be absolute here; it is only ever reported.
+    if journal.is_from_this_host() && !journal.source_base.is_absolute() {
         bail!("move journal source base is not absolute");
     }
     let directory_name = operation_dir

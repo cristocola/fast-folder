@@ -78,6 +78,15 @@ run's file list and its previews all read it. A preview must never iterate
 substituted, breaking `docs/cli.md`'s promise that the preview is built by the
 code that commits.
 
+**A name Windows cannot hold is refused by name, on every platform**
+(`naming::windows_refuses`, the one statement of those rules; `sanitize_name`
+repairs by the same helpers). `assets::require_portable` asks it of every
+planned entry something writes, the name as rendered, and
+`require_portable_names` of each `structure:` folder: `plan` (so the preview and
+the create), `apply_plan_resolved` (so apply and its preview), and the writes
+themselves before their first file. The from-folder scan refuses such a name
+too, or the template it made would be refused at every create.
+
 It yields one `PlannedEntry` per walked entry, `Skipped` included, so anything
 counting entries (a failpoint, a progress bar) sees them all. It is **infallible**
 policy, and each caller keeps its own `SafeRelativePath` check, which is
@@ -115,7 +124,10 @@ not a race-free `openat2` fortress: the threat model is one user's own filesyste
 `paths::is_link_like` is the **one** definition of "link", and the widest — any
 Windows reparse point, junctions included — and `tree_size` shares it.
 `paths::display_path` strips `\\?\` **for display and metadata only**; the
-verbatim form is what makes paths past MAX_PATH work.
+verbatim form is what makes paths past MAX_PATH work. A child program's
+working folder and `FASTF_PROJECT_PATH` go through `paths::child_path`
+(`post_create::project_command`, the one door): the ordinary form, which `cmd`
+can enter, except for a volume path and one past `CHILD_PATH_LIMIT`.
 
 **Every recursive walk stops at `paths::MAX_WALK_DEPTH` (64)** through
 `paths::too_deep` (`tree_size` maps it to `None`). 64, not 256, because a Windows
@@ -228,7 +240,13 @@ whose parent is outside the library). Everything after the claim is in
 between the claim and that call**. A collision walks `name`, `name_2`, … each an
 atomic `create_dir`, so racers take different suffixes; the loop wraps only the
 claim, and `create` returns the plan **as realized**, which callers must report
-from. `on_name_collision = "error"` refuses instead.
+from. `on_name_collision = "error"` refuses instead. **A name another folder in
+the base has in other capitals is a collision too** (`library::case_twin`, one
+names-only listing, lowercased): Windows sees `Album` and `album` as one
+folder. The claim skips it or refuses naming the folder there, `plan`'s
+preview skips it, and `rename_checked` — rename and register's `--rename` —
+refuses it; the project's own folder is not its twin, so a case-only rename
+of it stays allowed.
 
 **Register** writes a `PROJECT_INFO.md` into a folder that lacks one and builds
 its own `ProjectPlan`, because `plan` sets `root_path = base.join(folder_name)`
@@ -847,7 +865,7 @@ destination):
 | phase | on disk | action |
 |---|---|---|
 | any | a path it names does not answer (`presence` is `Unknown`), or its source base is configured but not mounted | `waiting`; nothing changed |
-| any | `host` is another machine's | report only |
+| any | another machine's: its `machine` or `host` is not this one, or its source base is in the other system's form (`D:\…` read on unix, `/…` on Windows), which is read, never refused as malformed | report only |
 | any | `operation = Copy` | discard T if unpublished, clear the record; never touch S |
 | Copying, ReadyToCommit | R present | report |
 | Copying | S ours; F absent, or fastf's own unfinished in-place copy (no readable identity) | discard, F included |

@@ -150,7 +150,8 @@ questions about a different one. Fix the file, or delete it to start over.
 | `FASTF_MOTION` | `0` stops the app moving for this run, above the `motion` setting |
 | `NO_COLOR` | Set to anything non-empty: no colour anywhere, in the app and on the command line |
 | `COLORTERM` | `truecolor` or `24bit` lets `auto` pick Doom One; a `TERM`/`TERM_PROGRAM` naming kitty, foot, Alacritty, WezTerm, Ghostty, iTerm2, VS Code or Windows Terminal does the same |
-| `FASTF_PROJECT_PATH` | Set by fastf for a template's post-create commands: the new project's absolute path |
+| `FASTF_HAT` | The hat for this shell, above the `hat` setting, without writing the configuration file ([cli.md](cli.md#the-hat)) |
+| `FASTF_PROJECT_PATH` | Set by fastf for a template's post-create commands and for the agent: the project's absolute path |
 | `TERMINAL` | Consulted when `terminal` is not configured |
 | `EDITOR` | Used when `editor` is not configured |
 | `SHELL` | The shell fastf asks for its `PATH`, so an agent, editor or terminal in `~/.local/bin` is found when fastf was opened from the app menu ([cli.md](cli.md), *Programs you name*) |

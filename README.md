@@ -58,7 +58,7 @@ The long list. Every item is something you can do today, and each links to the g
 * **Finds any project again.** Every project carries a unique ID, a creation date, tags and searchable metadata. `fastf open ID0047` opens the folder, and so does `fastf open 47` or `fastf open lullaby`. In the terminal app the list narrows as you type, matching a name, an ID, a template or a tag, and a typo still finds the project. Exact filters work in both places: `fastf search template=music-video tag:draft created>2026-01-01`. [docs/cli.md](docs/cli.md#search)
 * **Sorts every way, in both directions.** Newest, oldest, name, id, template, base, size. Every order except the dates also runs reversed, so the smallest folder or the highest ID is one key away. You can filter by template, by base and by tag, mark rows for a batch, and use the bases panel to keep an archive out of the daily list and bring it back with one key.
 * **Opens projects in the tools you already use.** Reveal a folder in your file manager, open a terminal inside it (a new window, or in the app your shell right where the app is, until you type `exit`), put its path on the clipboard, or print the path on stdout for `cd "$(fastf path api)"`. Bind fast-folder to a hotkey on your desktop and it opens a terminal for itself when a question needs an answer. [docs/cli.md](docs/cli.md#browsing-projects)
-* **Tells you what a project is without opening it.** One line of description is shown in every list. `fastf show` prints everything fastf knows about a project. `fastf peek` prints the page to read first: the next open todo and its owner, how many todos are open and done, which programs are working in the folder, the newest file under it, the repository's branch and last commit, how long the project has been quiet, and then its newest decisions, lessons and notes, each with the command that lists the rest. The page stays short however long the project's history grows, and `fastf peek .` is the page for the folder you are standing in. [docs/cli.md](docs/cli.md#peek)
+* **Tells you what a project is without opening it.** Each list shows the project's one line description. `fastf show` prints all fastf knows about a project. `fastf peek` prints the page to read first, with the next open todo and the work in progress at the top. Below them come the project's undated note and its newest decisions, lessons and notes. The page stays short however long the history grows, and `fastf peek .` is the page for the folder you are in. [docs/memory.md](docs/memory.md#the-page-to-read-first)
 
 ### Keeping track
 
@@ -66,8 +66,8 @@ The long list. Every item is something you can do today, and each links to the g
 * **Todos with owners and dates.** A todo's line may end in `@owner added:<when> done:<when>`. The owner is a name you write for yourself to say who the todo is with: an agent, a client, or you. fastf writes these tokens when you add a todo, set its owner or tick it, and they are plain text, so you or an agent can read them in any editor. The pane shows the owner and the day at the right of the row. `O` changes the owner; `fastf todo owner` does the same from a script. A todo nobody dated or gave an owner stays exactly as it was. [docs/projects.md](docs/projects.md#project_infomd)
 * **The hat.** The hat is the owner name you use for your own todos. `fastf hat sales` sets it to `@sales`: the desk lists the todos with that owner under *yours*, the header shows it, `todo add --mine` gives new todos that owner, and `FASTF_HAT` sets a different one for a single terminal. [docs/cli.md](docs/cli.md#the-hat)
 * **Agents, without a runner.** Set `agent = "claude"` once and `fastf agent lullaby` starts it in that project's folder, in the terminal you are in. From a desktop launcher it opens a window of its own. In the app, `x` opens a window per agent so the desk stays up, and `X` runs it in the app's own terminal. fastf keeps no list of agents and polls no process: what the agent ticked, noted and changed is in the folder, and the desk reads it from there. [docs/cli.md](docs/cli.md#starting-the-agent-there)
-* **Notes you can find again.** `fastf notes` shows a project's newest 30 notes and narrows them by a word, a date or a kind: a note that starts `decision:` or `lesson:` is found with `--kind decision` or `--kind lesson`, in one project or, with `fastf journal`, across all of them. In the app, `J` opens a project's notes at the newest and `/` filters them as you type. [docs/projects.md](docs/projects.md#a-project-as-memory)
-* **What happened while you were not looking.** `fastf journal` lists every dated note across every project, newest first, and `--todos` adds every todo that was ticked (with `--todos=all`, every todo that was added too). In the app, the journal page under `L` draws a line where the desk was last open, so everything that happened since then is above the line. [docs/cli.md](docs/cli.md#journal)
+* **A memory for each project.** A project's dated notes record what happened, and a note that starts with `decision:` or `lesson:` can be found again by that word. `fastf notes` shows a project's newest 30 notes and selects them by a word or a date, and also by kind. `fastf journal --kind lesson` finds the lessons of all projects, so the next project of a kind starts with what the earlier ones learned. In the app `J` opens a project's notes, and `/` filters them as you type. [docs/memory.md](docs/memory.md)
+* **What happened while you were not looking.** `fastf journal` puts the dated notes of all projects on one timeline, newest first. With `--todos` it also shows each ticked todo at the time it was ticked. In the app the journal page under `L` draws a line where the desk was last open, so what happened since then stands above the line. [docs/cli.md](docs/cli.md#journal)
 
 ### Keeping records
 
@@ -115,7 +115,7 @@ Every project's todo list is in its pane, grouped under the phases the file give
 
 ### Agents
 
-Set the agent once with `fastf config set agent claude` and it starts in any project's folder without a `cd`: `fastf agent lullaby` in the terminal you are in, a window of its own from a desktop launcher, `x` in the app for a window per agent while the desk stays up, `X` to run it where the app is. The agent finds `PROJECT_INFO.md` in its working folder and `FASTF_PROJECT_PATH` in its environment, and whatever it ticks, notes or changes is what the desk and the pane show next. fast-folder does not run or supervise the agent: it keeps no list of agents and polls no process. The todos the agent ticked, the notes it wrote and the files it changed are the only record of what it did, and fast-folder reads that record from the folder.
+Set the agent once with `fastf config set agent claude` and it starts in any project's folder without a `cd`: `fastf agent lullaby` in the terminal you are in, a window of its own from a desktop launcher, `x` in the app for a window per agent while the desk stays up, `X` to run it where the app is. The agent finds `PROJECT_INFO.md` in its working folder and `FASTF_PROJECT_PATH` in its environment, and whatever it ticks, notes or changes is what the desk and the pane show next. fast-folder does not run or supervise the agent: it keeps no list of agents and polls no process. The todos the agent ticked, the notes it wrote and the files it changed are the only record of what it did, and fast-folder reads that record from the folder. The fastf skill in [`skills/fastf`](skills/fastf/SKILL.md) teaches an agent to read the project's page first and to leave dated notes behind. [docs/memory.md](docs/memory.md#with-an-agent) says how to install it.
 
 ## The command line
 
@@ -131,7 +131,7 @@ fastf open 47                                # reveal the folder
 cd "$(fastf path api)"                       # the bare path, for a shell
 fastf term 47                                # a terminal window in the folder
 fastf agent 47                               # the configured agent, in the folder
-fastf peek 47                                # a short summary of the project
+fastf peek 47                                # the page to read first about the project
 fastf desk --mine                            # the projects whose next todo is yours, the hat's (--plain for a list)
 fastf desk --owner claude --json             # the projects whose next todo is @claude's, for a script
 fastf hat sales                              # set the hat to @sales
@@ -140,8 +140,8 @@ fastf copy-to ID0047 /mnt/backup             # onto a backup drive, ID kept
 fastf tag add ID0047 delivered
 fastf desc ID0047 "Music video, due in May"  # one line saying what it is
 fastf note add ID0047 "sent the rough cut"   # a dated note; stdin and $EDITOR take several lines
-fastf notes ID0047 --since 2026-07           # every note since July, every line of each
-fastf journal --todos                        # every note and every ticked todo, across every project
+fastf notes ID0047 --kind decision           # what was decided on the project
+fastf journal --todos --since 2026-12-01     # notes and ticked todos of all projects since a day
 fastf todo add ID0047 "colour pass" --phase Edit --owner claude
 fastf todo list ID0047                       # what is open, by phase, done ones counted; --all for every one
 fastf todo done ID0047 3                     # tick it, with the date; --undo unticks it
@@ -237,6 +237,7 @@ Configuration and templates live together in one data folder: `$FASTF_INSTALL_DI
 | [docs/cli.md](docs/cli.md) | The command reference: create, browse, search, the desk, peek, agents, tags, notes, the journal, todos, the hat, register, move, copy, jobs, templates |
 | [docs/config.md](docs/config.md) | Settings, environment variables, where the data lives, the ID counter |
 | [docs/templates.md](docs/templates.md) | Template authoring: `template.yaml`, variables, transforms, tokens, starter todos, the builder, the guide |
+| [docs/memory.md](docs/memory.md) | How a project's notes serve as its memory for people and agents, with use cases and the agent skill |
 | [docs/projects.md](docs/projects.md) | The project model: `PROJECT_INFO.md`, todos with their owner and dates, what the desk reads, discovery, bases, safe moves, copies, crash recovery, what fastf promises |
 | [docs/windows.md](docs/windows.md) | Windows install, PATH setup, the console, rclone and WinFsp drives |
 | [docs/features.md](docs/features.md) | Every command, flag, app key and setting on one page, generated from the code |

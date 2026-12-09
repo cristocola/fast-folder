@@ -217,12 +217,29 @@ tell you.
   `inline.rs` (**the other module that may take the terminal** — rows at the
   cursor, never the alternate screen), `prompt.rs` (the contract over it),
   `pickers.rs`, `vars.rs`, `rows.rs`.
-- `docs/` — the user-facing reference, seven guides. **When behaviour changes,
+- `docs/` — the user-facing reference, eight guides. **When behaviour changes,
   update the matching `docs/` file, not the README.** `docs/features.md` is the
   one generated guide (`cli::features`, through the hidden `fastf feature-map`):
   `tests/feature_map.rs` fails when it differs from the code, and when a
   command, flag, app key or setting is named in no guide.
   `FASTF_UPDATE_FEATURES=1 cargo test --test feature_map` rewrites it.
+  `docs/memory.md` is how the notes, `peek` and the journal serve as a
+  project's memory, with use cases; `cli.md` keeps the flags and
+  `projects.md` the file format, each said once and linked.
+- `skills/fastf/SKILL.md` — the agent skill users give their agents (the
+  Agent Skills format, the layout `gh skill install` finds). Written for a
+  stranger's agent: no machine, person or private project in it.
+  `tests/feature_map.rs` holds it, the README and the guides to the code: a
+  `fastf` command or long flag they show as code must exist, and the skill's
+  frontmatter must keep to the format. A command whose meaning changes needs
+  the skill re-read by hand; the test only sees names.
+- **Text written or rewritten in the guides, the skill and the README follows
+  the maintainer's language rules**: whole sentences, at most one comma in
+  most, no dashes in prose, digits for numbers, no list of three run into a
+  sentence, each thing explained once in the place whose job it is. Quoted
+  program output keeps its own characters. `docs/memory.md`, the skill and
+  the notes, journal and peek passages already do; older passages elsewhere
+  do not yet.
 - `packaging/` + `.github/workflows/` — release machinery; see the `release`
   skill. Release automation must never mutate installed packages.
 - `tests/` — see `tests/CLAUDE.md`.

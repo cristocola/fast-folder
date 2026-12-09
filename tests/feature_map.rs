@@ -5,10 +5,13 @@
 //! declarations, the app's registry and the settings list, so it cannot list
 //! a command the release lacks or miss one it has. The second test holds the
 //! guides to the same list: a command, a flag, an app key or a setting the
-//! code has and no guide names is a feature nobody will find.
+//! code has and no guide names is a feature nobody will find. The third
+//! holds them the other way: a command or a flag a guide or the agent skill
+//! shows as code is one the code has.
 
 mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common::Sandbox;
@@ -199,6 +202,384 @@ fn every_feature_is_named_in_its_guide() {
         "the guides do not name {} feature(s) the code has; name each in its guide:\n  {}",
         missing.len(),
         missing.join("\n  ")
+    );
+}
+
+/// The repository's root, where `README.md` and `skills/` live.
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// Each agent skill the repository ships: `skills/<name>/SKILL.md`.
+fn skills() -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(root().join("skills"))
+        .expect("reading skills/")
+        .map(|entry| entry.expect("reading skills/").path().join("SKILL.md"))
+        .filter(|path| path.is_file())
+        .collect();
+    found.sort();
+    found
+}
+
+/// The map's commands, each with the long flags listed under it.
+fn commands_and_flags(map: &str) -> BTreeMap<String, BTreeSet<String>> {
+    let mut commands: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut command = None;
+    for line in map.lines() {
+        if line.starts_with("## ") {
+            command = None;
+        } else if let Some(named) = line
+            .strip_prefix("### `")
+            .and_then(|rest| rest.strip_suffix('`'))
+        {
+            commands.entry(named.to_string()).or_default();
+            command = Some(named.to_string());
+        } else if let (Some(command), Some(rest)) = (&command, line.strip_prefix("- `")) {
+            let flags = commands.entry(command.clone()).or_default();
+            for flag in rest.split('`').filter(|part| part.starts_with("--")) {
+                flags.insert(flag.split(' ').next().unwrap_or_default().to_string());
+            }
+        }
+    }
+    commands
+}
+
+/// The shell a guide shows: each line of a fenced block in a shell
+/// language, each `$ ` line of any other block (the command above an
+/// output), and each inline code span outside a block, read across line
+/// breaks as Markdown reads it.
+fn code_in(text: &str) -> Vec<String> {
+    const SHELLS: [&str; 6] = ["bash", "sh", "shell", "console", "powershell", "ps1"];
+    let mut code = Vec::new();
+    let mut fence: Option<bool> = None;
+    let mut prose = String::new();
+    for line in text.lines() {
+        if let Some(language) = line.trim_start().strip_prefix("```") {
+            fence = match fence {
+                Some(_) => None,
+                None => Some(SHELLS.contains(&language.trim())),
+            };
+            prose.push('\n');
+            continue;
+        }
+        match fence {
+            Some(true) => code.push(line.to_string()),
+            Some(false) => {
+                if let Some(command) = line.trim_start().strip_prefix("$ ") {
+                    code.push(command.to_string());
+                }
+            }
+            None => {
+                prose.push_str(line);
+                prose.push('\n');
+            }
+        }
+    }
+    code.extend(
+        prose
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .map(|span| span.replace('\n', " ")),
+    );
+    code
+}
+
+/// The words after each `fastf` in a piece of shell, up to the end of that
+/// command: a pipe, a comment, a redirect or a closing parenthesis. A
+/// command run inside `$( … )` is read on its own, and a quoted argument
+/// stands as one word, so a flag after it is still read.
+fn invocations(code: &str) -> Vec<Vec<String>> {
+    let mut pieces = vec![code.to_string()];
+    let mut whole = code.to_string();
+    while let Some(start) = whole.find("$(") {
+        let Some(len) = whole[start + 2..].find(')') else {
+            break;
+        };
+        pieces.push(whole[start + 2..start + 2 + len].to_string());
+        whole.replace_range(start..start + 3 + len, "SUBSTITUTION");
+    }
+    pieces[0] = whole;
+
+    let mut found = Vec::new();
+    for piece in pieces {
+        let mut plain = String::new();
+        let mut quote = None;
+        for c in piece.chars() {
+            match quote {
+                Some(open) if c == open => quote = None,
+                Some(_) => {}
+                None if c == '"' || c == '\'' => {
+                    quote = Some(c);
+                    plain.push_str("QUOTED");
+                }
+                None => plain.push(c),
+            }
+        }
+        // A comment ends the line; a word that ends a command starts the next.
+        let words: Vec<&str> = plain
+            .split_whitespace()
+            .take_while(|word| !word.starts_with('#'))
+            .collect();
+        let mut starts_a_command = true;
+        for (at, word) in words.iter().enumerate() {
+            let here = starts_a_command;
+            starts_a_command = matches!(*word, "|" | "||" | "&&" | ";" | "then" | "do")
+                || (here && is_assignment(word));
+            if !here || *word != "fastf" {
+                continue;
+            }
+            let after: Vec<String> = words[at + 1..]
+                .iter()
+                .take_while(|word| {
+                    !word.starts_with(['|', ';', ')', '>', '&', '('])
+                        && !(word.contains('>') && !word.starts_with('<'))
+                })
+                .map(|word| word.to_string())
+                .collect();
+            found.push(after);
+        }
+    }
+    found
+}
+
+/// `NAME=value` before a command: the environment it runs with.
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// A word that stands for something the reader fills in: `<query>`,
+/// `COMMAND`, `…`.
+fn placeholder(word: &str) -> bool {
+    word.starts_with('<')
+        || word.contains('…')
+        || word.contains("...")
+        || (word.chars().any(|c| c.is_ascii_uppercase())
+            && !word.chars().any(|c| c.is_ascii_lowercase()))
+}
+
+/// What a guide or the agent skill names exists: each `fastf …` shown as
+/// code is a command the map lists, and each long flag after it is one the
+/// map lists under that command. The other test only asks that the code's
+/// features are named somewhere; this one catches a guide that still names
+/// a flag, or a whole command, the code has dropped or renamed.
+#[test]
+fn the_guides_and_the_skill_name_only_what_exists() {
+    let commands = commands_and_flags(&generated());
+    // Hidden from `--help` and the map, and still commands a guide may name.
+    const HIDDEN: [&str; 2] = ["mangen", "feature-map"];
+    // A template variable is passed as an undeclared `--name=value`, and the
+    // guides show `--name x` as the mistake it is.
+    const TAKE_VARIABLES: [&str; 4] = [
+        "fastf new",
+        "fastf register",
+        "fastf apply",
+        "fastf template from-folder",
+    ];
+
+    let mut texts = vec![(
+        "README.md".to_string(),
+        std::fs::read_to_string(root().join("README.md")).expect("reading README.md"),
+    )];
+    for guide in [
+        "memory.md",
+        "cli.md",
+        "app.md",
+        "config.md",
+        "projects.md",
+        "templates.md",
+        "windows.md",
+    ] {
+        texts.push((format!("docs/{guide}"), read(guide)));
+    }
+    for skill in skills() {
+        let name = skill
+            .strip_prefix(root())
+            .unwrap_or(&skill)
+            .display()
+            .to_string();
+        let text = std::fs::read_to_string(&skill).expect("reading a skill");
+        texts.push((name, text));
+    }
+
+    let mut wrong = Vec::new();
+    for (file, text) in &texts {
+        for code in code_in(&text.replace("\r\n", "\n")) {
+            for words in invocations(&code) {
+                let Some(first) = words.first() else {
+                    continue;
+                };
+                if placeholder(first) || HIDDEN.contains(&first.as_str()) {
+                    continue;
+                }
+                if first.starts_with('-') {
+                    if !["--help", "--version", "-h", "-V"].contains(&first.as_str()) {
+                        wrong.push(format!("{file}: `fastf {first}` is no option of fastf"));
+                    }
+                    continue;
+                }
+                let two = words.get(1).map(|second| format!("fastf {first} {second}"));
+                let one = format!("fastf {first}");
+                let (command, rest) = match two {
+                    Some(two) if commands.contains_key(&two) => (two, &words[2..]),
+                    _ if commands.contains_key(&one) => (one, &words[1..]),
+                    _ => {
+                        wrong.push(format!(
+                            "{file}: `fastf {first}` is no command (in `{code}`)"
+                        ));
+                        continue;
+                    }
+                };
+                let flags = &commands[&command];
+                for word in rest.iter().filter(|word| word.starts_with("--")) {
+                    let flag = word.split_once('=').map_or(word.as_str(), |(flag, _)| flag);
+                    let known = flags.contains(flag)
+                        || flag == "--help"
+                        || TAKE_VARIABLES.contains(&command.as_str());
+                    if !known {
+                        wrong.push(format!("{file}: `{command}` has no `{flag}` (in `{code}`)"));
+                    }
+                }
+            }
+        }
+    }
+    wrong.sort();
+    wrong.dedup();
+    assert!(
+        wrong.is_empty(),
+        "a guide or a skill names {} thing(s) the code does not have; fix the text \
+         or the code:\n  {}",
+        wrong.len(),
+        wrong.join("\n  ")
+    );
+}
+
+/// Each skill in `skills/` is one the Agent Skills format accepts
+/// (agentskills.io/specification): the folder is named after the skill, the
+/// name and the description keep to their limits, and the frontmatter holds
+/// only the format's own fields, since a skill uploaded with any other field
+/// is refused whole.
+#[test]
+fn each_agent_skill_keeps_to_the_skill_format() {
+    const FIELDS: [&str; 6] = [
+        "name",
+        "description",
+        "license",
+        "compatibility",
+        "metadata",
+        "allowed-tools",
+    ];
+    let found = skills();
+    assert!(!found.is_empty(), "skills/ holds no SKILL.md");
+    for skill in found {
+        let text = std::fs::read_to_string(&skill)
+            .expect("reading a skill")
+            .replace("\r\n", "\n");
+        let folder = skill
+            .parent()
+            .and_then(|folder| folder.file_name())
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_string();
+        let front = text
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split_once("\n---\n"))
+            .map(|(front, _)| front)
+            .unwrap_or_else(|| {
+                panic!("{folder}: SKILL.md starts with a frontmatter between --- lines")
+            });
+        let mut fields = BTreeMap::new();
+        for line in front.lines().filter(|line| !line.starts_with([' ', '\t'])) {
+            let (key, value) = line.split_once(':').unwrap_or_else(|| {
+                panic!("{folder}: a frontmatter line is `key: value`: {line:?}")
+            });
+            assert!(
+                FIELDS.contains(&key),
+                "{folder}: `{key}` is no field of the skill format"
+            );
+            fields.insert(key.to_string(), value.trim().to_string());
+        }
+        let name = fields.get("name").map(String::as_str).unwrap_or_default();
+        assert_eq!(name, folder, "a skill's name is its folder's name");
+        assert!(
+            (1..=64).contains(&name.len())
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                && !name.starts_with('-')
+                && !name.ends_with('-')
+                && !name.contains("--"),
+            "{folder}: a name is up to 64 lowercase letters, digits and single inner hyphens"
+        );
+        let description = fields
+            .get("description")
+            .map(String::as_str)
+            .unwrap_or_default();
+        assert!(
+            (1..=1024).contains(&description.chars().count()),
+            "{folder}: a description is 1 to 1024 characters, this one is {}",
+            description.chars().count()
+        );
+        assert!(
+            !description.contains(['<', '>']),
+            "{folder}: a description holds no markup"
+        );
+        if let Some(compatibility) = fields.get("compatibility") {
+            assert!(
+                compatibility.chars().count() <= 500,
+                "{folder}: compatibility is at most 500 characters"
+            );
+        }
+        let lines = text.lines().count();
+        assert!(
+            lines < 500,
+            "{folder}: SKILL.md is {lines} lines; the format asks for under 500"
+        );
+    }
+}
+
+/// The reading the reverse check relies on: where a command ends, and that a
+/// quoted argument or a substitution does not hide a flag or a command.
+#[test]
+fn a_command_is_read_to_its_end() {
+    let words = |code: &str| invocations(code);
+    assert_eq!(
+        words("fastf todo add . \"colour grade\" --phase \"Main Edit\" --owner claude"),
+        vec![vec![
+            "todo", "add", ".", "QUOTED", "--phase", "QUOTED", "--owner", "claude"
+        ]]
+    );
+    assert_eq!(words("cd \"$(fastf path api)\""), vec![vec!["path", "api"]]);
+    assert_eq!(
+        words("fastf show . --json | jq -r .last_note   # the time"),
+        vec![vec!["show", ".", "--json"]]
+    );
+    assert_eq!(
+        words("json=$(fastf show . --json 2>/dev/null) || exit 0"),
+        vec![vec!["show", ".", "--json"]]
+    );
+    assert_eq!(
+        words("printf 'x' | fastf note add lullaby -"),
+        vec![vec!["note", "add", "lullaby", "-"]]
+    );
+    assert!(words("~/.config/fastf and skills/fastf/SKILL.md").is_empty());
+    assert!(words("gh skill install owner/repo fastf --agent claude-code").is_empty());
+    assert_eq!(
+        words("FASTF_HAT=sales fastf desk --mine   # fastf can wait"),
+        vec![vec!["desk", "--mine"]]
+    );
+    assert_eq!(
+        code_in(
+            "Run `fastf peek\n.` first.\n```bash\nfastf notes . --all\n```\n\
+             ```\n$ fastf journal\n  fastf said this\n```\n"
+        ),
+        vec![
+            "fastf notes . --all".to_string(),
+            "fastf journal".to_string(),
+            "fastf peek .".to_string(),
+        ]
     );
 }
 

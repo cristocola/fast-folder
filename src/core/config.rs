@@ -179,8 +179,12 @@ pub struct Config {
     pub on_name_collision: NameCollision,
 }
 
+/// What `{date}` renders as when nothing else is set, and in place of a
+/// `date_format` no date fills in (`naming::RenderContext::now`).
+pub const DEFAULT_DATE_FORMAT: &str = "%Y-%m-%d";
+
 fn default_date_format() -> String {
-    "%Y-%m-%d".to_string()
+    DEFAULT_DATE_FORMAT.to_string()
 }
 
 /// One memoized `effective_bases()` answer and the configuration it came from.

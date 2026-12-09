@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use chrono::Local;
 
+use crate::core::config::DEFAULT_DATE_FORMAT;
+
 /// The values every `{token}` in one operation resolves to.
 ///
 /// Built **once per operation** and threaded through every interpolation it
@@ -29,10 +31,26 @@ pub struct RenderContext {
 
 impl RenderContext {
     /// Sample the clock once.
+    ///
+    /// A `date_format` written into `config.toml` by hand that no date fills
+    /// in renders as [`DEFAULT_DATE_FORMAT`], said once per process: the
+    /// file is read leniently, and a create must not die on one bad setting.
+    /// `config set` refuses such a format before it is stored.
     pub fn now(date_format: &str) -> Self {
         let now = Local::now();
+        let date = crate::util::time::format_date(&now, date_format).unwrap_or_else(|| {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| {
+                crate::util::diag::warn(format!(
+                    "date_format '{date_format}' in config.toml is not a format fastf can \
+                     render, so {{date}} is written as {DEFAULT_DATE_FORMAT}; \
+                     `fastf config set date-format` sets one it can"
+                ));
+            });
+            now.format(DEFAULT_DATE_FORMAT).to_string()
+        });
         Self {
-            date: now.format(date_format).to_string(),
+            date,
             yyyy: now.format("%Y").to_string(),
             mm: now.format("%m").to_string(),
             dd: now.format("%d").to_string(),

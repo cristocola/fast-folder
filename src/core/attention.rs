@@ -259,7 +259,7 @@ pub fn read_verdicts() -> Vec<Verdict> {
 /// folder that is gone, and its verdict stays.
 pub fn write_verdicts(verdicts: &[Verdict]) {
     #[cfg(test)]
-    if !crate::util::test_env::holds_guard() {
+    if !crate::util::test_env::owns_the_data_dir() {
         return;
     }
     let Some(path) = verdict_path() else {

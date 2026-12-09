@@ -219,6 +219,19 @@ the fix missed.
   `util::test_env::EnvGuard::sandbox()` first, or `cargo test` locks the
   developer's real data dir (`install_dir().join(".fastf.lock")`), stalling any
   open `fastf` for the 30-second timeout and leaving a lock file behind.
+- **In the lib's tests the data dir belongs to the thread holding the
+  guard.** The log, the messages, the jobs folder, the records index and the
+  verdicts each ask `test_env::owns_the_data_dir()` and do nothing for any
+  other thread (`tests/layering.rs`,
+  `a_test_build_asks_the_thread_for_its_data_dir`). The environment is the
+  process's: asked there, a test with no sandbox wrote its log lines into
+  whichever test's sandbox was set, while it was being removed too, and CI's
+  clean room found that folder made again in its temporary folder. A new
+  writer into the data dir asks the same gate.
+- **An in-process integration test joins every thread it starts before its
+  closure returns.** The lib is built without `cfg(test)` there, so nothing
+  gates a late writer: a line written after the guard is dropped goes to
+  whatever data dir the environment names by then.
 - Lock order: `ENV_LOCK`, then `interrupt::TEST_LOCK`, which lives beside the
   process-global flag because a per-module mutex silently races. `faults` needs no
   lock — its arming is thread-local, and **a pool's workers inherit it**

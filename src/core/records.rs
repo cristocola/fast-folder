@@ -106,7 +106,7 @@ fn dir() -> Option<PathBuf> {
     // into the developer's own — nor read the index of a test beside it that
     // has, since the environment is the whole process's.
     #[cfg(test)]
-    if !crate::util::test_env::holds_guard() {
+    if !crate::util::test_env::owns_the_data_dir() {
         return None;
     }
     crate::util::paths::try_install_dir()

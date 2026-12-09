@@ -268,9 +268,11 @@ impl JobView {
 /// Where jobs live, when there is a data directory.
 pub fn root() -> Option<PathBuf> {
     // A unit test that has not sandboxed the data directory must not see the
-    // developer's own jobs, let alone start one.
+    // developer's own jobs, let alone start one, nor those of a test beside it.
     #[cfg(test)]
-    std::env::var_os("FASTF_INSTALL_DIR")?;
+    if !crate::util::test_env::owns_the_data_dir() {
+        return None;
+    }
     crate::util::paths::try_install_dir()
         .ok()
         .map(|(dir, _)| dir.join("jobs"))

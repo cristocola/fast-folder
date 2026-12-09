@@ -24,10 +24,13 @@ clean and the release is out, or the job is not done.
 ## How work is planned
 
 Plan in plan mode, have the plan approved, then carry the work through to its
-PR. **No plan file is committed**, and nothing in the repository describes work
-in phases. Open work lives in `ROADMAP.md`; a decision lives in the CLAUDE.md
-beside the code it constrains; what happened lives in the release notes and
-the git history.
+PR. **`main` takes changes only through a pull request whose CI checks pass**
+(a repository ruleset with no bypass, squash merges, nothing force-pushed; a
+release pushes only its tag). A new CI job gates nothing until its name is
+added to the ruleset's required checks. **No plan file is committed**, and
+nothing in the repository describes work in phases. Open work lives in
+`ROADMAP.md`; a decision lives in the CLAUDE.md beside the code it constrains;
+what happened lives in the release notes and the git history.
 
 ## What a comment is for
 
@@ -56,10 +59,18 @@ item used only from a failpoint or tracer test is dead. `Cargo.toml`'s
 gets a small type whose `Drop` closes it. The lints stay at "warn" for `-D
 warnings` to raise, never `[lints.rust] warnings = "deny"`, which would fail a
 source build on the next rustc. `cargo deny --locked check licenses bans
-sources` holds every dependency to `deny.toml`'s licenses and to crates.io;
-Dependabot's weekly cargo PR moves `Cargo.lock` alone, within what the manifest
-allows. The full gate list is in the `release` skill
-(`.claude/skills/release/SKILL.md`).
+sources` holds every dependency to `deny.toml`'s licenses and to crates.io.
+No bot updates anything: each release starts by moving `Cargo.lock` within
+what the manifest allows and every action pin, in a PR of their own (the
+`release` skill, which also holds the full gate list).
+
+**An advisory is fixed, unless it only says "unmaintained".** CI's weekly
+`audit` job opens an issue for each advisory it finds. A vulnerability or an
+unsound crate gets the update or the replacement that fixes it. chrono and
+`unsafe-libyaml`, under `serde_yaml_ng`, are kept on purpose: replacing either
+would move the bytes fastf writes into files people edit, or how a date format
+renders into folder names. `ci.yml`'s `audit` step ignores those two by ID
+and says what ends that.
 
 `clippy.toml` holds the calls fastf makes in one place only, each with its
 reason; the owner carries an `#[allow(clippy::disallowed_methods, reason = …)]`.

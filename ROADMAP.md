@@ -65,8 +65,6 @@ what it cannot say is whether a real terminal, desktop or drive agrees.
 Last reviewed: 2026-11-14.
 
 ## Backlog
-- **Both platforms are supported.** Dropping the native Windows build (a
-  Linux-only 4.0.0) stays shelved; releases build, lint and test both.
 
 Unscheduled; nothing here is promised.
 

@@ -114,7 +114,7 @@ jobs:
         with:
           toolchain: stable
           targets: x86_64-unknown-linux-musl
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: musl
       - run: cargo build --release --locked --target x86_64-unknown-linux-musl
@@ -133,7 +133,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # v1
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: hostile
       - name: in a terminal that announces everything
@@ -210,6 +210,13 @@ jobs:
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          # Two "unmaintained" notices, kept on purpose: unsafe-libyaml (under
+          # serde_yaml_ng) and chrono. Every replacement changes the bytes
+          # fastf writes into files people edit, or how a date format renders
+          # into folder names. An advisory on either that is a vulnerability,
+          # or a bug that reaches fastf, ends this; so does, for YAML, a
+          # maintained crate that writes the same bytes.
+          ignore: RUSTSEC-2024-0449,RUSTSEC-2026-0543
 
   # Licenses, bans and sources, by `deny.toml`: a dependency under a license
   # the shipped binaries cannot carry, or from outside crates.io, fails here.

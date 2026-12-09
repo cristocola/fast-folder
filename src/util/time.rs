@@ -89,6 +89,24 @@ pub fn now_unix() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
+/// `at` as a person's strftime `format` renders it, or `None` when the format
+/// holds a piece no date fills in (`%Q`, a lone `%`). The one door for a
+/// format somebody typed: chrono's formatter fails on such a piece only as it
+/// is written out, and `to_string` turns that failure into a panic.
+pub fn format_date(at: &chrono::DateTime<chrono::Local>, format: &str) -> Option<String> {
+    use chrono::format::{Item, StrftimeItems};
+    let items: Vec<Item<'_>> = StrftimeItems::new(format).collect();
+    if items.iter().any(|item| matches!(item, Item::Error)) {
+        return None;
+    }
+    Some(at.format_with_items(items.into_iter()).to_string())
+}
+
+/// [`format_date`] for the local time now.
+pub fn local_date(format: &str) -> Option<String> {
+    format_date(&chrono::Local::now(), format)
+}
+
 #[cfg(test)]
 mod tests {
     use super::now_iso8601;
@@ -137,5 +155,26 @@ mod tests {
         let stamp = super::iso8601_of(at);
         assert_eq!(stamp, "2026-01-01T00:00:00Z");
         assert_eq!(stamp.len(), now_iso8601().len());
+    }
+
+    /// The formats the guides show render as chrono always rendered them, and
+    /// a piece no date fills in is an answer, never a panic.
+    #[test]
+    fn a_date_format_renders_or_says_it_cannot() {
+        use chrono::TimeZone;
+        let at = chrono::Local
+            .with_ymd_and_hms(2026, 3, 7, 9, 5, 0)
+            .single()
+            .expect("a local time with one reading");
+        let render = |format: &str| super::format_date(&at, format);
+        assert_eq!(render("%Y-%m-%d").as_deref(), Some("2026-03-07"));
+        assert_eq!(render("%d-%m-%Y").as_deref(), Some("07-03-2026"));
+        assert_eq!(render("%Y%m%d").as_deref(), Some("20260307"));
+        assert_eq!(render("%y.%-m.%-d").as_deref(), Some("26.3.7"));
+        assert_eq!(render("week %V").as_deref(), Some("week 10"));
+        assert_eq!(render("plain words").as_deref(), Some("plain words"));
+        assert_eq!(render("%Q"), None);
+        assert_eq!(render("%Y-%"), None);
+        assert_eq!(render("%Y-%m-%d %Q"), None);
     }
 }

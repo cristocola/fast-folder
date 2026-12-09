@@ -1,5 +1,4 @@
 use anyhow::{Result, bail};
-use chrono::Local;
 use colored::Colorize;
 
 use crate::core::config::Config;
@@ -609,7 +608,7 @@ fn set_theme(config: &mut Config, value: &str) -> Result<String> {
 }
 
 fn set_date_format(config: &mut Config, value: &str) -> Result<String> {
-    let preview = Local::now().format(value).to_string();
+    let preview = crate::util::time::local_date(value).unwrap_or_default();
     if preview.is_empty() {
         bail!(
             "invalid date format '{}' — must be a valid strftime string (e.g. %Y-%m-%d)",

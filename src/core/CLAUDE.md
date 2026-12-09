@@ -53,7 +53,12 @@ files, binary and large files are bundled only on request, and a root
 
 `naming::RenderContext { date, yyyy, mm, dd }` is built **once per operation**
 (`project::plan` carries it on `ProjectPlan`; apply builds one at entry), so a
-create spanning midnight dates folder and files alike. Substitution is **one
+create spanning midnight dates folder and files alike. **A format somebody
+typed reaches chrono only through `util::time::format_date`**, which answers
+`None` for a piece no date fills in (`%Q`): chrono fails on one only as it
+writes it out, and `to_string` makes that a panic. `config set` refuses such
+a format; one already in `config.toml` renders `{date}` as
+`config::DEFAULT_DATE_FORMAT` and is said once per process. Substitution is **one
 left-to-right pass that never re-scans a substituted value**, so a value
 containing `{token}` stays literal in any variable order; `tests/properties.rs`
 pins order-independence, no re-scan, and unknown tokens passing through.

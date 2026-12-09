@@ -387,6 +387,84 @@ fn both_lists_of_config_keys_agree() {
     }
 }
 
+/// `config set date-format` refuses a format with a piece no date fills in,
+/// with exit 1 and a sentence, rather than taking the process down.
+#[test]
+fn a_date_format_that_cannot_render_is_refused_by_name() {
+    let sb = Sandbox::new();
+    let out = sb.run(&["config", "set", "date-format", "%Q"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("'%Q'"),
+        "the refusal names the format:\n{stderr}"
+    );
+    assert!(!stderr.contains("panicked"), "{stderr}");
+    let shown = sb.ok(&["config", "show"]);
+    assert!(
+        !shown.contains("%Q"),
+        "a refused format is never stored:\n{shown}"
+    );
+}
+
+/// A `date_format` written into `config.toml` by hand that no date fills in
+/// does not stop a create: `{date}` renders as `%Y-%m-%d`, and the warning
+/// names the setting.
+#[test]
+fn a_hand_written_date_format_that_cannot_render_falls_back_and_warns() {
+    let sb = Sandbox::new();
+    let config = sb.install.join("config.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    let edited: String = text
+        .lines()
+        .map(|line| {
+            if line.starts_with("date_format") {
+                "date_format = \"%Q\"".to_string()
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        edited.contains("%Q"),
+        "config.toml holds a date_format:\n{text}"
+    );
+    fs::write(&config, edited).unwrap();
+
+    let dir = sb.install.join("templates").join("dated");
+    fs::create_dir_all(dir.join("files")).unwrap();
+    fs::write(
+        dir.join("template.yaml"),
+        "name: Dated\nslug: dated\nnaming_pattern: \"{date}_{name}\"\n\
+         variables:\n  - slug: name\n    label: Name\n    type: text\n\
+         \x20   required: true\n    transform: none\n",
+    )
+    .unwrap();
+
+    let out = sb.run(&["new", "dated", "--name=Shoot", "--yes", "--no-preview"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("date_format"),
+        "the warning names the setting:\n{stderr}"
+    );
+
+    let names: Vec<String> = fs::read_dir(&sb.base)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    let (date, rest) = names[0].split_at(10);
+    assert_eq!(rest, "_Shoot");
+    let shape: String = date
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '9' } else { c })
+        .collect();
+    assert_eq!(shape, "9999-99-99", "{}", names[0]);
+}
+
 // --- rename, unregister, delete: the app's verbs, from the command line ------
 
 #[test]

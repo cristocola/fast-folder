@@ -143,7 +143,7 @@ pub fn settings() -> Result<crate::tui::app::data::Settings> {
         motion: cfg.motion.clone(),
         log_level: cfg.log_level.clone(),
         default_template: cfg.default_template.clone(),
-        date_preview: chrono::Local::now().format(&cfg.date_format).to_string(),
+        date_preview: crate::core::naming::RenderContext::now(&cfg.date_format).date,
         date_format: cfg.date_format.clone(),
         preview_lines: cfg.preview_lines,
         prompt_open_after_create: cfg.prompt_open_after_create,

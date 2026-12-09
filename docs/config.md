@@ -51,8 +51,12 @@ base holds a name it does not know, and `.fastf-counter.toml`, the counter.
 fastf config show
 fastf config set base-dir /path/to/projects
 fastf config set default-template rust-project
-fastf config set date-format "%Y-%m-%d"
 fastf config set editor nvim
+
+# What {date} writes, in strftime's letters. A format with a piece no date
+# fills in (%Q) is refused. One written into config.toml by hand is read as
+# %Y-%m-%d, and fastf says so.
+fastf config set date-format "%Y-%m-%d"
 
 # The editor is a program and its arguments. A path with a space in it is
 # named whole, or in quotes when arguments follow it.

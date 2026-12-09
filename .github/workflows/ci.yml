@@ -164,6 +164,12 @@ jobs:
             echo "::error::the suite left this in its temporary folder (a TempDir it could not remove, or a job still writing after its sandbox went): $left"
             # What it holds names the test: a sandbox's jobs/<id>/request.json, a log line.
             find "$T" -maxdepth 5 | head -60
+            # A log line says what happened and which process wrote it.
+            find "$T" -type f -size -64k | head -20 | while IFS= read -r file; do
+              echo "--- $file"
+              head -c 4000 "$file"
+              echo
+            done
             exit 1
           fi
 

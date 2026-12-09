@@ -75,6 +75,8 @@ fastf todo edit . 3 "colour grade the second verse"
   records no time, and the user's review of finished work reads those times.
 - A todo's number is its position in the file. Adding or removing a todo above
   it changes the number. Run `fastf todo list` again before you use a number.
+- `fastf todo list` ends each line with the todo's owner and the day it was
+  added.
 - The `@name` at the end of a todo is its owner. The owner can be an agent or
   a person. Leave a todo that belongs to somebody else to them unless the
   user asks you to take it.
@@ -136,8 +138,10 @@ The journal has no option for a single project, because `fastf notes` covers
 one project. Before you start a new project, read the lessons of earlier
 projects. `--template` narrows them to one kind of work, and
 `fastf template list` gives the template names. A lesson learned on another
-kind of work can apply too, so also run `fastf journal --kind lesson` with
-`--grep` and a word for the topic.
+kind of work can apply too, so also run `fastf journal --kind lesson` without
+`--template`. A problem can also sit in a plain note without a kind.
+`fastf journal --grep WORD` finds it by a word such as a codec or a file
+name.
 
 ## Keep the state current
 
@@ -152,20 +156,24 @@ kind of work can apply too, so also run `fastf journal --kind lesson` with
 
 These commands change where a project lives or remove it. Run one only when
 the user asked for it. A request from the user that names the project and the
-command is their agreement.
+command is their agreement, except for `fastf delete`.
 
 | Command | What it does | Runs as a job |
 |---|---|---|
 | `fastf move ID0047 archive` | moves the project into another configured base | yes |
 | `fastf copy-to ID0047 /mnt/backup` | copies it outside the bases and keeps its ID | yes |
-| `fastf rename ID0047 NEW_NAME` | renames its folder | no |
+| `fastf rename ID0047 NEW_NAME` | gives its folder the whole new name | no |
 | `fastf unregister ID0047` | removes `PROJECT_INFO.md` and keeps the other files | no |
 | `fastf delete ID0047` | deletes the folder with all its files for good | yes |
 
 - `fastf delete` cannot be undone, and the project's notes and lessons leave
-  the journal with it. Before you delete, tell the user what the project holds
-  and confirm once more. When an archive base exists, offer
-  `fastf move ID0047 archive` as the choice that keeps the notes.
+  the journal with it. Before you delete, tell the user what the folder holds
+  and ask once more. `fastf path ID0047` prints the folder's path to list. The
+  `bases` row of `fastf config show` names the other bases. When one of them
+  holds archived projects, offer `fastf move` into it as the choice that keeps
+  the notes.
+- A rename replaces the whole folder name. Keep the date and the ID in the new
+  name when the folder names carry them.
 - Without a terminal these commands stop with an error that names the flag to
   pass, usually `--yes`. Pass `--yes` only after the user agreed.
 - When a program is using the folder, fastf names it and stops. Tell the user

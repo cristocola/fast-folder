@@ -145,70 +145,9 @@ a project is what its file and its folder say right now. See
 
 ### A project as memory
 
-A project's `PROJECT_INFO.md` is where work leaves its trace, and it has two
-halves that are read differently.
-
-**The state** is small and rewritten in place, so it is always what is true
-now: the description (one line: what this is and where it stands), the
-undated note above the first dated entry (free text for what holds for the
-whole project — the delivery spec, who the client is, how the work is done),
-and the open todos. When something changes, the old wording goes; nobody has
-to read past it.
-
-**The history** is the dated notes, appended and never rewritten. It grows
-for the life of the project, so nothing reads all of it by itself: it is
-asked questions instead.
-
-**A note's kind is how it is found again.** A note whose first line starts
-with a word and a colon has that kind, and `--kind` finds it (`fastf notes
---kind`, `fastf journal --kind`; [docs/cli.md](cli.md#notes) has the exact
-rule). Three kinds are worth writing on purpose:
-
-- `decision: …` — what was decided and why, so a later session does not
-  reopen it.
-- `lesson: …` — something true about this *kind* of work, not this job: the
-  next project from the same template should start knowing it. `fastf journal
-  --template music-video --kind lesson` reads every one across every project
-  of the template.
-- `venture: …` — a fact about an account, a domain, a filing, a
-  subscription: it belongs to whatever owns that login, not to the project
-  that happened to create it, and is copied there.
-
-A commitment with a date belongs to whatever keeps your calendar.
-
-**Reading first, finding again.** `fastf peek <project>` is the page to read
-first: the state, the newest decisions, lessons and notes, and the command
-that lists the rest of each, bounded to 40 lines whatever the file holds.
-`fastf notes <project>` is the history, the newest 30, narrowed by
-`--grep`, `--kind`, `--since` and `--until`; `fastf journal` is every
-project's notes as one timeline. In the app, `J` opens a project's notes at
-the newest and `/` filters them. `peek` and `notes`, like every command that
-names a project, also take a path, so `.` is the project of the folder you
-are in.
-
-**With an agent.** fastf runs nothing by itself: an agent learns from these
-pages only when something hands them over. Most agent tools can run a
-command for you at two moments, and as of December 2026 Claude Code, the
-Codex CLI, Gemini CLI and Cursor document both:
-
-- **When a session starts**, a command's output can be added to what the
-  agent reads first (in Gemini CLI only through a field of its JSON output,
-  not as plain text). A command that prints `fastf peek .` starts every
-  session in a project with its page, which is why the page is bounded.
-- **When the agent finishes a turn**, a command can send it back to work
-  with a sentence. One that reads `last_note` from `fastf show . --json` can
-  tell an agent that has written no note today to write one before it stops.
-  A command run when the session *ends* comes too late for this: in every one
-  of these tools its output reaches nobody.
-
-Aider has no such moments; a file it loads at launch can run `fastf peek .`
-and add the output to the chat. Each tool's own documentation says where
-the command is written.
-
-**Closing a project.** When a project finishes, two edits close it: rewrite
-the description to say what happened and how it ended, and copy the
-`lesson:` and `venture:` notes to where they belong. `touched` is how you
-find the projects waiting for that.
+The file keeps a project's state, which is rewritten as it changes, and its
+history of dated notes, which only grows. [docs/memory.md](memory.md) explains
+how a person or an agent writes this memory and reads it back, with use cases.
 
 ## Discovery and bases
 

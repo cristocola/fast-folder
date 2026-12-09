@@ -167,7 +167,7 @@ enum Commands {
         Examples:\n  \
             fastf open ID0047\n  \
             fastf open 37                          # the ID number (finds ID0037)\n  \
-            fastf open 0047                        # ID prefix match\n  \
+            fastf open ID004                       # an ID prefix, when one ID starts with it\n  \
             fastf open lullaby                     # name substring match"
     )]
     Open {
@@ -201,8 +201,7 @@ enum Commands {
             base. Two projects with one ID inside one library is a library that\n\
             cannot answer \"which one\", and it would be made by a keystroke.\n\
             \n\
-            Links are refused, as they are for a cross-drive move: a symlink or a\n\
-            junction cannot be reproduced faithfully somewhere else. The original is\n\
+            Links are copied as links, as in a cross-drive move. The original is\n\
             never touched, and Ctrl-C leaves nothing behind but the copy's own\n\
             private transaction, which it removes.\n\
             \n\

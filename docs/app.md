@@ -567,14 +567,16 @@ Ctrl-C typed to the agent or the shell is theirs, and never quits the app.
 your `$EDITOR` and appends whatever you save as one note when you come back;
 `M` and `J` open the metadata and the notes, scrollable with the arrow keys.
 
-**The notes view opens at the newest note**, at the bottom, since a long
-journal is read from its end. `/` opens a filter line under the notes: as you
-type, only the notes whose day or text holds it stay, ignoring case, so
-`2026-11` keeps November's and `lesson:` the lessons, and a word on the third
-line of a note keeps the whole note. The title counts what is left (`12 of
-512`). Enter keeps the filter and gives the arrow keys back; Esc clears it.
-With a filter kept, the first Esc clears it and the second closes the view.
-On the command line the same search is `fastf notes <project> --grep WORD`.
+**The notes view opens at the newest note** at the bottom, because a long
+history is read from its end. `/` opens a filter line under the notes. As you
+type, the view keeps the notes whose day or text contains what you typed. Case
+does not matter. `2026-11` keeps the notes from November and `lesson:` keeps
+the lessons. A word on the third line of a note keeps the whole note. The title
+counts what is left, as in `12 of 512`. Enter keeps the filter and gives the
+arrow keys back, and Esc while typing clears it. With a filter kept, the first Esc clears it and the second
+closes the view. On the command line the same search is
+`fastf notes <project> --grep WORD`. [docs/memory.md](memory.md) explains the
+notes as a project's memory.
 
 **Marks make a verb a batch.** Space marks the row and steps on, so a run of
 marks is one keystroke per row; `v` marks everything between the last mark and

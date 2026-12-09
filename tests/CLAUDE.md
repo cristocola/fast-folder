@@ -34,7 +34,10 @@ What each suite guards — the intent, not the case list:
   real move.
 - `feature_map.rs` — `docs/features.md` is what the code declares (the hidden
   `fastf feature-map` prints it; `FASTF_UPDATE_FEATURES=1` rewrites the file),
-  and every command, long flag, app key and setting is named in its guide.
+  and every command, long flag, app key and setting is named in its guide. The
+  other way too: each `fastf` command and long flag the README, a guide or
+  `skills/*/SKILL.md` shows as code exists, and each skill keeps to the Agent
+  Skills format.
 - `dead_base.rs` — every kind of command beside a base that stopped answering
   (`paths:stall-base`): each has to be done long before a look into that base
   would come back. Debug-only.

@@ -290,13 +290,17 @@ subcommand in that guard.**
 ## Docs
 
 The README is a summary that links out: hero, quick start, what it does,
-install, the docs table. The deep material is seven guides in `docs/`, one subject
+install, the docs table. The deep material is eight guides in `docs/`, one subject
 each: `app.md` (the guided app), `cli.md` (the commands), `config.md` (settings,
 environment, data locations, the ID counter), `templates.md` (authoring),
-`projects.md` (the project model and what fastf promises), `windows.md`
+`projects.md` (the project model and what fastf promises), `memory.md` (the notes,
+`peek` and the journal as a project's memory, with use cases), `windows.md`
 (install, PATH, the console) and `features.md`, the one generated from the code
 (every command, flag, app key and setting; `tests/feature_map.rs` holds it and
-the other guides to the code, and says how to rewrite it). **When behaviour changes, update the matching
+the other guides to the code, and says how to rewrite it). **The agent skill,
+`skills/fastf/SKILL.md`, ships with the release**: `gh skill install` takes it from
+the latest tag, so before tagging, re-read it against every command this release
+changed (the test catches a removed command or flag, not a changed meaning). **When behaviour changes, update the matching
 `docs/` file, not the README.** A user doc describes the tool as it is today, with
 no release numbers; the history is the release notes. House style: minimal em
 dashes and comma chains in user-facing docs.

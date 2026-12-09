@@ -14,6 +14,19 @@ with the maintainer's AUR SSH key**, because it needs `updpkgsums`/`makepkg`.
 
 ## Routine
 
+**First, move the dependencies, in a PR of their own**, so CI proves them apart
+from the release:
+- `cargo update` moves `Cargo.lock` within what `Cargo.toml` allows, under
+  the MSRV (cargo picks versions that fit `rust-version`).
+- Each `uses:` pin moves to its action's latest release: `gh api
+  repos/<owner>/<action>/releases/latest -q .tag_name`, then `gh api
+  repos/<owner>/<action>/commits/<tag> -q .sha`. The SHA and its `# vX.Y.Z`
+  comment change together, at every place the action is used.
+  `dtolnay/rust-toolchain` has no releases: its pin is the head of its `v1`
+  branch.
+- Read each action's release notes before moving its pin: a pin is a review
+  point, and this is the only one there is.
+
 1. **Bump and write the notes, on a branch.** Set the version in `Cargo.toml`
    and let a build carry it into `Cargo.lock` (CI runs `--locked`, so both go
    in one commit). Write `.github/release-notes/v<version>.md`: the Release
@@ -187,7 +200,8 @@ local package updates and installation smoke tests manually.
 ## Packaging layout
 
 **Every `uses:` is pinned to a full commit SHA** with a `# vX.Y.Z` comment;
-`.github/dependabot.yml` opens the bumps weekly. Do not reintroduce a floating
+the pins move at the start of each release (*Routine*), and no bot opens
+updates (the maintainer turned Dependabot off). Do not reintroduce a floating
 tag or branch (`@v4`, `@master`) — keep the comment in step with the pin when
 one changes. The release toolchain is pinned in `release.yml` only; there is
 deliberately **no `rust-toolchain.toml`**, so the AUR source build and

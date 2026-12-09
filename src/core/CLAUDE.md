@@ -914,8 +914,8 @@ in-place pointer or delete record names is skipped while its
 `PROJECT_INFO.md` carries that record's project id — on R2, an edit's upload
 can land after the move has removed the file.
 In unit tests the index is read only by the thread holding
-`test_env::EnvGuard` (`test_env::holds_guard`), since the environment is the
-process's.
+`test_env::EnvGuard` (`test_env::owns_the_data_dir`), since the environment is
+the process's.
 
 `reconcile_base` and `list_incomplete` never look inside `.fastf-moved-*` or
 `.fastf-deleted-*` for a create to resume. A retired folder no transaction owns is
@@ -1282,5 +1282,7 @@ job's own log takes debug and above through one handle kept open, and rotates
 to `log.1` past 16 MiB; `jobs::prune` also keeps all jobs under 64 MiB, oldest
 first. `util::messages` keeps
 what a person was shown (`messages.log`, JSON lines, a tolerant reader) and
-writes each to the log too. In a `cfg(test)` build the log writes only where
-`FASTF_INSTALL_DIR` is set, so `cargo test` never fills the developer's own.
+writes each to the log too. In a `cfg(test)` build both write only from the
+thread holding `test_env::EnvGuard`, into its sandbox
+(`test_env::owns_the_data_dir`), so `cargo test` never fills the developer's
+own nor writes into a sandbox another test is removing.

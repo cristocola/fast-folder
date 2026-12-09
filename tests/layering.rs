@@ -1056,6 +1056,46 @@ fn the_data_dir_and_the_counter_floor_are_read_as_they_are() {
     }
 }
 
+/// **In a test build the data dir is the guarded thread's own.** A gate
+/// that asks the environment whether a unit test is sandboxed lets every
+/// thread in the binary through while any one test is: a log line from a
+/// test beside it lands in that sandbox, even while it is being removed, and
+/// makes it again in the builder's temporary folder. So `FASTF_INSTALL_DIR`
+/// is read from the environment in two places only, the resolution in
+/// `util::paths` and the gate in `util::test_env`; a child is still handed
+/// it with `.env(`.
+#[test]
+fn a_test_build_asks_the_thread_for_its_data_dir() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let allowed = [
+        src.join("util").join("paths.rs"),
+        src.join("util").join("test_env.rs"),
+    ];
+    let mut offenders = Vec::new();
+    for path in sources("") {
+        if allowed.contains(&path) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (number, line) in text.lines().enumerate() {
+            let code = line.trim();
+            if code.starts_with("//") || !code.contains("\"FASTF_INSTALL_DIR\"") {
+                continue;
+            }
+            if code.contains(".env(") {
+                continue;
+            }
+            offenders.push(format!("{}:{}: {code}", path.display(), number + 1));
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "gate a test build with `#[cfg(test)] if !crate::util::test_env::owns_the_data_dir()`, \
+         which asks whether this thread holds the sandbox, not whether some test does:\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
 /// **`#[serde(flatten)]` is for the one type that is only ever written**
 /// (`fastf show --json`'s, in `src/cli/json.rs`). A flattened field that is
 /// read back turns every unknown key into data and loses the file's own

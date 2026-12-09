@@ -146,10 +146,13 @@ pub fn error(text: impl AsRef<str>) {
 
 /// The data directory's log folder, when there is a data directory.
 pub fn dir() -> Option<PathBuf> {
-    // A unit test that has not sandboxed the data directory must not write
-    // into the developer's own: `cargo test` would fill the real log.
+    // In a unit test only the thread holding the sandbox writes: without one
+    // `cargo test` fills the developer's own log, and a line from a thread
+    // beside the one that holds it lands in that sandbox.
     #[cfg(test)]
-    std::env::var_os("FASTF_INSTALL_DIR")?;
+    if !crate::util::test_env::owns_the_data_dir() {
+        return None;
+    }
     crate::util::paths::try_install_dir()
         .ok()
         .map(|(dir, _)| dir.join("logs"))
@@ -402,6 +405,40 @@ mod tests {
         assert_eq!(events.len(), 15_000);
         assert!(events[0].ends_with("entry 5000"), "{}", events[0]);
         assert!(events[14_999].ends_with("entry 19999"));
+    }
+
+    /// **In a test build only the thread holding the environment guard
+    /// writes into the data dir.** The environment is the whole process's,
+    /// so a line from any other thread — a test running beside this one, a
+    /// thread that outlived its own — lands in this sandbox, even while it is
+    /// being removed, and makes it again in the builder's temporary folder.
+    #[test]
+    fn only_the_thread_holding_the_sandbox_writes_into_it() {
+        let (_guard, sandbox) = crate::util::test_env::EnvGuard::sandbox();
+        std::thread::spawn(|| {
+            info("a line from a thread beside the test");
+            crate::util::diag::warn("a warning from a thread beside the test");
+            crate::util::messages::append(&crate::util::messages::Message::now(
+                crate::util::messages::Level::Info,
+                "test",
+                "a message from a thread beside the test",
+            ));
+        })
+        .join()
+        .unwrap();
+        assert!(
+            !sandbox.path().join("logs").exists(),
+            "a thread that does not hold the sandbox wrote its log"
+        );
+        assert!(
+            !sandbox.path().join("messages.log").exists(),
+            "a thread that does not hold the sandbox wrote its messages"
+        );
+
+        info("a line from the test itself");
+        let log = std::fs::read_to_string(sandbox.path().join("logs").join("fastf.log"))
+            .unwrap_or_default();
+        assert!(log.contains("a line from the test itself"), "{log:?}");
     }
 
     /// Through `shift`, not `rotate`: the lock's file is inherited by a child

@@ -45,6 +45,19 @@ pub fn holds_guard() -> bool {
     HOLDS_GUARD.with(|holds| holds.get())
 }
 
+/// Whether this thread may reach the data dir: it holds the guard, and the
+/// guard has pointed `FASTF_INSTALL_DIR` at a sandbox.
+///
+/// **The one gate every writer into the data dir asks in a test build.**
+/// Asking the environment alone lets every thread in the binary through while
+/// any one test is sandboxed: a line another test writes lands in that
+/// sandbox, even while it is being removed, and makes it again in the
+/// builder's temporary folder. Asking the guard alone lets a guard that sets
+/// only other variables reach the developer's own data dir.
+pub fn owns_the_data_dir() -> bool {
+    holds_guard() && std::env::var_os("FASTF_INSTALL_DIR").is_some()
+}
+
 /// Holds [`ENV_LOCK`] and restores every variable it changed when dropped —
 /// including on unwind, which is the point.
 pub struct EnvGuard {

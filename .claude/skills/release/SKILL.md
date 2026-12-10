@@ -34,7 +34,7 @@ from the release:
    from v3.0.0 on and none for earlier tags; a tag without one publishes the
    generated list alone.
 2. **Get a green PR run on both platforms, merge, and tag that commit.** See
-   *Why the first tag fails* below. Tag `v<version>` **on main** and push the
+   *When CI fails and the local suite passes* below. Tag `v<version>` **on main** and push the
    tag. The Release workflow gates itself: `verify-version` checks the tag
    against `Cargo.toml` *and* that the tagged commit is an ancestor of `main`;
    `gates` runs the whole of `ci.yml`; `build` needs both. It builds
@@ -107,7 +107,7 @@ green rather than a checklist to work through. Each one runs locally:
     env TMPDIR=$D cargo test"
   ```
   **Never run a suite on the desktop's own display**: `env -u DISPLAY -u
-  WAYLAND_DISPLAY` in front of every run here, a subagent's included. The
+  WAYLAND_DISPLAY` in front of every run here, an automated one included. The
   suites start nothing on a display (`tests/CLAUDE.md`), and that is what
   keeps it true while a change to them is being tried.
 - The static musl build is CI's `static musl build` job on every pull request
@@ -122,15 +122,15 @@ green rather than a checklist to work through. Each one runs locally:
   `rm -rf target/doc`: `cargo doc` is incremental and reports a clean run
   without rebuilding, while the runner starts from nothing.
 
-## Why the first tag fails
+## When CI fails and the local suite passes
 
 Because `gates` is the whole of CI, **any CI failure is a failed release**.
-Every release failure this project has had was a *test* failure — never a
-build, the MSI or the AUR packages — and each one was an environment delta that
-does not reproduce on the maintainer's Arch desktop, which is why `cargo test`
-was green when the tag went up. Ten patterns:
+Release runs fail in the tests, not in the builds, the MSI or the packaging.
+The cause is a test that depends on its environment: it passes on a
+developer's desktop and fails on a runner, in an AUR build or in another
+terminal. These are the known causes:
 
-| pattern | platform | nature | how it reads |
+| cause | platform | nature | how it shows |
 |---|---|---|---|
 | an 8.3 short path (`RUNNER~1`) compared to the long one by string | Windows | deterministic | a path assertion failing on two spellings of the same directory |
 | a torn `writeln!` in the tracer under two-core parallelism | Linux | racy | `must not rescan the library`, with a trace count of zero |
@@ -143,32 +143,41 @@ was green when the tag went up. Ten patterns:
 | the builder's temporary folder: a space in its path, or mounted `noexec` | Linux, the AUR `check()` | deterministic on that machine | a fake terminal, shell or editor "never started", `Permission denied` running a script just written, a shell line split at a space |
 | a test looking at a process it started before that process settles | Linux, a slow or memory-limited builder | racy | a use found, but of another kind than expected: a library held `Open` by the loader where `Loaded` was waited for (`holders`) |
 
-Recognising them: a Windows-only failure in a path comparison is almost always
-the first; `traced()` prints the whole trace file beside its count for the
-second, and a zero there with a plausible trace is a torn write rather than a
-missing call; anything in `tests/tui_pty/` that fails once and passes on a rerun
-is the third; anything mentioning a display is the fourth. Fixed instances are
-`33ff114`, `551418d` and `87f2a9f` — read those diffs before writing a new fix
-for the same shape. The sixth is missed for a duller reason: `cargo doc` is not
-part of `cargo test`, so nobody runs it by hand. Mind the quoting —
-`RUSTDOCFLAGS=-D warnings cargo doc` runs `warnings` as a command and reports
-nothing, which looks exactly like a pass. The seventh lives in the lib's own
-test binary, where hundreds of tests share one process: a child another test
-thread forks holds every descriptor open in it until that child execs. CI
-passes it by luck as often as not; run the binary forty times
-(`<binary> --test-threads=16` in a loop; `cargo test --release --lib
---no-run` names the binary, which cargo 1.100 puts under
-`target/release/build/fastf/<hash>/out/`) before a tag that touches a test
-which runs a script it wrote or takes a lock twice. The fixed instance is
-`34455bc`: write the script from another process, and test what runs under a
-lock without the lock. The eighth is what the gate above that runs the suite
-in a terminal that announces everything is for: a test that clears the
-variables its author's terminal sets passes there and on every runner (which
-announces nothing), and fails in every other emulator. The tenth showed only
-in the install lab's 3 GB source build: a test that waits for the first sign
-of a process it started can catch it half-way; wait for the very state the
-test asserts (the holders test of 3.22.0 waits for the mapping, not for any
-use).
+How to recognise them, and the commit that fixed each shape before. Read that
+diff before writing a new fix for the same shape.
+
+- **A short path.** A Windows-only failure in a path comparison is almost
+  always this one (`33ff114`).
+- **A torn trace line.** `traced()` prints the whole trace file beside its
+  count. A count of zero beside a plausible trace is a torn write, not a
+  missing call (`551418d`).
+- **A key before the first frame.** A test in `tests/tui_pty/` that fails once
+  and passes on a rerun is this one (`87f2a9f`).
+- **No display.** Any failure that mentions a display (`33ff114`).
+- **A rustdoc lint.** `cargo doc` is not part of `cargo test`, so only the
+  docs gate sees it. Mind the quoting: `RUSTDOCFLAGS=-D warnings cargo doc`
+  runs `warnings` as a command and reports nothing, which looks exactly like a
+  pass.
+- **A forked child holding a file.** It lives in the lib's own test binary,
+  where hundreds of tests share one process: a child that another test thread
+  forks holds every descriptor open in that process until it execs. A single
+  CI run does not reliably show it. Before a tag that touches a test which runs
+  a script it wrote or takes a lock twice, run the binary forty times
+  (`<binary> --test-threads=16` in a loop; `cargo test --release --lib
+  --no-run` prints its path). The fix in `34455bc` shows the shape: write the
+  script from another process, and test what runs under a lock without the
+  lock.
+- **A terminal that announces itself.** A test that clears only the variables
+  its author's terminal sets passes there and on every runner, which announces
+  nothing, and fails in every other emulator. The gate that runs the suite in
+  a terminal that announces everything is there for this.
+- **The builder's temporary folder.** The clean room and the `noexec` run in
+  *Gates* catch it.
+- **A process looked at before it settles.** It shows on a slow or
+  memory-limited builder, such as a full AUR source build: a test that waits
+  for the first sign of a process it started can catch it half-way. Wait for
+  the exact state the test asserts; the `holders` test waits for the library's
+  mapping, not for any use.
 
 **The step that avoids all of it** is step 2: push the work as a branch, open
 the PR, and let the full matrix run there. `fail-fast: false` on both matrices
@@ -182,11 +191,12 @@ Re-tagging while a release run is going waits for it: the concurrency group
 `check()` is `cargo test --frozen --release` inside a makepkg sandbox — no
 display, and `debug_assertions` off, so the failpoints and the tracer are
 compiled out. That is why the release clippy is a gate. It runs with the
-release profile's LTO off and 16 codegen units, in `target/check`: fat LTO
-with one codegen unit on two dozen test binaries built eight at a time got
-rustc OOM-killed on an 8-thread machine with 3 GB free, which is a desktop busy
-with other things, and the separate target dir keeps build()'s LTO binary,
-the one package() ships, from being rebuilt over. Keep both when editing it.
+release profile's LTO off and 16 codegen units, in `target/check`. Fat LTO with
+one codegen unit, across two dozen test binaries built eight at a time, needs
+more memory than a busy desktop has free (3 GB on an 8-thread machine is not
+enough). The separate target directory keeps the LTO binary that `build()`
+makes, the one `package()` ships, from being rebuilt over. Keep both when
+editing it.
 
 ## Local machine safety boundary
 
@@ -201,7 +211,7 @@ local package updates and installation smoke tests manually.
 
 **Every `uses:` is pinned to a full commit SHA** with a `# vX.Y.Z` comment;
 the pins move at the start of each release (*Routine*), and no bot opens
-updates (the maintainer turned Dependabot off). Do not reintroduce a floating
+updates (Dependabot is off). Do not reintroduce a floating
 tag or branch (`@v4`, `@master`) — keep the comment in step with the pin when
 one changes. The release toolchain is pinned in `release.yml` only; there is
 deliberately **no `rust-toolchain.toml`**, so the AUR source build and
@@ -283,8 +293,7 @@ download), one `[Y/n]` whose default is `/usr/local`; with nobody to ask,
 A `~/.local` install adds the PATH line to the profiles itself rather than
 telling the reader to go and edit one. The exact line is what it looks for, so a
 second run leaves a profile that has it alone and never tells anyone to fix
-PATH by hand, which the old marker-only check did in the very window where
-`fastf` was still "command not found". The desktop entry is rewritten to name
+PATH by hand. The desktop entry is rewritten to name
 the binary by its full path, because a desktop session reads PATH once, at
 login. The `install-script` job in `ci.yml` runs the installer twice and holds
 it to all of this.

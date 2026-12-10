@@ -186,7 +186,7 @@ place where the code is longer or looser than the rest.
   the warning shown only after. The app could ask on a worker as it starts.
 - `util::login_path` is tested against `sh`, bash, zsh and fish only; csh,
   tcsh, nushell, xonsh and elvish either answer the marker script or fall
-  back to fastf's own `PATH`, and nobody has checked which.
+  back to fastf's own `PATH`, and which one each does is untested.
 - From a shell (fastf not leading its session) only the line's first word is
   looked for: `env FOO=1 claude`, or `npm i && code .`, still runs on fastf's
   own `PATH`, which from a shell is the right one.

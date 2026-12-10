@@ -224,9 +224,9 @@ the fix missed.
   verdicts each ask `test_env::owns_the_data_dir()` and do nothing for any
   other thread (`tests/layering.rs`,
   `a_test_build_asks_the_thread_for_its_data_dir`). The environment is the
-  process's: asked there, a test with no sandbox wrote its log lines into
-  whichever test's sandbox was set, while it was being removed too, and CI's
-  clean room found that folder made again in its temporary folder. A new
+  process's: asked there, a test with no sandbox would write its log lines into
+  whichever test's sandbox is set, even while that sandbox is being removed,
+  and make its folder again in the temporary folder after it is gone. A new
   writer into the data dir asks the same gate.
 - **An in-process integration test joins every thread it starts before its
   closure returns.** The lib is built without `cfg(test)` there, so nothing

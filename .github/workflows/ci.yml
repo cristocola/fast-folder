@@ -12,6 +12,9 @@ on:
   # push-only audit never fires for a lockfile nobody has touched. Weekly.
   schedule:
     - cron: "17 6 * * 1"
+  # The same advisory check, started by hand from the Actions tab: when the
+  # weekly run fails to start there is no other way to ask for it.
+  workflow_dispatch:
 
 # Least privilege for every job here: this workflow only ever reads the
 # repository. `release.yml` grants `contents: write` to the one job that
@@ -28,12 +31,12 @@ jobs:
   # Windows-only test cases in `windows_semantics.rs`. Formatting is
   # platform-independent, so it runs once.
   #
-  # Everything but `audit` skips on the weekly schedule: re-running the suite
-  # against an unchanged tree proves nothing, and the advisory database is the
-  # only thing that moved.
+  # Everything but `audit` skips on the weekly schedule and on a run started by
+  # hand: re-running the suite against an unchanged tree proves nothing, and the
+  # advisory database is the only thing that moved.
   lint:
     name: fmt + clippy (${{ matrix.os }})
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -59,7 +62,7 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -82,7 +85,7 @@ jobs:
   # debug job above is what covers crash recovery.
   test-release:
     name: test --release (windows)
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,7 +108,7 @@ jobs:
   # it, after the tag.
   musl:
     name: static musl build
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,7 +129,7 @@ jobs:
   # empty, since the installer's own temporary folder is where it runs.
   test-release-hostile:
     name: test --release (linux, hostile environment)
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -177,7 +180,7 @@ jobs:
   # nothing verified it — the stated MSRV could break with no signal at all.
   msrv:
     name: minimum supported Rust version
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -223,7 +226,7 @@ jobs:
   # Advisories stay with `audit` above.
   deny:
     name: dependency licenses and sources
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -240,7 +243,7 @@ jobs:
   # question and the sudo path need a terminal, so they are not covered here.
   install-script:
     name: Linux installer
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -302,7 +305,7 @@ jobs:
 
   docs:
     name: docs build clean
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       RUSTDOCFLAGS: -D warnings

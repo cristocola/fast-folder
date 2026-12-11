@@ -458,3 +458,17 @@ fn apply_lists_a_folder_once_when_structure_and_files_both_hold_it() {
         "{again}"
     );
 }
+
+/// The pattern `from-folder` writes is the order every other default uses:
+/// the date, the name, then the ID.
+#[test]
+fn from_folder_names_projects_date_name_id() {
+    let sb = Sandbox::new();
+    let src = sb.tmp.path().join("src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("one.txt"), "one").unwrap();
+    sb.ok(&["template", "from-folder", &src.display().to_string(), "gen"]);
+
+    let manifest = fs::read_to_string(sb.install.join("templates/gen/template.yaml")).unwrap();
+    assert!(manifest.contains("{date}_{name}_{id}"), "{manifest}");
+}

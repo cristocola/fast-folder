@@ -292,7 +292,7 @@ fn materialize(
             crate::util::paths::display_path(source)
         ),
         version: "1".to_string(),
-        naming_pattern: "{id}_{date}_{name}".to_string(),
+        naming_pattern: "{date}_{name}_{id}".to_string(),
         id: IdConfig::default(),
         variables: vec![Variable {
             slug: "name".to_string(),

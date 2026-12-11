@@ -396,7 +396,7 @@ A clause fastf cannot read is refused by name rather than answered with an empty
 
 A `*` in a `key=` or `tag:` value may lead, trail, or do both — `Aria*`, `*Grande`, `*rian*` — matched case-insensitively. It is three shapes rather than a glob engine: a `*` in the middle of a value is a literal `*`, and a bare `key=*` means the field is present at all.
 
-Free text is a case-insensitive substring match. Project paths are deliberately excluded from free-text search, so a term that happens to appear in your home directory path never produces phantom matches. On a terminal, the results open in the guided app, the terms already in its search bar — as `fastf recent` does.
+Free text is a case-insensitive substring match. It treats a space, `_` and `-` as one separator just as a name query does, so `fastf search "spring campaign"` finds the `Spring_Campaign` that a transform wrote. Project paths are deliberately excluded from free-text search, so a term that happens to appear in your home directory path never produces phantom matches. On a terminal, the results open in the guided app, the terms already in its search bar — as `fastf recent` does.
 
 ## Machine-readable output
 

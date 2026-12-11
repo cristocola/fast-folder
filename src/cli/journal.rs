@@ -103,7 +103,9 @@ pub fn run(args: JournalArgs) -> Result<()> {
     if let Some(until) = &args.until {
         crate::cli::recent::check_date("--until", until)?;
     }
-    crate::cli::recent::validate_scope(&cfg, args.template.as_deref(), args.base.as_deref())?;
+    let mut args = args;
+    args.base =
+        crate::cli::recent::validate_scope(&cfg, args.template.as_deref(), args.base.as_deref())?;
     let limit = args.limit.unwrap_or(DEFAULT_LIMIT).max(1);
 
     let projects = library::discover(&cfg);

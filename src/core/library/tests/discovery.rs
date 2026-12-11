@@ -668,3 +668,45 @@ fn a_root_base_is_labelled_as_it_reads() {
         "01_PROJECTS"
     );
 }
+
+/// A base named by a person: a path names one, a label spelled as the folder
+/// is comes first, then a label in any case, and a label two bases share (a
+/// base listed twice counts once) is several.
+#[test]
+fn a_named_base_is_one_none_or_several() {
+    use std::path::PathBuf;
+    let bases: Vec<PathBuf> = [
+        "/mnt/a/Projects",
+        "/mnt/b/projects",
+        "/mnt/c/Archive",
+        "/mnt/c/Archive",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    assert_eq!(
+        name_base(&bases, "archive"),
+        NamedBase::One(PathBuf::from("/mnt/c/Archive"))
+    );
+    assert_eq!(
+        name_base(&bases, "/mnt/b/projects/"),
+        NamedBase::One(PathBuf::from("/mnt/b/projects"))
+    );
+    assert_eq!(
+        name_base(&bases, "Projects"),
+        NamedBase::One(PathBuf::from("/mnt/a/Projects")),
+        "an exact spelling names the one folder spelled so"
+    );
+    assert_eq!(
+        name_base(&bases, "projects"),
+        NamedBase::One(PathBuf::from("/mnt/b/projects"))
+    );
+    assert_eq!(
+        name_base(&bases, "PROJECTS"),
+        NamedBase::Several(vec![
+            PathBuf::from("/mnt/a/Projects"),
+            PathBuf::from("/mnt/b/projects")
+        ])
+    );
+    assert_eq!(name_base(&bases, "nowhere"), NamedBase::Nothing);
+}

@@ -74,6 +74,71 @@ pub fn base_label(base: &Path) -> String {
         .unwrap_or_else(|| crate::util::paths::display_path(base))
 }
 
+/// Whether `want` is `base`'s label, **in any case**: the welcome suggests
+/// `~/Projects` and every example in the docs writes `archive`, so a label
+/// is a word to read, not a spelling to match byte for byte.
+pub fn label_matches(base: &Path, want: &str) -> bool {
+    base_label(base).to_lowercase() == want.to_lowercase()
+}
+
+/// What a base named on the command line points at.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NamedBase {
+    One(PathBuf),
+    /// Two or more bases share the label (in any case): fastf does not pick.
+    Several(Vec<PathBuf>),
+    Nothing,
+}
+
+/// The one reading of a base named by a person: a full path (as `fastf paths`
+/// prints it) names exactly one base; otherwise a label spelled as the base's
+/// folder is, and failing that a label in any case. So `~/projects` and
+/// `/mnt/work/Projects` stay `projects` and `Projects`, and `PROJECTS` names
+/// both. A base configured twice is one base. **Several matches are never
+/// resolved by taking the first**: the project would go to whichever volume
+/// happens to be listed first, so the caller refuses and lists them
+/// ([`several_bases_message`]).
+pub fn name_base(bases: &[PathBuf], want: &str) -> NamedBase {
+    let want = want.trim_end_matches(['/', '\\']);
+    if let Some(base) = bases.iter().find(|base| {
+        base.as_path() == Path::new(want) || crate::util::paths::display_path(base) == want
+    }) {
+        return NamedBase::One(base.clone());
+    }
+    let labelled = |matches: &dyn Fn(&Path) -> bool| {
+        let mut found: Vec<PathBuf> = Vec::new();
+        for base in bases.iter().filter(|base| matches(base)) {
+            if !found.contains(base) {
+                found.push(base.clone());
+            }
+        }
+        found
+    };
+    let mut found = labelled(&|base| base_label(base) == want);
+    if found.is_empty() {
+        found = labelled(&|base| label_matches(base, want));
+    }
+    match found.len() {
+        0 => NamedBase::Nothing,
+        1 => NamedBase::One(found.remove(0)),
+        _ => NamedBase::Several(found),
+    }
+}
+
+/// The refusal for [`NamedBase::Several`]: both paths, so the next try can
+/// name the one meant.
+pub fn several_bases_message(want: &str, found: &[PathBuf]) -> String {
+    let list = found
+        .iter()
+        .map(|b| format!("  {}", crate::util::paths::display_path(b)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "'{want}' names {} bases, so fastf does not choose. Name one by its full path:\n{list}",
+        found.len()
+    )
+}
+
 /// When the project was last written: the newer of its `PROJECT_INFO.md`'s
 /// and its folder's modification time, as the fixed-width UTC stamp
 /// `created` uses, so the two sort as text beside each other.

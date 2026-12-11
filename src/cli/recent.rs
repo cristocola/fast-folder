@@ -47,7 +47,8 @@ pub fn run(args: RecentArgs) -> Result<()> {
     if args.limit == Some(0) {
         anyhow::bail!("--limit must be at least 1");
     }
-    validate_filters(&cfg, &args)?;
+    let mut args = args;
+    args.base = validate_filters(&cfg, &args)?;
 
     // Filesystem-as-truth: discover projects from their PROJECT_INFO.md across
     // all bases (cache-accelerated). Already sorted newest-first.
@@ -138,7 +139,7 @@ pub(crate) fn check_date(flag: &str, value: &str) -> Result<()> {
 /// Every message names what was wrong and what the real answers are. A filter
 /// that matches nothing because the library is empty is still a legitimate
 /// empty list — this refuses only what cannot match by construction.
-fn validate_filters(cfg: &Config, args: &RecentArgs) -> Result<()> {
+fn validate_filters(cfg: &Config, args: &RecentArgs) -> Result<Option<String>> {
     if let Some(since) = &args.since {
         check_since(since)?;
     }
@@ -147,12 +148,15 @@ fn validate_filters(cfg: &Config, args: &RecentArgs) -> Result<()> {
 
 /// The two filters that name something the library may not have — a
 /// template, a base — refused by name with the real answers listed. Shared
-/// by `recent` and `journal`, so the sentence is the same whichever asked.
+/// by `recent`, `journal` and `desk`, so the sentence is the same whichever
+/// asked. Answers the base filter to use: the named base's full path, so
+/// every project is then asked about that one base, whatever its label
+/// shares with another's.
 pub(crate) fn validate_scope(
     cfg: &Config,
     template: Option<&str>,
     base: Option<&str>,
-) -> Result<()> {
+) -> Result<Option<String>> {
     if let Some(slug) = template {
         let known = crate::core::template::load_all().unwrap_or_default();
         if !known.iter().any(|t| t.slug == slug) {
@@ -170,20 +174,28 @@ pub(crate) fn validate_scope(
 
     if let Some(want) = base {
         let bases = cfg.effective_bases();
-        if !bases.iter().any(|base| base_matches(base, want)) {
-            let labels: Vec<String> = bases.iter().map(|b| library::base_label(b)).collect();
-            anyhow::bail!(
-                "--base '{want}' is not a configured base{}",
-                if labels.is_empty() {
-                    " — run `fastf config set base-dir <path>`".to_string()
-                } else {
-                    format!(" — try one of: {}", labels.join(", "))
-                }
-            );
+        match library::name_base(&bases, want) {
+            library::NamedBase::One(base) => {
+                return Ok(Some(crate::util::paths::display_path(&base)));
+            }
+            library::NamedBase::Several(found) => {
+                anyhow::bail!("--base {}", library::several_bases_message(want, &found));
+            }
+            library::NamedBase::Nothing => {
+                let labels: Vec<String> = bases.iter().map(|b| library::base_label(b)).collect();
+                anyhow::bail!(
+                    "--base '{want}' is not a configured base{}",
+                    if labels.is_empty() {
+                        " — run `fastf config set base-dir <path>`".to_string()
+                    } else {
+                        format!(" — try one of: {}", labels.join(", "))
+                    }
+                );
+            }
         }
     }
 
-    Ok(())
+    Ok(None)
 }
 
 pub(crate) fn filter_projects<'a>(
@@ -226,9 +238,11 @@ pub(crate) fn filter_projects<'a>(
     filtered
 }
 
-/// A base named on the command line: its short label, as every list prints it,
-/// or its full path, as `fastf paths` prints it. The same rule
-/// `fastf move <query> [base]` already takes, so one spelling works everywhere.
+/// A base named on the command line: its short label, as every list prints it
+/// (in any case), or its full path, as `fastf paths` prints it. The commands
+/// resolve the name once (`validate_scope`, [`library::name_base`]) and filter
+/// by the full path it answers, so a label two bases share never matches
+/// both.
 ///
 /// **Takes the base itself, not a project in it**, because the same question is
 /// asked twice: once of every project while filtering, and once of the
@@ -238,7 +252,7 @@ pub(crate) fn filter_projects<'a>(
 /// rule would drift.
 pub fn base_matches(base: &std::path::Path, want: &str) -> bool {
     let want = want.trim_end_matches(['/', '\\']);
-    library::base_label(base) == want
+    library::label_matches(base, want)
         || base == std::path::Path::new(want)
         || crate::util::paths::display_path(base) == want
 }

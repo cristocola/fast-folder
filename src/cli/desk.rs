@@ -106,7 +106,9 @@ pub fn run(args: DeskArgs) -> Result<()> {
     if crate::cli::terminal::hand_off_to_a_terminal(&cfg, args.plain || args.json) {
         return Ok(());
     }
-    crate::cli::recent::validate_scope(&cfg, args.template.as_deref(), args.base.as_deref())?;
+    let mut args = args;
+    args.base =
+        crate::cli::recent::validate_scope(&cfg, args.template.as_deref(), args.base.as_deref())?;
     let order = match &args.order {
         None => Order::default(),
         Some(word) => Order::parse(word).ok_or_else(|| {

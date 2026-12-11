@@ -665,3 +665,94 @@ fn every_verb_works_where_windows_cannot_name_the_volume() {
     walking(&["delete", "ID0001", "--yes"]);
     assert!(!cloud.join("renamed").exists(), "the delete must land");
 }
+
+/// A base is named by its label as every list prints it, and the docs write
+/// that label in lower case (`fastf recent --base archive`) for a folder the
+/// welcome names `Archive`. One match in any case is the base; no command may
+/// refuse what its own documentation shows.
+#[test]
+fn a_base_label_is_read_without_regard_to_case() {
+    let sb = Sandbox::new();
+    let archive = sb.with_bases(&["Archive"]).remove(0);
+    sb.plant_project(&sb.base, "proj", "ID0001");
+    sb.plant_project(&archive, "old", "ID0002");
+
+    let shown = sb.ok(&["recent", "--plain", "--base", "archive"]);
+    assert!(
+        shown.contains("ID0002") && !shown.contains("ID0001"),
+        "{shown}"
+    );
+    let shown = sb.ok(&["recent", "--plain", "--base", "ARCHIVE"]);
+    assert!(
+        shown.contains("ID0002") && !shown.contains("ID0001"),
+        "{shown}"
+    );
+    sb.ok(&["journal", "--base", "archive"]);
+
+    sb.ok(&["move", "ID0001", "archive", "--yes"]);
+    assert!(
+        archive.join("proj").is_dir(),
+        "`move ID0001 archive` must land in the Archive base"
+    );
+}
+
+/// Two bases that share a label are not a choice fastf makes for the user:
+/// the first one listed would take the project (or answer the `--base`
+/// filter) without a word. It refuses and lists the paths, and the full path
+/// still names one of them. A label spelled as one folder is spelled names
+/// that folder even beside another that differs only in case, as it always
+/// did, and the filter then lists that base's projects alone.
+#[test]
+fn a_label_shared_by_two_bases_is_refused_with_both_paths() {
+    let sb = Sandbox::new();
+    let bases = sb.with_bases(&["a/Projects", "b/projects", "c/Projects", "Elsewhere"]);
+    // The last two parts, as fastf prints a base: the test builds `a/Projects`
+    // and Windows prints `a\Projects`.
+    let shown = |p: &std::path::Path| {
+        let parent = p.parent().and_then(|q| q.file_name()).unwrap();
+        format!(
+            "{}{}{}",
+            parent.to_string_lossy(),
+            std::path::MAIN_SEPARATOR,
+            p.file_name().unwrap().to_string_lossy()
+        )
+    };
+    sb.plant_project(&sb.base, "proj", "ID0001");
+    sb.plant_project(&bases[0], "in_a", "ID0002");
+    sb.plant_project(&bases[1], "in_b", "ID0003");
+
+    let err = sb.fails(&["move", "ID0001", "Projects", "--yes"]);
+    assert!(
+        err.contains(&shown(&bases[0]))
+            && err.contains(&shown(&bases[2]))
+            && !err.contains(&shown(&bases[1]))
+            && !err.contains("Elsewhere"),
+        "{err}"
+    );
+    assert!(sb.base.join("proj").is_dir(), "nothing may have moved");
+    let err = sb.fails(&["move", "ID0001", "PROJECTS", "--yes"]);
+    assert!(
+        err.contains(&shown(&bases[0]))
+            && err.contains(&shown(&bases[1]))
+            && err.contains(&shown(&bases[2])),
+        "a spelling no folder has matches all three in any case: {err}"
+    );
+    let err = sb.fails(&["recent", "--plain", "--base", "Projects"]);
+    assert!(
+        err.contains(&shown(&bases[0])) && err.contains(&shown(&bases[2])),
+        "{err}"
+    );
+
+    let listed = sb.ok(&["recent", "--plain", "--base", "projects"]);
+    assert!(
+        listed.contains("ID0003") && !listed.contains("ID0002"),
+        "the base spelled `projects` alone: {listed}"
+    );
+    sb.ok(&["move", "ID0001", "projects", "--yes"]);
+    assert!(
+        bases[1].join("proj").is_dir(),
+        "an exact spelling names one"
+    );
+    sb.ok(&["move", "ID0001", &bases[2].display().to_string(), "--yes"]);
+    assert!(bases[2].join("proj").is_dir(), "a full path names one");
+}

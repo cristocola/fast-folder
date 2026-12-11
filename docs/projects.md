@@ -609,9 +609,9 @@ began is kept, and named.
 something as gone only when the filesystem says "nothing there"; a mount that
 answers with an error — dropped, restarting, not answering — says nothing, and
 the record waits for it. Reconcile then reports the move as **waiting for a
-base to answer**, changes nothing, and finishes it once the base is back; an
-unplugged drive is waiting too, never something you have to look at. fastf
-also keeps a small index of every record in its data folder, so a record in a
+base to answer**, changes nothing, and finishes it once the base is back. A
+record kept on a drive that is unplugged goes away with the drive and is listed
+again once the drive is back. fastf also keeps a small index of every record in its data folder, so a record in a
 base you have since removed from `bases`, or beside a `copy-to` destination, is
 still found and finished.
 

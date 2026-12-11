@@ -191,3 +191,68 @@ fn open_and_term_refuse_without_a_display() {
         );
     }
 }
+
+/// **A script is told every variable it left out at once**, each with the
+/// flag that supplies it, and only an optional one is offered `--slug=` for an
+/// empty value: a required variable refuses an empty one, so the hint would
+/// send the script into the next error.
+#[test]
+fn a_script_is_told_every_missing_variable_at_once() {
+    let sb = Sandbox::new();
+    let dir = sb.install.join("templates").join("trio");
+    fs::create_dir_all(dir.join("files")).unwrap();
+    fs::write(
+        dir.join("template.yaml"),
+        "name: Trio\nslug: trio\nnaming_pattern: \"{id}_{client}_{project}\"\n\
+         id:\n  prefix: T\n  digits: 4\n\
+         variables:\n\
+         \x20 - slug: client\n    label: Client Name\n    type: text\n    required: true\n    transform: none\n\
+         \x20 - slug: project\n    label: Project Title\n    type: text\n    required: true\n    transform: none\n\
+         \x20 - slug: tier\n    label: Engagement Type\n    type: select\n    options: [\"Client\", \"Internal\"]\n    default: \"Client\"\n",
+    )
+    .unwrap();
+    fs::write(dir.join("files/README.md"), "# {project}\n").unwrap();
+
+    let err = sb.fails_headless(&["new", "trio", "--yes"]);
+    for expected in [
+        "3 variables were not supplied",
+        "Client Name",
+        "--client=<value>",
+        "Project Title",
+        "--project=<value>",
+        "Engagement Type",
+        "--tier=<value>",
+        "--tier= for an empty value",
+    ] {
+        assert!(err.contains(expected), "missing {expected:?} in:\n{err}");
+    }
+    assert!(
+        !err.contains("--client= ") && !err.contains("--project= "),
+        "a required variable is not offered an empty value:\n{err}"
+    );
+
+    // One left: the sentence about that one, with the hint only if it may be
+    // empty.
+    let err = sb.fails_headless(&["new", "trio", "--client=a", "--tier=Internal", "--yes"]);
+    assert!(
+        err.contains("'Project Title' was not supplied") && !err.contains("empty value"),
+        "{err}"
+    );
+    let err = sb.fails_headless(&["new", "trio", "--client=a", "--project=b", "--yes"]);
+    assert!(
+        err.contains("'Engagement Type' was not supplied")
+            && err.contains("--tier= for an empty value"),
+        "{err}"
+    );
+
+    // What the hint says works: an optional variable given empty creates.
+    let out = sb.run_headless(&[
+        "new",
+        "trio",
+        "--client=a",
+        "--project=b",
+        "--tier=",
+        "--yes",
+    ]);
+    assert!(out.status.success(), "{out:?}");
+}

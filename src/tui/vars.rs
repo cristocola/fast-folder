@@ -7,7 +7,7 @@
 use anyhow::{Result, bail};
 use std::collections::HashMap;
 
-use crate::core::template::{Template, VarType};
+use crate::core::template::{Template, VarType, Variable};
 use crate::core::vars::validated_raw_values;
 use crate::tui::prompt::{self, TextOpts};
 
@@ -20,26 +20,25 @@ pub fn collect_vars(
 ) -> Result<Option<HashMap<String, String>>> {
     let mut result = HashMap::new();
 
+    // Without a terminal a prompt can only fail, and a bare "not a terminal"
+    // tells a script author nothing about what to do. Name every variable
+    // that is missing at once, or the script's author meets them one failed
+    // run at a time.
+    if !crate::util::tty::prompt_available() {
+        let missing: Vec<&Variable> = tmpl
+            .variables
+            .iter()
+            .filter(|var| !cli_vars.contains_key(&var.slug))
+            .collect();
+        if !missing.is_empty() {
+            anyhow::bail!("{}", missing_message(tmpl, &missing));
+        }
+    }
+
     for var in &tmpl.variables {
         if let Some(val) = cli_vars.get(&var.slug) {
             result.insert(var.slug.clone(), val.clone());
             continue;
-        }
-
-        // Without a terminal the prompt below can only fail, and a bare "not a
-        // terminal" tells a script author nothing about what to do. Name the
-        // variable that is missing and the flag that supplies it. (Optional
-        // variables need `--slug=` too — the prompt runs for them as well.)
-        if !crate::util::tty::prompt_available() {
-            anyhow::bail!(
-                "no terminal to prompt on, and '{}' was not supplied.\n  \
-                 Pass it as a flag: --{}=<value>   (use --{}= for an empty value)\n  \
-                 Every variable of template '{}' must be given this way in a script.",
-                var.label,
-                var.slug,
-                var.slug,
-                tmpl.slug
-            );
         }
 
         let value = match var.var_type {
@@ -82,4 +81,48 @@ pub fn collect_vars(
     }
 
     validated_raw_values(tmpl, &result).map(Some)
+}
+
+/// What a script is told when variables were not given and nothing can ask:
+/// each one with the flag that supplies it. Only an optional variable may be
+/// given empty (`--slug=`); a required one is refused when empty, so it is
+/// not offered that.
+fn missing_message(tmpl: &Template, missing: &[&Variable]) -> String {
+    let flag = |var: &Variable| {
+        let flag = format!("--{}=<value>", var.slug);
+        if var.required {
+            flag
+        } else {
+            format!("{flag}   (--{}= for an empty value)", var.slug)
+        }
+    };
+    let rule = format!(
+        "Every variable of template '{}' must be given this way in a script.",
+        tmpl.slug
+    );
+    match missing {
+        [var] => format!(
+            "no terminal to prompt on, and '{}' was not supplied.\n  \
+             Pass it as a flag: {}\n  {rule}",
+            var.label,
+            flag(var)
+        ),
+        _ => {
+            let width = missing
+                .iter()
+                .map(|var| var.label.chars().count())
+                .max()
+                .unwrap_or(0);
+            let lines: Vec<String> = missing
+                .iter()
+                .map(|var| format!("    {:<width$}  {}", var.label, flag(var)))
+                .collect();
+            format!(
+                "no terminal to prompt on, and {} variables were not supplied.\n  \
+                 Pass them as flags:\n{}\n  {rule}",
+                missing.len(),
+                lines.join("\n")
+            )
+        }
+    }
 }

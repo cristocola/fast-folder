@@ -80,10 +80,10 @@ pub fn resolve_matches(cfg: &Config, query: &str) -> Resolution {
     }
     // 4. Name substring (case-insensitive, any separator for any other).
     if matches.is_empty() {
-        let q = loose_name(query);
+        let q = crate::core::naming::loose_name(query);
         matches = projects
             .iter()
-            .filter(|p| loose_name(&p.name).contains(&q))
+            .filter(|p| crate::core::naming::loose_name(&p.name).contains(&q))
             .collect();
     }
 
@@ -240,16 +240,6 @@ fn whole_path(query: &str) -> Result<PathBuf> {
             .join(query)
     };
     Ok(paths::lexically_normal(&path))
-}
-
-/// A name as a query compares it: lowercase, with a space, `_` or `-` all the
-/// same separator — a transform wrote `Cloud_One` for the `Cloud One` that was
-/// typed, and typing it again has to find it.
-fn loose_name(text: &str) -> String {
-    text.to_lowercase()
-        .chars()
-        .map(|c| if c == ' ' || c == '-' { '_' } else { c })
-        .collect()
 }
 
 /// An all-ASCII-digits query as a number, or `None` when it is not one — which

@@ -151,6 +151,16 @@ fn is_name_separator(c: char) -> bool {
     NAME_SEPARATORS.contains(&c)
 }
 
+/// A name as a query compares it: lowercase, with a space, `_` or `-` all the
+/// same separator. A transform writes `Cloud_One` for the `Cloud One` that was
+/// typed, and typing it again has to find it, by name and in free text alike.
+pub fn loose_name(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| if c == ' ' || c == '-' { '_' } else { c })
+        .collect()
+}
+
 /// Interpolate a *name* — identical to [`interpolate`], then tidy the separators
 /// an empty variable leaves behind. Use this for folder and file *names*, never
 /// for file contents.

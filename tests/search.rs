@@ -254,6 +254,63 @@ tags:
     });
 }
 
+/// Free text finds a project by the words its name was typed with. A transform
+/// writes `Spring_Campaign` for the `spring campaign` somebody typed, so a
+/// quoted phrase, one term with a space in it, has to read a space, `_` and `-`
+/// as the same separator, the way a name query does.
+#[test]
+fn a_quoted_phrase_finds_the_name_it_was_typed_as() {
+    sandboxed(|install| {
+        let yaml = r#"name: Phrase
+slug: phrase
+naming_pattern: "{id}_{title}"
+id:
+  prefix: P
+  digits: 3
+variables:
+  - slug: title
+    label: Title
+    type: text
+    required: true
+    transform: title_underscore
+"#;
+        write_template(install, "phrase", yaml);
+
+        let mut cfg = Config::default();
+        cfg.base_dir = install.join("projects").display().to_string();
+        fs::create_dir_all(&cfg.base_dir).unwrap();
+
+        let tmpl = template::find_by_slug("phrase").unwrap();
+        let mut vars = HashMap::new();
+        vars.insert("title".to_string(), "spring campaign".to_string());
+        let counters = Counters::load().unwrap();
+        let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
+        let mut counters = counters;
+        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        let meta = project_info::read_metadata(&plan.root_path)
+            .unwrap()
+            .unwrap();
+        assert!(plan.folder_name.contains("Spring_Campaign"));
+
+        for typed in [
+            "spring campaign",
+            "Spring Campaign",
+            "spring-campaign",
+            "spring_campaign",
+        ] {
+            assert!(
+                query::evaluate(&query::parse(&[typed.to_string()]), &meta),
+                "the phrase {typed:?} should find {}",
+                plan.folder_name
+            );
+        }
+        assert!(
+            !query::evaluate(&query::parse(&["autumn campaign".to_string()]), &meta),
+            "the other words still have to be there"
+        );
+    });
+}
+
 /// Every template in `examples/templates/` must parse, validate **and plan** —
 /// it is the public gallery users copy from, so a broken one is very visible.
 ///

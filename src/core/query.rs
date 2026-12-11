@@ -19,6 +19,7 @@
 //! "default" fallthrough, so `fastf search ariana` works without remembering
 //! the explicit grammar.
 
+use crate::core::naming::loose_name;
 use crate::core::project_info::Metadata;
 
 // ---------------------------------------------------------------------------
@@ -249,20 +250,18 @@ fn eval_one(pred: &Predicate, meta: &Metadata) -> bool {
         }
 
         Predicate::Free(needle) => {
-            let needle = needle.to_ascii_lowercase();
+            // Compared as a name query compares: a quoted `spring campaign`
+            // has to find the `Spring_Campaign` a transform wrote.
+            let needle = loose_name(needle);
             // Check tags first — usually the smallest set.
-            if meta
-                .tags
-                .iter()
-                .any(|t| t.to_ascii_lowercase().contains(&needle))
-            {
+            if meta.tags.iter().any(|t| loose_name(t).contains(&needle)) {
                 return true;
             }
             // All variable values
             if meta
                 .variables
                 .values()
-                .any(|v| v.to_ascii_lowercase().contains(&needle))
+                .any(|v| loose_name(v).contains(&needle))
             {
                 return true;
             }
@@ -275,7 +274,7 @@ fn eval_one(pred: &Predicate, meta: &Metadata) -> bool {
                 meta.template_name.as_str(),
                 meta.id.as_str(),
             ] {
-                if field.to_ascii_lowercase().contains(&needle) {
+                if loose_name(field).contains(&needle) {
                     return true;
                 }
             }

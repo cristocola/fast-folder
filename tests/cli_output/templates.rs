@@ -445,12 +445,14 @@ fn apply_lists_a_folder_once_when_structure_and_files_both_hold_it() {
             .filter(|line| line.trim_end().ends_with(what))
             .count()
     };
-    assert_eq!(listed("crate-old/src", &planned), 1, "{planned}");
+    // As the platform prints it: `crate-old\src` on Windows.
+    let src = format!("crate-old{}src", std::path::MAIN_SEPARATOR);
+    assert_eq!(listed(&src, &planned), 1, "{planned}");
     assert!(planned.contains("Summary: 3 to create"), "{planned}");
 
     sb.ok(&["apply", "crate", &target, "--yes"]);
     let again = sb.ok(&["apply", "crate", &target, "--dry-run"]);
-    assert_eq!(listed("crate-old/src", &again), 1, "{again}");
+    assert_eq!(listed(&src, &again), 1, "{again}");
     assert!(
         again.contains("0 to create") && again.contains("3 already present"),
         "{again}"

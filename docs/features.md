@@ -19,7 +19,7 @@ Create a new project from a template
 - `--base-dir <BASE_DIR>` — Override the base directory for this project only (ignores config base-dir)
 - `--no-preview` — Suppress file-content previews in the dry-run / confirm output
 - `--no-post` — Skip post-create actions (git init / reveal / editor / custom commands)
-- `-y`, `--yes` — Create without asking for confirmation and without offering to open the folder afterwards (for scripts). The preview is still printed; --no-preview hides it
+- `-y`, `--yes` — Create without asking for confirmation and without offering to open the folder afterwards (for scripts). The preview is still printed
 - `--description <TEXT>` — One line saying what the project is, shown in every list (change it later with 'fastf desc')
 
 ### `fastf template`

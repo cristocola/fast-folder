@@ -84,7 +84,7 @@ enum Commands {
         no_post: bool,
 
         /// Create without asking for confirmation and without offering to open the folder
-        /// afterwards (for scripts). The preview is still printed; --no-preview hides it
+        /// afterwards (for scripts). The preview is still printed
         #[arg(short = 'y', long)]
         yes: bool,
 

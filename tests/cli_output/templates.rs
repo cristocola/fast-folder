@@ -473,6 +473,29 @@ fn from_folder_names_projects_date_name_id() {
     assert!(manifest.contains("{date}_{name}_{id}"), "{manifest}");
 }
 
+/// `template show` prints the `post_create` block a template carries, since a
+/// create runs it in place of the one in `config.toml`.
+#[test]
+fn template_show_prints_the_post_create_block() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+    let manifest = sb.install.join("templates/race/template.yaml");
+    let mut text = fs::read_to_string(&manifest).unwrap();
+    text.push_str("post_create:\n  git_init: true\n  commands:\n    - touch .gitkeep\n");
+    fs::write(&manifest, text).unwrap();
+
+    let shown = sb.ok(&["template", "show", "race"]);
+    assert!(
+        shown.contains("Post-create") && shown.contains("• git_init"),
+        "{shown}"
+    );
+    assert!(shown.contains("• command: touch .gitkeep"), "{shown}");
+    assert!(
+        !shown.contains("• reveal"),
+        "only what is switched on: {shown}"
+    );
+}
+
 /// A templates folder whose name is not a slug is refused by that name: the
 /// manifest's own `slug:` was fine, and the old message blamed neither.
 #[test]

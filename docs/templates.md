@@ -143,8 +143,9 @@ Two variable types exist: `text` (free input) and `select` (pick from a list, wi
 
 `{id}` on `fastf apply` comes from the target's `PROJECT_INFO.md`, so applying a template to a project stamps that project's number. A folder fastf holds no metadata for has no number to give, and `apply` leaves the token as written rather than inventing one — it says so once when it happens, and `fastf register` is what gives a folder a number.
 
-Two interpolation rules are worth knowing:
+Three interpolation rules are worth knowing:
 
+- A placeholder is filled wherever it stands, also right after a `{` of the file's own language, as in `fn main() { println!("{name}"); }`. A placeholder written doubled, such as `{{name}}`, is left exactly as written, because Mustache, Jinja and format strings use that form themselves.
 - In file **content**, `__` sequences are preserved exactly, so Python's `__init__` and `__version__` survive.
 - In folder and file **names**, an empty optional variable takes its leftover separator with it, so you never get a dangling `_` or `-`. This works across mixed separators: with `{user}_{artist}-{title}` and no artist you get `french-Seeping`, not `french_-Seeping`. Single separators are never touched, so a `{date}` keeps its hyphens.
 

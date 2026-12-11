@@ -2,7 +2,7 @@
 name = "{name}"
 version = "0.1.0"
 requires-python = ">={python_version}"
-authors = [{{name = "{author}"}}]
+authors = [{name = "{author}"}]
 description = ""
 readme = "README.md"
 

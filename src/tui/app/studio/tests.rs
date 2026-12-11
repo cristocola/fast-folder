@@ -206,6 +206,11 @@ fn tokens_are_read_out_of_a_pattern_without_a_regex() {
     assert!(tokens_in("no tokens here").is_empty());
     assert!(tokens_in("{unclosed").is_empty(), "a brace is not a token");
     assert!(tokens_in("{}").is_empty(), "and neither is an empty pair");
+    assert_eq!(
+        tokens_in("{date}_{x {name}"),
+        vec!["date", "name"],
+        "only the last brace before a closing one opens a token"
+    );
 }
 
 /// An edit must not let the title rewrite the slug: the slug is the

@@ -315,6 +315,28 @@ pub fn todo_text_of(line: &str) -> String {
     rest.trim_end().to_string()
 }
 
+/// A todo typed on the add line without the list marker a checklist is copied
+/// with: `- [ ] `, `- [x] `, `- ` or `* `. What it leaves is the words alone,
+/// so a line that was only a marker is empty.
+pub fn without_list_marker(typed: &str) -> &str {
+    let mut rest = typed.trim();
+    for marker in ["- ", "* "] {
+        if let Some(after) = rest.strip_prefix(marker) {
+            rest = after.trim_start();
+            break;
+        }
+    }
+    if rest.len() != typed.trim().len() {
+        for bracket in ["[ ]", "[x]", "[X]"] {
+            if let Some(after) = rest.strip_prefix(bracket) {
+                rest = after.trim_start();
+                break;
+            }
+        }
+    }
+    rest.trim_end()
+}
+
 /// The list's `###` labels as the file has them — or, for a detail that
 /// carries only its todos, the labels they name, one where the phase changes.
 pub fn labels_of(detail: &ProjectDetail) -> Vec<crate::core::body::PhaseLabel> {
@@ -1036,6 +1058,10 @@ pub enum EditTarget {
         queued: Vec<String>,
         closing: bool,
         landed: bool,
+        /// Todos written in the run of writes now going out, a run being
+        /// writes that follow each other with no gap: the status counts the
+        /// run, not the last write.
+        run: usize,
     },
     /// The line a new phase is named on, where its heading will be written.
     /// Enter turns it into the line its todos are typed on (`NewTodo`, in

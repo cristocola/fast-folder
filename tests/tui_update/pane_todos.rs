@@ -543,6 +543,71 @@ fn a_pasted_list_becomes_one_todo_per_line() {
     }
 }
 
+/// **A checklist that reaches the add line as keys lands clean.** A terminal
+/// without bracketed paste can deliver a pasted line a key at a time, below
+/// the burst that is read as a paste, and Enter then adds it as typed: its
+/// `- [ ]` or `* ` is not a todo's words. A todo that is only a marker is an
+/// empty one. (`[x]` is added open: an add always writes an open todo.)
+#[test]
+fn a_checklist_line_typed_in_loses_its_marker() {
+    let mut app = editing_fixture();
+    go_to(&mut app, |row| matches!(row, PaneRow::AddTodo));
+    press(&mut app, Key::ch('+'));
+    for (typed, kept) in [
+        ("- [ ] raw one", "raw one"),
+        ("- [x] raw two", "raw two"),
+        ("* raw three", "raw three"),
+        ("- raw four", "raw four"),
+        ("3. keep the number", "3. keep the number"),
+    ] {
+        type_text(&mut app, typed);
+        let effects = press(&mut app, Key::plain(KeyCode::Enter));
+        assert!(
+            matches!(sent(&effects), Some(Action::AddTodos { texts, .. }) if texts == &[kept]),
+            "{typed:?} is added as {kept:?}: {effects:?}"
+        );
+        added(&mut app, 1);
+    }
+    type_text(&mut app, "- [ ] ");
+    press(&mut app, Key::plain(KeyCode::Enter));
+    assert!(app.pane_edit.is_none(), "a bare marker is an empty line");
+}
+
+/// **The status counts the run, not its last write.** Three Enters typed
+/// faster than a write lands go out as one write and then one of two; the
+/// status said "2 todos added." for three. A todo added alone still says
+/// "Todo added.".
+#[test]
+fn the_status_counts_every_todo_of_a_run_of_adds() {
+    let mut app = editing_fixture();
+    go_to(&mut app, |row| matches!(row, PaneRow::AddTodo));
+    press(&mut app, Key::ch('+'));
+    type_text(&mut app, "one");
+    press(&mut app, Key::plain(KeyCode::Enter));
+    for word in ["two", "three"] {
+        type_text(&mut app, word);
+        press(&mut app, Key::plain(KeyCode::Enter));
+    }
+    // The first write lands and the other two go as one write.
+    done_ok(&mut app, "Todo added.");
+    done_ok(&mut app, "2 todos added.");
+    assert!(
+        app.status.text.ends_with("3 todos added."),
+        "{}",
+        app.status.text
+    );
+
+    // A later todo, alone, is a run of its own.
+    type_text(&mut app, "four");
+    press(&mut app, Key::plain(KeyCode::Enter));
+    done_ok(&mut app, "Todo added.");
+    assert!(
+        app.status.text.ends_with("Todo added."),
+        "{}",
+        app.status.text
+    );
+}
+
 /// The pane's bar on a todo says what each key does there: Enter ticks, F2
 /// edits, `+` adds — and on the add line, Enter adds and Esc is done.
 #[test]

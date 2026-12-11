@@ -11,7 +11,7 @@ Both are self-contained. `fastf.exe` is a single file that uses nothing beyond W
 
 ## Option 1: MSI installer (recommended)
 
-1. Download the `.msi` from the releases page and run it. A standard setup wizard walks you through the license and the install folder.
+1. Download the `.msi` from the releases page and run it. The installer is not signed yet, so Windows does not know its publisher, and the first screen reads "Windows protected your PC" with only **Don't run** on it. Click **More info**, then **Run anyway**. A standard setup wizard then walks you through the license and the install folder.
 2. Launch **Fast Folder** from the Start Menu. It opens the guided app in a console window. On the first launch it asks where your projects should live, suggesting `C:\Users\<you>\Projects`, and creates that folder for you.
 3. For the CLI, open a **new** terminal (PowerShell or cmd). PATH changes only apply to terminals started after the install. Verify:
 
@@ -25,7 +25,7 @@ Upgrading is just running a newer MSI. Uninstall from Windows Settings > Apps li
 
 ## Option 2: portable zip
 
-1. Download and extract the `.zip`. Inside is a folder containing `fastf.exe`.
+1. Download and extract the `.zip`. Inside is a folder containing `fastf.exe`. The first run shows the same "Windows protected your PC" screen. Click **More info**, then **Run anyway**.
 2. Move the folder somewhere permanent, for example `C:\Tools\fastf`.
 3. Add that folder to your PATH. Two ways:
 
@@ -48,6 +48,25 @@ Upgrading is just running a newer MSI. Uninstall from Windows Settings > Apps li
 ```
 
 Open a new terminal afterwards.
+
+## Tab completion in PowerShell
+
+`fastf completions powershell` prints the completion script. To load it in every PowerShell window, add this line to your profile. The command `notepad $PROFILE` opens the profile, and `New-Item -Force $PROFILE` creates it first when it does not exist yet.
+
+```powershell
+fastf completions powershell | Out-String | Invoke-Expression
+```
+
+PowerShell loads a profile only when its execution policy allows local scripts. `RemoteSigned` does, and `Get-ExecutionPolicy` shows yours. The MSI installs no completion script, so this line is the way for an MSI install.
+
+The portable zip also carries the same script as `completions\_fastf.ps1`. A zip downloaded in a browser marks its files as coming from the internet, and PowerShell then refuses to run that file with the message that it is not digitally signed. Unblock it once and load it:
+
+```powershell
+Unblock-File .\completions\_fastf.ps1
+. .\completions\_fastf.ps1
+```
+
+Extracting with Explorer's **Extract All** passes the mark on to every file. The profile line above needs no file and no unblocking.
 
 ## Where your data lives
 

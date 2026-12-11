@@ -304,8 +304,7 @@ pub static PAGES: &[Page] = &[
             Block::Blank,
             Block::Para(
                 "A variable the pattern never uses is the expensive one: the question is asked, \
-                 the answer is recorded, and every project from the template still comes out with \
-                 the same folder name.",
+                 the answer is recorded, and the folder name never shows it.",
             ),
             Block::Blank,
             Block::Aside(
@@ -420,9 +419,9 @@ pub static PAGES: &[Page] = &[
             Block::Head("1. Metadata"),
             Block::Para("Open Metadata and fill in three of the four lines:"),
             Block::Code(&[
-                "Name             Music Video",
-                "Slug             music-video",
-                "Naming pattern   {date}_{artist}_{title}_{id}",
+                "Name             My Music Video",
+                "Slug             my-music-video",
+                "Naming pattern   {date}_{kind}_{artist}_{title}_{id}",
             ]),
             Block::Blank,
             Block::Aside(
@@ -480,8 +479,8 @@ pub static PAGES: &[Page] = &[
             Block::Blank,
             Block::Para(
                 "That is a working template. Make a project from it and fastf asks your three \
-                 questions, then writes the folder, the four subfolders and the shot list with \
-                 the artist's name already in it.",
+                 questions, then writes the folder named by your pattern, the folders from step \
+                 4 inside it and the shot list with the title and the artist already in it.",
             ),
         ],
     },
@@ -494,8 +493,8 @@ pub static PAGES: &[Page] = &[
             ),
             Block::Blank,
             Block::Code(&[
-                "templates/music-video/template.yaml",
-                "templates/music-video/files/SHOTLIST.md",
+                "templates/my-music-video/template.yaml",
+                "templates/my-music-video/files/SHOTLIST.md",
             ]),
             Block::Blank,
             Block::Head("Changing it later"),

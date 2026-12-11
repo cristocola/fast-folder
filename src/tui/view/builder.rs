@@ -398,7 +398,7 @@ fn render_sections(
                 // A pattern that ignores the template's own variables is
                 // marked where it can be seen without walking the list — the
                 // mistake costs a whole first template, and every project made
-                // from one gets the same folder name.
+                // from one gets a folder name that leaves the answer out.
                 Row::Section(Section::Metadata)
                     if crate::tui::app::studio::pattern_warning(&builder.template).is_some() =>
                 {

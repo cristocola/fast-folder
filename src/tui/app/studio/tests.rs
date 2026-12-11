@@ -171,12 +171,38 @@ fn a_pattern_that_ignores_its_variables_is_named_as_the_problem_it_is() {
     assert!(warning.contains("{artist}"), "{warning}");
     assert!(warning.contains("{title}"), "{warning}");
     assert!(
-        warning.contains("same folder name"),
+        warning.contains("will not show in the folder name"),
         "it says what goes wrong, not just what is missing: {warning}"
     );
 
     template.naming_pattern = "{date}_{artist}_{title}_{id}".to_string();
     assert_eq!(pattern_warning(&template), None, "now every one is used");
+}
+
+/// The warning says only what is true of the pattern it is shown for. A
+/// pattern with other variables in it makes folder names that differ, so a
+/// sentence that says every project gets the same one is false there.
+#[test]
+fn the_unused_variable_warning_does_not_claim_the_names_are_all_alike() {
+    let mut template = Template {
+        naming_pattern: "{date}_{artist}_{title}_{id}".to_string(),
+        ..Template::default()
+    };
+    for slug in ["artist", "title", "kind"] {
+        let mut form = variable_form(None);
+        form.field_mut("slug").unwrap().set_text(slug);
+        template.variables.push(variable_from(&form).unwrap());
+    }
+    let warning = pattern_warning(&template).expect("{kind} is not in the pattern");
+    assert!(warning.contains("{kind}"), "{warning}");
+    assert!(
+        !warning.contains("same folder name"),
+        "the names differ by artist, title and ID here: {warning}"
+    );
+    assert!(
+        warning.contains("its answer will not show in the folder name"),
+        "one variable, one answer: {warning}"
+    );
 }
 
 /// The other half: a token no variable answers stays in the folder name

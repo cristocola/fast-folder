@@ -552,10 +552,9 @@ together with `-n`.
 
 **A control character in a note is shown as a space.** A note may hold an
 escape sequence that another program or a cloned project put there, and
-printed as it stands it would recolour or clear your terminal. `fastf notes`,
-`fastf journal`, `fastf todo list` and `fastf peek` print each control
-character as a space. The file keeps the text as written, and `--json` gives it
-as stored.
+printed as it stands it would recolour or clear your terminal. Every command
+that prints notes or todos shows each control character as a space. The file
+keeps the text as written, and `--json` gives it as stored.
 
 **The filters select notes before the limit counts.** So `-n 5 --kind lesson`
 gives the 5 newest lessons.

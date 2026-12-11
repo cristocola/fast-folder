@@ -454,7 +454,7 @@ they work. A command with no key is in the command palette.
 - **Re-derive tags** — palette — recompute the template's automatic tags from the variables — for every mark, if any (project list, detail pane, desk, project actions)
 - **New note** — `N` — write a note in your editor — the same note on every marked project, if any (project list, detail pane, desk, project actions)
 - **Quick note** — `Ctrl-n` — type a note where you are (Alt-Enter for a new line) — on every mark, if any (project list, detail pane, desk, project actions)
-- **Add a todo** — palette — type one task onto this project's list, as the pane's add row does (project list, detail pane, desk, project actions)
+- **Add a todo** — `+` — type one task onto this project's list, as the pane's add row does (project actions)
 - **Add a phase** — `P` — name a new phase for this project's todos and type them under it; the phase is written with its first todo (project list, detail pane, desk, project actions)
 - **Describe the project** — `d` — one line saying what it is — for whom, what for, where it stands — shown in every list; emptied, it is removed (project list, detail pane, desk, project actions)
 - **Rename folder** — `r` — change the folder's name on disk (project list, detail pane, desk, project actions)

@@ -473,8 +473,9 @@ fn f2_means_edit_and_plus_means_add_wherever_they_are_bound() {
             Context::Detail,
             Context::Templates,
             Context::Builder,
+            Context::Actions,
         ]),
-        "+ adds on every surface with a list to add to"
+        "+ adds on every surface with a list to add to, and in the action menu"
     );
     for (ctx, id) in bound_in(plus) {
         let c = find(id);

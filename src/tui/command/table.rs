@@ -111,6 +111,7 @@ const OPENS_PALETTE: &[Context] = &[
 /// and in its menu, so one key means one thing in both.
 const BASE_VERBS: &[Context] = &[Context::Bases, Context::BaseMenu];
 const IN_BASES: &[Context] = &[Context::Bases];
+const IN_ACTIONS: &[Context] = &[Context::Actions];
 const BUILDER: &[Context] = &[Context::Builder];
 /// The key that opens the guide answers wherever templates are the subject:
 /// the tab and the editor. Deliberately not `Global` — the guide is about one
@@ -985,8 +986,11 @@ pub static COMMANDS: &[Command] = &[
         AddTodo,
         "Add a todo",
         "type one task onto this project's list, as the pane's add row does",
-        ACTIONS,
-        [],
+        // Bound in the action menu alone: on the list and in the pane `+` is
+        // `ListAddTodo` and `PaneAdd`, and one key means one thing per
+        // context. The palette finds it by its title wherever it is opened.
+        IN_ACTIONS,
+        [Key::ch('+')],
         Project,
         palette = true,
         hint = false,

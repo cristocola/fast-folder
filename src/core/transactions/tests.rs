@@ -798,11 +798,14 @@ fn recorded(path: &str, kind: ManifestKind, bytes: u64) -> ManifestEntry {
 fn a_fat_volumes_rules_are_asked_of_the_record() {
     use crate::util::fs_kind::Format;
     let file = |path: &str| recorded(path, ManifestKind::File, 1);
+    // A path reads `a:` as a drive on Windows, where no source disk holds such
+    // a name anyway: `|` is refused by both there.
+    let forbidden = if cfg!(windows) { "a|b.txt" } else { "a:b.txt" };
     let manifest = MoveManifest {
         version: MANIFEST_VERSION,
         entries: vec![
             file("ok.txt"),
-            file("a:b.txt"),
+            file(forbidden),
             file("what?.txt"),
             file("notes."),
             file("trailing space "),
@@ -823,7 +826,7 @@ fn a_fat_volumes_rules_are_asked_of_the_record() {
     assert_eq!(
         named,
         [
-            "a:b.txt",
+            forbidden,
             "what?.txt",
             "notes.",
             "trailing space ",
@@ -838,7 +841,8 @@ fn a_fat_volumes_rules_are_asked_of_the_record() {
             .unwrap()
             .1
     };
-    assert!(why("a:b.txt").contains("':'"), "{}", why("a:b.txt"));
+    let char_said = if cfg!(windows) { "'|'" } else { "':'" };
+    assert!(why(forbidden).contains(char_said), "{}", why(forbidden));
     assert!(why("what?.txt").contains("'?'"), "{}", why("what?.txt"));
     assert!(why("notes.").contains("drops a dot"), "{}", why("notes."));
     assert!(
@@ -860,7 +864,7 @@ fn a_fat_volumes_rules_are_asked_of_the_record() {
         .collect();
     assert_eq!(
         exfat_named,
-        ["a:b.txt", "what?.txt", "notes.", "Final cut."],
+        [forbidden, "what?.txt", "notes.", "Final cut."],
         "exFAT refuses the same names, but keeps a space at the end"
     );
     assert!(exfat.too_big.is_empty(), "and holds the big file");

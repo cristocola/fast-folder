@@ -84,10 +84,7 @@ impl Line {
             .0
             .into_iter()
             .map(|(look, text)| {
-                let text = text
-                    .chars()
-                    .map(|c| if c.is_control() { ' ' } else { c })
-                    .collect();
+                let text = crate::util::printable::printable(&text).into_owned();
                 (look, text)
             })
             .collect();

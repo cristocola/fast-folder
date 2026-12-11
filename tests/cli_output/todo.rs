@@ -483,3 +483,49 @@ fn todo_owner_is_set_by_add_and_owner_and_shown_by_list() {
     assert!(json["todos"][2]["done_at"].is_null());
     assert!(json["todos"][0]["owner"].is_null());
 }
+
+/// **A to-do holding terminal control codes prints as text.** An escape
+/// sequence in a task or a phase label would recolour or clear the reader's
+/// terminal. `todo list` shows each control character as the one space it
+/// takes up, so the owner column still lines up, and the file keeps the
+/// text as written.
+#[test]
+fn todo_list_prints_control_codes_as_spaces_and_still_aligns() {
+    let sb = Sandbox::new();
+    let dir = sb.plant_project(&sb.base, "proj", "ID0001");
+    sb.ok(&[
+        "todo",
+        "add",
+        "ID0001",
+        "red \u{1b}[31mtask\u{1b}[0m \u{1b}[2J",
+        "--owner",
+        "claude",
+    ]);
+    sb.ok(&["todo", "add", "ID0001", "a plain one", "--owner", "claude"]);
+    sb.ok(&[
+        "todo",
+        "add",
+        "ID0001",
+        "under a label",
+        "--phase",
+        "Phase \u{1b}[2J one",
+    ]);
+
+    let out = sb.ok(&["todo", "list", "ID0001"]);
+    assert!(
+        !out.contains(|c: char| c.is_control() && c != '\n'),
+        "a control character reached the terminal: {out:?}"
+    );
+    assert!(out.contains("red  [31mtask [0m  [2J"), "{out:?}");
+    assert!(out.contains("Phase  [2J one"), "{out:?}");
+    let owner_columns: Vec<usize> = out
+        .lines()
+        .filter(|line| line.contains("@claude"))
+        .map(|line| line.find("@claude").unwrap())
+        .collect();
+    assert_eq!(owner_columns.len(), 2, "{out}");
+    assert_eq!(owner_columns[0], owner_columns[1], "{out}");
+
+    let file = fs::read_to_string(dir.join("PROJECT_INFO.md")).unwrap();
+    assert!(file.contains("\u{1b}[2J"), "the file is not changed");
+}

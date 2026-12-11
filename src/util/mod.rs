@@ -17,6 +17,7 @@ pub mod notify;
 pub mod paths;
 pub mod plural;
 pub mod pool;
+pub mod printable;
 pub(crate) mod process;
 #[cfg(unix)]
 pub mod relaunch;

@@ -616,18 +616,83 @@ pub fn resolve_base_dir_input(raw: &str) -> Result<std::path::PathBuf> {
     Ok(paths::canonical(&expanded).unwrap_or(expanded))
 }
 
+/// The folder projects went to before any base was set, kept as a base when
+/// the first one is chosen: the home folder, while it holds projects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptFallback {
+    pub path: std::path::PathBuf,
+    pub projects: usize,
+}
+
+/// A base chosen for the first time, and the home folder it kept listed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChosenBase {
+    pub path: std::path::PathBuf,
+    pub kept: Option<KeptFallback>,
+}
+
+/// Set `base_dir` to `resolved`, an answer [`resolve_base_dir_input`] gave.
+///
+/// **A first base keeps the home folder listed when projects are already
+/// there.** Until a base is set every create lands in the home folder
+/// ([`Config::resolve_base_dir`]), so the first project a newcomer makes from
+/// the command line is there; a `base_dir` that replaced the home folder
+/// silently would drop it out of the library. The home folder joins `bases`
+/// only then: when no `base_dir` was set, it holds a project, it is not the
+/// folder chosen, and `bases` does not hold it already.
+pub fn choose_base_dir(config: &mut Config, resolved: &std::path::Path) -> Result<ChosenBase> {
+    let kept = if config.base_dir.is_empty() {
+        keep_the_fallback(config, resolved)
+    } else {
+        None
+    };
+    config.base_dir = paths::storable(resolved, "the base directory")?;
+    Ok(ChosenBase {
+        path: resolved.to_path_buf(),
+        kept,
+    })
+}
+
+fn keep_the_fallback(config: &mut Config, chosen: &std::path::Path) -> Option<KeptFallback> {
+    let fallback = paths::home_dir()?;
+    let fallback = paths::canonical(&fallback).unwrap_or(fallback);
+    let same = |base: &std::path::Path| {
+        paths::canonical(base).unwrap_or_else(|_| base.to_path_buf()) == fallback
+    };
+    if same(chosen)
+        || config
+            .bases
+            .iter()
+            .any(|base| same(std::path::Path::new(base)))
+    {
+        return None;
+    }
+    let projects = crate::core::library::scan_base(&fallback).len();
+    if projects == 0 {
+        return None;
+    }
+    config
+        .bases
+        .push(paths::storable(&fallback, "the home folder").ok()?);
+    Some(KeptFallback {
+        path: fallback,
+        projects,
+    })
+}
+
 /// First-run onboarding core: validate via [`resolve_base_dir_input`] and
-/// persist the result as `base_dir`. Returns the resolved path.
-pub fn init_base_dir(raw: &str) -> Result<std::path::PathBuf> {
+/// persist the result as `base_dir`, keeping the home folder listed as
+/// [`choose_base_dir`] says.
+pub fn init_base_dir(raw: &str) -> Result<ChosenBase> {
     let resolved = resolve_base_dir_input(raw)?;
     // A load-mutate-save, so it takes the same cross-process lock as
     // `config set`. No caller holds the lock already (the lock is not
     // reentrant): the TUI's onboarding runs before anything else.
     let _data_lock = crate::util::lockfile::DataLock::acquire()?;
     let mut config = Config::load()?;
-    config.base_dir = paths::storable(&resolved, "the base directory")?;
+    let chosen = choose_base_dir(&mut config, &resolved)?;
     config.save()?;
-    Ok(resolved)
+    Ok(chosen)
 }
 
 #[cfg(test)]

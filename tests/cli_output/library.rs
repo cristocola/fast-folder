@@ -756,3 +756,48 @@ fn a_label_shared_by_two_bases_is_refused_with_both_paths() {
     sb.ok(&["move", "ID0001", &bases[2].display().to_string(), "--yes"]);
     assert!(bases[2].join("proj").is_dir(), "a full path names one");
 }
+
+/// **The first project on a fresh install stays in sight.** Before any base
+/// is set a create lands in the home folder, and it says so. The first base
+/// chosen afterwards keeps the home folder in `bases` while it holds that
+/// project, so `recent` still lists it, and says it did; a later first base
+/// with nothing in the home folder keeps nothing.
+#[test]
+fn the_first_project_on_a_fresh_install_stays_in_sight() {
+    let sb = Sandbox::unconfigured();
+    let out = sb.run(&["new", "general", "--name=spring campaign", "--yes"]);
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("no base is set yet, so this project was made in your home folder"),
+        "{said}"
+    );
+
+    let base = sb.tmp.path().join("Projects");
+    let set = sb.ok(&["config", "set", "base-dir", &base.display().to_string()]);
+    assert!(set.contains("Kept "), "{set}");
+    assert!(set.contains("it holds 1 project, made before"), "{set}");
+    assert!(
+        sb.ok(&["recent"]).contains("Spring"),
+        "the first project is still listed"
+    );
+
+    // Created into the base now: no note, and the ID goes on from the first.
+    let next = sb.run(&["new", "general", "--name=second", "--yes"]);
+    assert!(next.status.success(), "{next:?}");
+    assert!(
+        !String::from_utf8_lossy(&next.stderr).contains("no base is set yet"),
+        "{next:?}"
+    );
+    assert!(sb.ok(&["recent"]).contains("ID0002"));
+
+    // A fresh install whose home folder holds nothing keeps nothing.
+    let empty = Sandbox::unconfigured();
+    let set = empty.ok(&[
+        "config",
+        "set",
+        "base-dir",
+        &empty.tmp.path().join("Projects").display().to_string(),
+    ]);
+    assert!(!set.contains("Kept "), "{set}");
+}

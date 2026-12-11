@@ -32,7 +32,7 @@ expression: frame
 "│         │ {clientname} typed for a variable called client_name.                                            │         │"
 "│         │                                                                                                  │         │"
 "│         │ A variable the pattern never uses is the expensive one: the question is asked, the answer is     │         │"
-"│         │ recorded, and every project from the template still comes out with the same folder name.         │         │"
+"│         │ recorded, and the folder name never shows it.                                                    │         │"
 "│         │                                                                                                  │         │"
 "│         │ The editor names both as you type, and marks the Metadata row. Neither stops a save — both are   │         │"
 "│         │ legal templates, they are just almost never what was meant.                                      │         │"

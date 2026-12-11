@@ -39,7 +39,8 @@ pub fn tokens_in(text: &str) -> Vec<String> {
 ///   first template: declare `artist` and `title`, leave the suggested
 ///   `{date}_{id}` alone, and every project is called `2026-09-07_ID0001`. The
 ///   questions are asked, the answers are recorded in `PROJECT_INFO.md`, and
-///   the folder names are identical. Nothing says so until the first create.
+///   the folder names carry none of them. Nothing says so until the first
+///   create.
 pub fn pattern_warning(template: &Template) -> Option<String> {
     let declared: Vec<&str> = template.variables.iter().map(|v| v.slug.as_str()).collect();
     pattern_warning_of(&template.naming_pattern, &declared)
@@ -75,8 +76,16 @@ pub fn pattern_warning_of(pattern: &str, declared: &[&str]) -> Option<String> {
         .filter(|slug| !used.iter().any(|token| token == slug))
         .collect();
     if !unused.is_empty() {
+        // What is true of any pattern: the answer is asked and recorded, and
+        // the folder name does not carry it. Whether the names still differ
+        // depends on what else the pattern holds.
+        let what = if unused.len() == 1 {
+            "its answer will not show"
+        } else {
+            "their answers will not show"
+        };
         return Some(format!(
-            "{} not in the pattern — every project gets the same folder name",
+            "{} not in the pattern — {what} in the folder name",
             unused
                 .iter()
                 .map(|slug| format!("{{{slug}}}"))

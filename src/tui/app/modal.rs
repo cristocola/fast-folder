@@ -1002,7 +1002,8 @@ impl App {
             Some(Modal::Help { .. })
             | Some(Modal::Message { .. })
             | Some(Modal::Activity(_))
-            | Some(Modal::Notes(_)) => self.scroll_top_modal(delta),
+            | Some(Modal::Notes(_))
+            | Some(Modal::Guide(_)) => self.scroll_top_modal(delta),
             _ => Vec::new(),
         }
     }

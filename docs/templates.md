@@ -168,6 +168,7 @@ explains itself: seven pages on what a template is, the five parts of one, how
 projects get their names, the questions to ask, folders and files (the starter
 todos included) — and a walkthrough that builds a real template from nothing,
 with the exact values to type. `←` and `→` turn the page, Enter goes forward, Esc closes it.
+`↑` and `↓` scroll a page the window cuts off, and the foot of the box says "more below" until the end of that page.
 
 Opened from inside the builder it lands on the page for the part under the
 cursor, so it answers the question you actually have rather than starting at the

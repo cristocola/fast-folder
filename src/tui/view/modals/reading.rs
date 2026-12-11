@@ -132,17 +132,22 @@ pub(super) fn render_guide(
         guide_text_width(area),
     );
     let max_scroll = lines.len().saturating_sub(body.height as usize);
-    frame.render_widget(
-        Paragraph::new(lines).scroll((state.scroll.min(max_scroll) as u16, 0)),
-        text,
-    );
+    let scrolled = state.scroll.min(max_scroll);
+    frame.render_widget(Paragraph::new(lines).scroll((scrolled as u16, 0)), text);
 
-    crate::tui::view::builder::footer_line(
-        frame,
-        footer,
-        &format!(" page {} of {total}", state.page + 1),
+    // A page the box cuts off says so: the key line promises scrolling, and
+    // nothing else on a cut page looks unfinished.
+    let mut footer_spans = vec![Span::styled(
+        format!(" page {} of {total}", state.page + 1),
         theme.dim(),
-    );
+    )];
+    if scrolled < max_scroll {
+        footer_spans.push(Span::styled(
+            format!("   {}   more below", g.sep),
+            theme.dim(),
+        ));
+    }
+    frame.render_widget(Paragraph::new(Line::from(footer_spans)), footer);
 
     // Every key on this line is a declared command — the guide has a
     // `Context` of its own for its pages — so every label is read rather

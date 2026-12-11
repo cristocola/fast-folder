@@ -14,8 +14,31 @@
 //! error: a flag typed on the line is a request, and the only honest answers
 //! are to honour it or to refuse it.
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use std::collections::HashMap;
+
+/// A command line fastf could not read: an unknown flag, a stray argument, a
+/// flag with no value. It is its own type because the exit code is the
+/// contract (`docs/cli.md`, *Exit codes*): clap exits 2 for what it refuses
+/// itself, and what only this module can refuse must end the same way, or the
+/// code would depend on which layer saw the mistake first. `main` finds it in
+/// the error chain and exits 2.
+#[derive(Debug)]
+pub struct UsageError(pub String);
+
+impl std::fmt::Display for UsageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for UsageError {}
+
+macro_rules! usage {
+    ($($arg:tt)*) => {
+        return Err(UsageError(format!($($arg)*)).into())
+    };
+}
 
 /// One declared flag recovered from the trailing bucket, named by its clap
 /// long (without dashes) so the per-command `apply_extra` can match on it.
@@ -76,7 +99,7 @@ pub fn classify_extra(extra: Vec<String>, cmd: &clap::Command) -> Result<Classif
                     name: flag.long.clone(),
                     value: Some(value.to_string()),
                 }),
-                Some(flag) => bail!(
+                Some(flag) => usage!(
                     "`--{}` does not take a value — write it as `--{}`",
                     flag.long,
                     flag.long
@@ -91,7 +114,7 @@ pub fn classify_extra(extra: Vec<String>, cmd: &clap::Command) -> Result<Classif
         // --flag, optionally followed by its value.
         if let Some(key) = token.strip_prefix("--") {
             let Some(flag) = declared.iter().find(|d| d.long == key) else {
-                bail!("{}", unknown_flag(&token, tokens.peek()));
+                usage!("{}", unknown_flag(&token, tokens.peek()));
             };
             out.recognized.push(Recognized {
                 name: flag.long.clone(),
@@ -108,7 +131,7 @@ pub fn classify_extra(extra: Vec<String>, cmd: &clap::Command) -> Result<Classif
             let short = (key.chars().count() == 1).then(|| key.chars().next().unwrap());
             let Some(flag) = short.and_then(|c| declared.iter().find(|d| d.short == Some(c)))
             else {
-                bail!("{}", unknown_flag(&token, tokens.peek()));
+                usage!("{}", unknown_flag(&token, tokens.peek()));
             };
             out.recognized.push(Recognized {
                 name: flag.long.clone(),
@@ -117,7 +140,7 @@ pub fn classify_extra(extra: Vec<String>, cmd: &clap::Command) -> Result<Classif
             continue;
         }
 
-        bail!(
+        usage!(
             "unexpected argument `{}`\n  \
              Template variables are passed as `--slug=value`.",
             token
@@ -138,7 +161,7 @@ fn take_value(
     }
     match tokens.next() {
         Some(value) => Ok(Some(value)),
-        None => bail!(
+        None => usage!(
             "`{}` needs a value — write it as `--{}=<value>`",
             written,
             flag.long
@@ -154,12 +177,28 @@ fn unknown_flag(token: &str, next: Option<&String>) -> String {
     match next {
         Some(value) if !value.starts_with('-') => {
             message.push_str(&format!(
-                "\n  Template variables are passed as `{token}={value}`."
+                "\n  Template variables are passed as `{token}={}`.",
+                quoted_if_spaced(value)
             ));
         }
         _ => message.push_str("\n  Template variables are passed as `--slug=value`."),
     }
     message
+}
+
+/// The value as it must be typed after `=`: a value with a space is the
+/// shell's to split, so the form shown is the one that reaches fastf whole.
+/// Double quotes, because they work in a POSIX shell, PowerShell and cmd alike;
+/// a value with something a double-quoted word still expands falls back to
+/// [`crate::cli::in_use::shell_word`].
+fn quoted_if_spaced(value: &str) -> String {
+    if !value.contains(char::is_whitespace) {
+        value.to_string()
+    } else if value.contains(['"', '$', '`', '\\']) {
+        crate::cli::in_use::shell_word(value)
+    } else {
+        format!("\"{value}\"")
+    }
 }
 
 #[cfg(test)]
@@ -239,7 +278,7 @@ mod tests {
         let err = classify(&["--artist", "Bad Bunny"])
             .unwrap_err()
             .to_string();
-        assert!(err.contains("--artist=Bad Bunny"), "{err}");
+        assert!(err.contains("--artist=\"Bad Bunny\""), "{err}");
     }
 
     #[test]
@@ -264,5 +303,29 @@ mod tests {
     fn an_unknown_short_flag_is_refused() {
         let err = classify(&["-q"]).unwrap_err().to_string();
         assert!(err.contains("-q"), "{err}");
+    }
+
+    /// Every refusal this module makes is a command line fastf could not read,
+    /// which `main` finds by type and ends with exit 2.
+    #[test]
+    fn every_refusal_is_a_usage_error() {
+        for args in [
+            vec!["--bogus"],
+            vec!["--yes=true"],
+            vec!["--base-dir"],
+            vec!["oops"],
+            vec!["-q"],
+        ] {
+            let err = classify(&args).unwrap_err();
+            assert!(err.downcast_ref::<UsageError>().is_some(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_value_with_a_space_is_shown_quoted() {
+        let err = classify(&["--name", "x y"]).unwrap_err().to_string();
+        assert!(err.contains("`--name=\"x y\"`"), "{err}");
+        assert_eq!(quoted_if_spaced("plain"), "plain");
+        assert_eq!(quoted_if_spaced("it's $5 here"), "'it'\\''s $5 here'");
     }
 }

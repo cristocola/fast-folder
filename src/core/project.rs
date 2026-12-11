@@ -661,6 +661,16 @@ pub enum ApplyAction {
     SkipFile(PathBuf),
 }
 
+impl ApplyAction {
+    /// The folder this action is about, when it is about one.
+    fn folder_path(&self) -> Option<&PathBuf> {
+        match self {
+            ApplyAction::CreateFolder(p) | ApplyAction::SkipFolder(p) => Some(p),
+            ApplyAction::CreateFile(_) | ApplyAction::SkipFile(_) => None,
+        }
+    }
+}
+
 /// Plan an `apply` — figure out what would be created/skipped without touching disk.
 pub fn apply_plan(
     template: &Template,
@@ -713,6 +723,10 @@ fn apply_plan_resolved(
 ) -> Result<Vec<ApplyAction>> {
     let mut out = Vec::new();
     walk_structure(&template.structure, target, vars, ctx, &mut out)?;
+    let mut declared: std::collections::HashSet<PathBuf> = out
+        .iter()
+        .filter_map(|done| done.folder_path().cloned())
+        .collect();
     let entries = assets::walk(&template.files_dir())?;
     let planned = assets::plan_entries(&entries, &template.exclude, &template.verbatim, vars, ctx);
     assets::require_portable(&planned)?;
@@ -729,15 +743,20 @@ fn apply_plan_resolved(
         SafeRelativePath::parse(&planned.entry.rel)?;
         let rel = SafeRelativePath::parse(&planned.rel)?;
         let path = rel.join_to(target);
+        // A folder the manifest declares and the `files/` tree also holds
+        // (`src` in the bundled rust-project) is one folder: the plan lists
+        // it, and the summary counts it, once.
+        let is_folder = planned.action == assets::FileAction::Folder;
+        if is_folder && !declared.insert(path.clone()) {
+            continue;
+        }
         let exists = assets::entry_exists(&path)?;
-        out.push(
-            match (planned.action == assets::FileAction::Folder, exists) {
-                (true, true) => ApplyAction::SkipFolder(path),
-                (true, false) => ApplyAction::CreateFolder(path),
-                (false, true) => ApplyAction::SkipFile(path),
-                (false, false) => ApplyAction::CreateFile(path),
-            },
-        );
+        out.push(match (is_folder, exists) {
+            (true, true) => ApplyAction::SkipFolder(path),
+            (true, false) => ApplyAction::CreateFolder(path),
+            (false, true) => ApplyAction::SkipFile(path),
+            (false, false) => ApplyAction::CreateFile(path),
+        });
     }
     Ok(out)
 }

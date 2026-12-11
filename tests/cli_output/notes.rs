@@ -425,3 +425,33 @@ fn notes_reads_a_crlf_file() {
     let out = sb.ok(&["notes", "ID0001"]);
     assert!(out.contains("2 notes") && !out.contains('\r'), "{out:?}");
 }
+
+/// **A note holding terminal control codes prints as text, not as commands.**
+/// An escape sequence in a note (it may have come from an agent, a paste or a
+/// cloned project) would recolour or clear the reader's terminal, and a
+/// carriage return would draw over the line. `notes` shows each control
+/// character as a space, `--json` and the file keep the text as stored.
+#[test]
+fn notes_prints_control_codes_as_spaces_and_keeps_them_in_json() {
+    let sb = Sandbox::new();
+    let dir = sb.plant_project(&sb.base, "proj", "ID0001");
+    let stored = "x \u{1b}[31mred\u{1b}[0m \u{1b}[2J\rover\n\u{1b}[H\tsecond line";
+    sb.ok(&["note", "add", "ID0001", stored]);
+
+    let out = sb.ok(&["notes", "ID0001"]);
+    assert!(
+        !out.contains(|c: char| c.is_control() && c != '\n'),
+        "a control character reached the terminal: {out:?}"
+    );
+    assert!(
+        out.contains("x  [31mred [0m  [2J over"),
+        "the first line is shown with spaces for its control codes: {out:?}"
+    );
+    assert!(out.contains("[H second line"), "{out:?}");
+
+    let json = sb.ok(&["notes", "ID0001", "--json"]);
+    let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(rows[0]["text"], stored, "--json keeps the stored text");
+    let file = fs::read_to_string(dir.join("PROJECT_INFO.md")).unwrap();
+    assert!(file.contains("\u{1b}[2J"), "the file is not changed");
+}

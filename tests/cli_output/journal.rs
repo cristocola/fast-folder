@@ -345,3 +345,32 @@ fn the_journal_filters_by_kind_and_until() {
     let err = sb.fails(&["journal", "--until", "June"]);
     assert!(err.contains("--until needs a date"), "{err}");
 }
+
+/// **A note holding terminal control codes prints as text in the journal too**
+/// (a note's escape sequence would clear the reader's terminal), and `--json`
+/// keeps the stored text.
+#[test]
+fn the_journal_prints_control_codes_as_spaces_and_keeps_them_in_json() {
+    let sb = Sandbox::new();
+    sb.plant_project(&sb.base, "alpha", "ID0001");
+    plant_note(
+        &sb.base.join("alpha"),
+        "2026-10-01T10:00:00Z",
+        "red \u{1b}[31mtext\u{1b}[0m \u{1b}[2J\nsecond \u{1b}[H line",
+    );
+
+    let out = sb.ok(&["journal"]);
+    assert!(
+        !out.contains(|c: char| c.is_control() && c != '\n'),
+        "a control character reached the terminal: {out:?}"
+    );
+    assert!(out.contains("red  [31mtext [0m  [2J"), "{out:?}");
+    assert!(out.contains("second  [H line"), "{out:?}");
+
+    let json = sb.ok(&["journal", "--json"]);
+    let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        rows[0]["text"], "red \u{1b}[31mtext\u{1b}[0m \u{1b}[2J\nsecond \u{1b}[H line",
+        "--json keeps the stored text"
+    );
+}

@@ -31,6 +31,7 @@ use crate::cli::json::NoteJson;
 use crate::core::body::{Note, NoteFilter};
 use crate::core::library;
 use crate::core::{config::Config, project_info};
+use crate::util::printable::printable;
 
 // ---------------------------------------------------------------------------
 // Add a note
@@ -176,10 +177,10 @@ fn print_note(note: &Note) {
         "  {} {:<10}  {}",
         "•".dimmed(),
         note.day().unwrap_or("").dimmed(),
-        lines.next().unwrap_or("")
+        printable(lines.next().unwrap_or(""))
     );
     for line in lines {
-        println!("  {:<12}  {line}", "");
+        println!("  {:<12}  {}", "", printable(line));
     }
 }
 

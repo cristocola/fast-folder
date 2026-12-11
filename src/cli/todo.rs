@@ -34,6 +34,7 @@ use colored::Colorize;
 use crate::core::body::{Todo, TodoGroup};
 use crate::core::library::{self, Project};
 use crate::core::{config::Config, project_info};
+use crate::util::printable::printable;
 
 /// The hat, or the refusal `--mine` gets without one.
 fn hat_or_refuse(cfg: &Config) -> Result<String> {
@@ -103,6 +104,9 @@ pub struct ListArgs {
 pub fn list(args: ListArgs) -> Result<()> {
     let (_cfg, project) = project(&args.query)?;
     let (todos, labels) = crate::core::body::read_todo_list(&project.path)?;
+    // Made printable here, before the columns are measured, so a control
+    // character counts the one column it prints as.
+    let todos: Vec<Todo> = todos.into_iter().map(printable_todo).collect();
 
     println!(
         "  {} {} {}",
@@ -145,7 +149,7 @@ pub fn list(args: ListArgs) -> Result<()> {
         // The label over the run it names, the way the pane draws it, an
         // empty one too: it is where `add --phase` puts a task.
         if let Some(name) = &group.phase {
-            println!("  {}", name.dimmed());
+            println!("  {}", printable(name).dimmed());
         }
         for ordinal in rows {
             let todo = &todos[ordinal];
@@ -186,6 +190,19 @@ pub fn list(args: ListArgs) -> Result<()> {
     println!();
     println!("  {}", format!("{done}/{} done", todos.len()).dimmed());
     Ok(())
+}
+
+/// The todo with every piece of text a list prints made safe for a terminal.
+fn printable_todo(todo: Todo) -> Todo {
+    let plain = |text: String| printable(&text).into_owned();
+    Todo {
+        text: plain(todo.text),
+        phase: todo.phase.map(plain),
+        owner: todo.owner.map(plain),
+        added: todo.added.map(plain),
+        done_at: todo.done_at.map(plain),
+        done: todo.done,
+    }
 }
 
 /// The columns a list's trailers are aligned in: the text column's width,

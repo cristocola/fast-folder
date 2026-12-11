@@ -22,6 +22,7 @@ use crate::cli::json::JournalEntryJson;
 use crate::core::body::NoteFilter;
 use crate::core::library::{self, Project};
 use crate::core::{config::Config, project_info};
+use crate::util::printable::printable;
 
 /// The default length of the timeline. Thirty is a few days of work in one
 /// screen, and `-n` is there for more.
@@ -278,12 +279,13 @@ fn print_plain(entries: &[Entry], with_kinds: bool) {
             when.dimmed(),
             entry.project.id.green().bold(),
             kind.dimmed(),
-            lines.next().unwrap_or("")
+            printable(lines.next().unwrap_or(""))
         );
         for line in lines {
             println!(
-                "  {:<w$}  {line}",
+                "  {:<w$}  {}",
                 "",
+                printable(line),
                 w = 2 + when.len() + 2 + id_w + kind_w
             );
         }

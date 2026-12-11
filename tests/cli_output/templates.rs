@@ -472,3 +472,25 @@ fn from_folder_names_projects_date_name_id() {
     let manifest = fs::read_to_string(sb.install.join("templates/gen/template.yaml")).unwrap();
     assert!(manifest.contains("{date}_{name}_{id}"), "{manifest}");
 }
+
+/// A templates folder whose name is not a slug is refused by that name: the
+/// manifest's own `slug:` was fine, and the old message blamed neither.
+#[test]
+fn a_template_folder_that_is_not_a_slug_is_named_in_the_refusal() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+    let bad = sb.install.join("templates/bad name");
+    fs::create_dir_all(&bad).unwrap();
+    fs::copy(
+        sb.install.join("templates/race/template.yaml"),
+        bad.join("template.yaml"),
+    )
+    .unwrap();
+
+    let out = sb.run(&["template", "list"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("'bad name'") && stderr.contains("folder"),
+        "the refusal names the folder:\n{stderr}"
+    );
+}

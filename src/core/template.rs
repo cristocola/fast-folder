@@ -366,6 +366,11 @@ impl Template {
         // Silently strip file entries colliding with the reserved auto-gen
         // filename. fastf always owns PROJECT_INFO.md.
         t.strip_reserved_files();
+        // The slug is the folder's name by now, so a refusal is the folder's:
+        // say whose name it is, or the manifest's own (valid) `slug:` is blamed.
+        TemplateSlug::parse(&t.slug).map_err(|error| {
+            anyhow::anyhow!("the template folder's name is its slug, and {error}")
+        })?;
         t.validate()?;
         Ok(t)
     }

@@ -99,7 +99,7 @@ with a `children` list under it, or a path such as `src/components` in the
 name. The gallery templates use `children`; the builder writes one path per
 line.
 
-**The folder's name *is* the slug.** Every command addresses a template by the folder it lives in, so if you copy one (`cp -r templates/general templates/my-kit`) and forget to change `slug:` in the manifest, Fast Folder reads it as `my-kit` — the name that works — and `fastf template show` says the manifest disagrees. Saving that template through the builder rewrites `slug:` to match. A folder whose name is not a valid slug cannot be addressed by any command, so it is skipped with a warning naming its manifest.
+**The folder's name *is* the slug.** Every command addresses a template by the folder it lives in, so if you copy one (`cp -r templates/general templates/my-kit`) and forget to change `slug:` in the manifest, Fast Folder reads it as `my-kit` — the name that works — and `fastf template show` says the manifest disagrees. Saving that template through the builder rewrites `slug:` to match. A folder whose name is not a valid slug cannot be addressed by any command, so it is skipped with a warning naming its manifest and saying that the folder's name is the slug.
 
 ### What `naming_pattern` and `id:` may be
 

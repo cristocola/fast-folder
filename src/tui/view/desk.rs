@@ -3,12 +3,13 @@
 //! pane beside it.
 //!
 //! A heading is a row (`yours · 3`, with a rule to the border) and a card
-//! is the cursor cell, the id, the name whole, the next todo (its phase
-//! before it), how long the project has been quiet, and `active` when a
-//! program is working in it. The id and the name are measured over the
-//! library in view as the table measures them, so a card never moves when a
-//! group is shown alone; the next todo takes what is left and is cut from
-//! the right. In a window narrower than the list asked for
+//! is the cursor cell, the id, the name (whole up to `NAME_MAX`), the next
+//! todo (its phase before it), how long the project has been quiet, and
+//! `active` when a program is working in it. The id and the name are measured
+//! over the library in view as the table measures them, so a card never moves
+//! when a group is shown alone; the next todo takes what is left and is cut
+//! from the right. Cells are padded by display width, so a name of wide
+//! characters keeps the columns after it where they are. In a window narrower than the list asked for
 //! (`App::desk_needs`) the name gives way instead, so the next todo keeps
 //! its minimum (`name_and_todo`). Projects not read yet sit dim under
 //! `reading`, with no claim made about them.
@@ -21,9 +22,9 @@ use ratatui::widgets::{Block, Borders, Paragraph, ScrollbarState};
 use unicode_width::UnicodeWidthStr;
 
 use crate::core::desk::Assignee;
-use crate::tui::app::desk::{ACTIVE_CELL, AGE_CELL, DeskRow, NEXT_TODO_MIN, row_fixed};
+use crate::tui::app::desk::{ACTIVE_CELL, AGE_CELL, DeskRow, NAME_MAX, NEXT_TODO_MIN, row_fixed};
 use crate::tui::app::{App, Focus};
-use crate::tui::view::{fit, fit_spans};
+use crate::tui::view::{fit, fit_spans, pad};
 
 /// How many days a todo assigned to an owner may wait with nothing written
 /// in the folder and no program working in it before the row shows the
@@ -133,12 +134,12 @@ pub fn table(app: &App, frame: &mut Frame, area: Rect) {
 }
 
 /// The name's column and the next todo's, out of the `room` the two share:
-/// the name whole while the next todo keeps its minimum. A window narrower
-/// than that takes the difference from the name, or a long folder name
-/// pushes the todo, the age and the warning past the border and the row no
-/// longer says what is next.
+/// the name whole up to `NAME_MAX`, while the next todo keeps its minimum. A
+/// window narrower than that takes the difference from the name, or a long
+/// folder name pushes the todo, the age and the warning past the border and
+/// the row no longer says what is next.
 fn name_and_todo(room: usize, name_w: usize) -> (usize, usize) {
-    let name_w = name_w.min(room.saturating_sub(NEXT_TODO_MIN));
+    let name_w = name_w.min(NAME_MAX).min(room.saturating_sub(NEXT_TODO_MIN));
     (name_w, room - name_w)
 }
 
@@ -225,12 +226,15 @@ fn card_line(
         Span::styled(format!("{cursor} "), theme.accent()),
         Span::styled(format!("{:<id_w$} ", card.project.id), id_style),
         Span::styled(
-            format!("{:<name_w$} ", fit(&card.project.name, name_w, g.ellipsis)),
+            format!(
+                "{} ",
+                pad(&fit(&card.project.name, name_w, g.ellipsis), name_w)
+            ),
             text,
         ),
     ];
     spans.extend(fit_spans(
-        vec![Span::styled(format!("{next:<todo_w$}"), next_style)],
+        vec![Span::styled(pad(&next, todo_w), next_style)],
         todo_w,
         g.ellipsis,
     ));

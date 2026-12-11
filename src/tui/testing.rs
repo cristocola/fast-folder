@@ -149,7 +149,13 @@ pub fn sample_summary(projects: usize) -> Summary {
 /// An app at `width`×`height` with `n` projects installed and a summary
 /// loaded, in the mono theme so a snapshot never depends on the environment.
 pub fn fixture(n: usize, width: u16, height: u16) -> App {
-    let projects = sample_projects(n);
+    fixture_of(sample_projects(n), width, height)
+}
+
+/// [`fixture`] over the projects given, for a test about what a name or a
+/// record is made of.
+pub fn fixture_of(projects: Vec<Project>, width: u16, height: u16) -> App {
+    let n = projects.len();
     let mut app = App::new(
         Entry::Recent {
             preset: Default::default(),
@@ -226,8 +232,13 @@ pub fn desk_records(projects: &[Project]) -> Vec<(PathBuf, crate::tui::app::data
 /// `fixture`, with the desk's records delivered and the desk tab on screen:
 /// every heading, one project still `reading`.
 pub fn desk_fixture(n: usize, width: u16, height: u16) -> App {
-    let mut app = fixture(n, width, height);
-    let records = desk_records(&sample_projects(n));
+    desk_fixture_of(sample_projects(n), width, height)
+}
+
+/// [`desk_fixture`] over the projects given.
+pub fn desk_fixture_of(projects: Vec<Project>, width: u16, height: u16) -> App {
+    let records = desk_records(&projects);
+    let mut app = fixture_of(projects, width, height);
     let _ = crate::tui::app::update(&mut app, crate::tui::msg::Msg::Details(records));
     let _ = crate::tui::app::update(
         &mut app,

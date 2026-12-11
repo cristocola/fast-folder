@@ -16,8 +16,8 @@ use fastf::tui::command::Key;
 use fastf::tui::entry::Entry;
 use fastf::tui::msg::Msg;
 use fastf::tui::testing::{
-    desk_fixture, desk_records, empty_fixture, fixture, render_to_string, sample_projects,
-    sample_summary,
+    desk_fixture, desk_fixture_of, desk_records, empty_fixture, fixture, render_to_string,
+    sample_projects, sample_summary,
 };
 use fastf::tui::theme::Theme;
 use ratatui::crossterm::event::KeyCode;
@@ -729,6 +729,100 @@ fn a_desk_narrower_than_its_names_keeps_the_next_todo_and_the_age() {
     assert!(row.contains("send the invoice"), "{frame}");
     assert!(row.contains("16 d ⚠"), "{frame}");
     assert!(!row.contains("ID0247 2026-08-27_Client"), "{frame}");
+}
+
+/// The sample projects with `names` for the first of them, each folder name
+/// as the path's own.
+fn named(names: &[&str]) -> Vec<fastf::core::library::Project> {
+    let mut projects = sample_projects(names.len() + 1);
+    for (project, name) in projects.iter_mut().zip(names) {
+        project.name = (*name).to_string();
+        project.path = project.base.join(name);
+    }
+    projects
+}
+
+/// The display column where `needle` starts in `line`.
+fn column_of(line: &str, needle: &str) -> usize {
+    use unicode_width::UnicodeWidthStr;
+    line.find(needle)
+        .map(|at| line[..at].width())
+        .unwrap_or_else(|| panic!("{needle:?} in {line:?}"))
+}
+
+/// **The desk pads by display width.** A name with wide characters (CJK,
+/// accents, an emoji) takes the same columns as any other, so the next todo
+/// starts in one column on every row, as the library table's size column and
+/// `fastf desk --plain` do.
+#[test]
+fn desk_rows_line_up_whatever_the_names_are_made_of() {
+    let app = desk_fixture_of(
+        named(&[
+            "2026-12-11_Plain_Name_ID0248",
+            "2026-12-11_Café_Señor_日本語_ID0247",
+            "2026-12-11_Party_🎉_ID0246",
+            "2026-12-11_Other_Name_ID0245",
+        ]),
+        120,
+        40,
+    );
+    let frame = render_to_string(&app, 120, 40);
+    let columns: Vec<usize> = [
+        ("ID0248", "Main Edit"),
+        ("ID0247", "send the"),
+        ("ID0246", "gather"),
+    ]
+    .iter()
+    .map(|(id, todo)| {
+        let row = frame
+            .lines()
+            .find(|line| line.contains(&format!("{id} 2026")))
+            .unwrap_or_else(|| panic!("{id} in\n{frame}"));
+        column_of(row, todo)
+    })
+    .collect();
+    assert!(
+        columns.iter().all(|column| *column == columns[0]),
+        "the next todo starts in one column: {columns:?}\n{frame}"
+    );
+}
+
+/// **One very long name does not set the name column for every row.** The
+/// column stops at its cap, so the next todo starts beside the names instead
+/// of after a run of blank columns, and the list asks no more of the window
+/// than it would for ordinary names: the pane still sits beside it.
+#[test]
+fn one_long_name_does_not_widen_every_row() {
+    let long = format!("2026-12-11_{}_ID0247", "Very_Long_Name_".repeat(9));
+    assert!(long.len() > 130);
+    let app = desk_fixture_of(
+        named(&[
+            "2026-12-11_Plain_Name_ID0248",
+            &long,
+            "2026-12-11_Other_ID0246",
+        ]),
+        120,
+        40,
+    );
+    let frame = render_to_string(&app, 120, 40);
+    assert!(
+        frame.lines().any(|line| line.contains("┐┌ ID")),
+        "the pane is beside the list:\n{frame}"
+    );
+    let row = frame
+        .lines()
+        .find(|line| line.contains("ID0248 2026"))
+        .unwrap_or_else(|| panic!("{frame}"));
+    assert!(
+        column_of(row, "Main Edit") < 60,
+        "the todo starts near the names, not after a blank run: {row:?}"
+    );
+    let long_row = frame
+        .lines()
+        .find(|line| line.contains("ID0247 2026"))
+        .unwrap_or_else(|| panic!("{frame}"));
+    assert!(long_row.contains("send the invoice"), "{frame}");
+    assert!(long_row.contains("Very_Long_Name_"), "{frame}");
 }
 
 /// One group shown alone: the heading, its cards, the bar naming the filter.

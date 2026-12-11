@@ -32,6 +32,11 @@ use crate::tui::widgets::nav;
 /// The least the next-todo column may have before the desk claims no room
 /// beside its pane: a phase and a few words.
 pub const NEXT_TODO_MIN: usize = 16;
+/// The widest the name column goes: a folder name is `date_title_id`, and
+/// one very long one would otherwise set the column for every row and leave
+/// each next todo the minimum beside a run of blank columns. A longer name is
+/// cut with the ellipsis; the table and the pane still show it whole.
+pub const NAME_MAX: usize = 40;
 /// The age cell: `12 d`, `3 mo`, right-aligned.
 pub const AGE_CELL: usize = 6;
 /// The cell after the age: `active`, or the warning glyph.

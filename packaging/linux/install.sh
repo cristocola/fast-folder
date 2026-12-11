@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install fast-folder on any Linux.
+# Install fast-folder on Linux (x86_64).
 #
 #   curl -fsSL https://raw.githubusercontent.com/cristocola/fast-folder/main/packaging/linux/install.sh | sh
 #
@@ -20,9 +20,10 @@
 #   - With nobody to ask (a script, CI): ~/.local.
 #
 # A ~/.local install adds ~/.local/bin to your shell profiles so every new
-# terminal has it. FASTF_VERSION pins a release. FASTF_INSTALL=system or
+# terminal has it, and tells a zsh user the one line the completions need.
+# FASTF_VERSION pins a release, with or without the v. FASTF_INSTALL=system or
 # FASTF_INSTALL=user answers the question in advance, and PREFIX installs
-# somewhere else entirely.
+# somewhere else entirely, in a folder you can write to.
 set -eu
 
 repo="cristocola/fast-folder"
@@ -130,6 +131,17 @@ else
   esac
 fi
 
+# A PREFIX of the user's own choosing gets no sudo: the folder is theirs to
+# write, or the whole script is run as root. Saying so here beats the raw
+# `install: cannot create directory` that would come after the download.
+if [ -n "${PREFIX:-}" ] && [ "$(id -u)" != "0" ]; then
+  nearest=$prefix
+  while ! [ -e "$nearest" ] && [ "$nearest" != "/" ] && [ "$nearest" != "." ]; do
+    nearest=$(dirname "$nearest")
+  done
+  [ -w "$nearest" ] || die "PREFIX $prefix is not a folder you can write to; choose one you own, or run this as root"
+fi
+
 # Root for the system directories, when they are not ours to write already.
 as_root=""
 if [ "$prefix" = "$system_prefix" ] && [ "$(id -u)" != "0" ] && ! [ -w "$system_prefix/bin" ]; then
@@ -164,6 +176,11 @@ if [ -z "$version" ]; then
   fi
   [ -n "$version" ] || die "could not read the latest release tag; set FASTF_VERSION=vX.Y.Z"
 fi
+# Release tags carry the v; FASTF_VERSION=3.22.0 means v3.22.0.
+case "$version" in
+  v*) ;;
+  *) version="v$version" ;;
+esac
 
 archive="fastf-$version-$target.tar.gz"
 base="https://github.com/$repo/releases/download/$version"
@@ -241,7 +258,16 @@ if [ "$on_path_now" = "no" ]; then
   add_to_profile "$HOME/.profile"
   [ -e "$HOME/.bashrc" ] && add_to_profile "$HOME/.bashrc"
   [ -e "$HOME/.bash_profile" ] && add_to_profile "$HOME/.bash_profile"
-  [ -e "$HOME/.zshrc" ] && add_to_profile "$HOME/.zshrc"
+  if [ -e "$HOME/.zshrc" ]; then
+    add_to_profile "$HOME/.zshrc"
+  else
+    # zsh reads neither .profile nor .bashrc, and with no .zshrc yet the only
+    # file every zsh reads is .zshenv. Creating a .zshrc for someone who has
+    # none would also silence zsh's own first-run setup.
+    case "${SHELL:-}" in
+      */zsh) add_to_profile "$HOME/.zshenv" ;;
+    esac
+  fi
   if [ -d "$HOME/.config/fish" ] || command -v fish >/dev/null 2>&1; then
     mkdir -p "$HOME/.config/fish/conf.d"
     fish_file="$HOME/.config/fish/conf.d/fast-folder.fish"
@@ -253,6 +279,22 @@ if [ "$on_path_now" = "no" ]; then
 fi
 
 # --- what to do next ---------------------------------------------------------
+
+# zsh finds completions only in the folders on its fpath, and it takes the
+# folder from the user, not from the install. Asking zsh with -f (no startup
+# files) lists the folders every zsh has, so a system install is not nagged.
+# The line has to run before compinit, which only the user knows the place of.
+zsh_dir="$prefix/share/zsh/site-functions"
+zsh_needs_fpath() {
+  command -v zsh >/dev/null 2>&1 || return 1
+  case "${SHELL:-}" in
+    */zsh) ;;
+    *) [ -e "$HOME/.zshrc" ] || return 1 ;;
+  esac
+  zsh -fc 'print -l -- $fpath' 2>/dev/null | grep -qxF "$zsh_dir" && return 1
+  grep -qF "$zsh_dir" "$HOME/.zshrc" 2>/dev/null && return 1
+  return 0
+}
 
 # The first `fastf` on PATH, if any: another copy ahead of this one would be
 # the one that runs, and nobody would guess why.
@@ -282,4 +324,11 @@ elif first=$(first_on_path) && [ "$first" != "$prefix/bin/fastf" ]; then
   say "the one \`fastf\` runs. Remove it, or run this one as $prefix/bin/fastf."
 else
   say "Run fastf to start."
+fi
+
+if zsh_needs_fpath; then
+  say ""
+  say "zsh does not look in $zsh_dir for completions yet."
+  say "For Tab completion in zsh, add this line to ~/.zshrc before compinit runs:"
+  say "  fpath=($zsh_dir \$fpath)"
 fi

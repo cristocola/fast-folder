@@ -23,14 +23,14 @@ A todo can carry a name for who it is with: an agent working in that folder, a c
 ## Quick start
 
 ```bash
-# Any Linux: downloads the binary and puts it on your PATH
+# Linux on x86_64: downloads the binary and puts it on your PATH
 curl -fsSL https://raw.githubusercontent.com/cristocola/fast-folder/main/packaging/linux/install.sh | sh
 
 # Arch Linux
 paru -S fast-folder-bin
 
-# Windows installer
-https://github.com/cristocola/fast-folder/releases
+# Windows: download the .msi installer from
+# https://github.com/cristocola/fast-folder/releases
 
 # Your first project
 fastf                        # pick a template, fill the form, done
@@ -55,7 +55,7 @@ The long list. Every item is something you can do today, and each links to the g
 
 ### Finding
 
-* **Finds any project again.** Every project carries a unique ID, a creation date, tags and searchable metadata. `fastf open ID0047` opens the folder, and so does `fastf open 47` or `fastf open lullaby`. In the terminal app the list narrows as you type, matching a name, an ID, a template or a tag, and a word with a letter left out still finds the project. Exact filters work in both places: `fastf search template=music-video tag:draft created>2026-01-01`. [docs/cli.md](docs/cli.md#search)
+* **Finds any project again.** Every project carries a unique ID, a creation date, tags and searchable metadata. `fastf open ID0047` opens the folder, and so does `fastf open 47` or `fastf open lullaby`. In the terminal app the list narrows as you type, matching a name, an ID, a template or a tag, and a word with a letter left out still finds the project. Exact filters work in both places: `fastf search template=music-video tag:draft 'created>2026-01-01'`. [docs/cli.md](docs/cli.md#search)
 * **Sorts every way, in both directions.** Newest, oldest, name, id, template, base, size. Every order except the dates also runs reversed, so the smallest folder or the highest ID is one key away. You can filter by template, by base and by tag, mark rows for a batch, and use the bases panel to keep an archive out of the daily list and bring it back with one key.
 * **Opens projects in the tools you already use.** Reveal a folder in your file manager, open a terminal inside it (a new window, or in the app your shell right where the app is, until you type `exit`), put its path on the clipboard, or print the path on stdout for `cd "$(fastf path api)"`. Bind fast-folder to a hotkey on your desktop and it opens a terminal for itself when a question needs an answer. [docs/cli.md](docs/cli.md#browsing-projects)
 * **Tells you what a project is without opening it.** Each list shows the project's one line description. `fastf show` prints all fastf knows about a project. `fastf peek` prints the page to read first, with the next open todo and the work in progress at the top. Below them come the project's undated note and its newest decisions, lessons and notes. The page stays short however long the history grows, and `fastf peek .` is the page for the folder you are in. [docs/memory.md](docs/memory.md#the-page-to-read-first)
@@ -158,11 +158,14 @@ The whole tool is one binary of a few megabytes that carries everything it needs
 
 ## Installation
 
-### Any Linux
+### Linux on x86_64
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/cristocola/fast-folder/main/packaging/linux/install.sh | sh
 ```
+
+The published binary is for x86_64. On another processor, such as ARM, build it
+from source as shown below.
 
 The script downloads the statically linked release archive, checks it against
 the release's own `SHA256SUMS`, and unpacks the binary along with the man
@@ -179,6 +182,10 @@ Without `sudo`, or when there is no terminal to ask in, it uses `~/.local`. As
 root, and whenever `~/.local/bin` is already on your PATH, it installs without
 asking. Running it again updates the copy you already have, wherever that is.
 
+zsh looks for completions only in folders it knows. When it does not know the
+one the script used, the script ends by printing the single `fpath` line to put
+in your `~/.zshrc`, above the place where it runs `compinit`.
+
 Read it before you run it, as with any script from the internet:
 [`packaging/linux/install.sh`](packaging/linux/install.sh). To read your copy
 first, download it, look at it, then run it:
@@ -190,12 +197,20 @@ sh install.sh
 ```
 
 `FASTF_INSTALL=system` or `FASTF_INSTALL=user` answers the question in
-advance, `FASTF_VERSION=vX.Y.Z` pins a release, and `PREFIX=/opt/fastf` chooses
-somewhere else entirely. Pass them to the `sh` end of the pipe:
-`curl … | FASTF_INSTALL=user sh`. To remove it later, delete `fastf` from the
-`bin` directory it went into, the `fastf` and `fast-folder` files under
-`share`, and, for a `~/.local` install, the two lines the script marked in your
-shell profile.
+advance. `FASTF_VERSION=vX.Y.Z` pins a release, and the `v` is optional.
+`PREFIX=$HOME/apps/fastf` chooses somewhere else entirely, in a folder you can
+write to. Pass them to the `sh` end of the pipe:
+`curl … | FASTF_INSTALL=user sh`. A folder only root can write, such as
+`/opt/fastf`, needs `sudo` in front of that `sh`, and you then check that its
+`bin` folder is on your PATH.
+
+To remove it later, delete `fastf` from the `bin` directory it went into and
+the `fastf` and `fast-folder` files under `share`. For a `~/.local` install,
+also delete the two lines marked `# added by the fast-folder installer` in your
+shell profiles. If you use fish, delete `~/.config/fish/conf.d/fast-folder.fish`
+as well. Removing the program leaves your data alone. `fastf paths` shows the
+data folder with your configuration and templates, and each base keeps a
+`.fastf-counter.toml` and a `.fastf-index.json` beside your projects.
 
 ### Arch Linux (AUR)
 

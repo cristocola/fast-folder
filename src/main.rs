@@ -400,9 +400,9 @@ enum Commands {
     )]
     Reindex,
 
-    /// Recover scoped v2 operations and report obsolete pre-v2 markers
+    /// Finish what moves, copies, deletes and creates left
     #[command(
-        about = "Recover scoped v2 operations and report obsolete pre-v2 markers",
+        about = "Finish what moves, copies, deletes and creates left",
         long_about = "Scoped v2 journals let `fastf reconcile` safely resume deferred creates,\n\
             discard unpublished move staging, or finish source cleanup after a\n\
             verified publication. Identity, configured-base, path, and manifest\n\

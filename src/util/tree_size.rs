@@ -9,6 +9,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::util::paths::is_link_like;
 
@@ -55,21 +56,81 @@ pub fn directory_facts_until(root: &Path, cancel: &AtomicBool) -> Option<TreeFac
         bytes: 0,
         newest: None,
     };
-    directory_facts_inner(root, root, cancel, &mut facts)
+    let stop = Stop {
+        cancel,
+        deadline: None,
+    };
+    directory_facts_inner(root, &stop, &mut facts)
         .ok()
         .map(|()| facts)
+}
+
+/// What one walk with a time limit found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Walked {
+    /// What the walk saw. When [`Self::cut_short`], the newest file is the
+    /// newest of the part that was read and the bytes are a lower bound.
+    pub facts: TreeFacts,
+    /// The limit ran out before the whole tree was read.
+    pub cut_short: bool,
+}
+
+/// [`directory_facts_until`] with a time limit, for a caller that wants what
+/// the walk found by then and not nothing: `None` is still an unreadable
+/// tree, but running out of time is an answer, [`Walked::cut_short`].
+///
+/// The limit is checked once per directory entry, so a single call into a
+/// mount that stopped answering can still run past it.
+pub fn directory_facts_within(root: &Path, limit: Duration) -> Option<Walked> {
+    crate::util::paths::stall_if_marked(root);
+    let mut facts = TreeFacts {
+        bytes: 0,
+        newest: None,
+    };
+    let never = AtomicBool::new(false);
+    let stop = Stop {
+        cancel: &never,
+        deadline: Some(Instant::now() + limit),
+    };
+    match directory_facts_inner(root, &stop, &mut facts) {
+        Ok(()) => Some(Walked {
+            facts,
+            cut_short: false,
+        }),
+        Err(error) if error.get_ref().is_some_and(|inner| inner.is::<TimeLimit>()) => {
+            Some(Walked {
+                facts,
+                cut_short: true,
+            })
+        }
+        Err(_) => None,
+    }
+}
+
+/// The error a walk gives when its time ran out, told apart from a timeout the
+/// filesystem itself reports.
+#[derive(Debug)]
+struct TimeLimit;
+
+impl std::fmt::Display for TimeLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("size walk ran out of time")
+    }
+}
+
+impl std::error::Error for TimeLimit {}
+
+/// What ends a walk before the tree does: a flag somebody sets, or a time.
+struct Stop<'a> {
+    cancel: &'a AtomicBool,
+    deadline: Option<Instant>,
 }
 
 /// The depth-0 entry point. **Nothing else may call it** — the recursive step
 /// goes to `directory_size_at` with `depth + 1`. Recursing through here resets
 /// the counter at every level and leaves the limit below unreachable.
-fn directory_facts_inner(
-    base: &Path,
-    root: &Path,
-    cancel: &AtomicBool,
-    facts: &mut TreeFacts,
-) -> io::Result<()> {
-    directory_size_at(base, root, cancel, 0, facts, false)
+fn directory_facts_inner(root: &Path, stop: &Stop, facts: &mut TreeFacts) -> io::Result<()> {
+    directory_size_at(root, root, stop, 0, facts, false)
 }
 
 /// The body, carrying the depth. Past the limit the whole snapshot fails, which
@@ -81,7 +142,7 @@ fn directory_facts_inner(
 fn directory_size_at(
     base: &Path,
     root: &Path,
-    cancel: &AtomicBool,
+    stop: &Stop,
     depth: usize,
     facts: &mut TreeFacts,
     bookkeeping: bool,
@@ -102,11 +163,17 @@ fn directory_size_at(
     }
 
     for entry in fs::read_dir(root)? {
-        if cancel.load(Ordering::Relaxed) {
+        if stop.cancel.load(Ordering::Relaxed) {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
                 "size walk cancelled",
             ));
+        }
+        if let Some(deadline) = stop.deadline {
+            crate::util::faults::check_io("tree:each-entry")?;
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, TimeLimit));
+            }
         }
         let entry = entry?;
         let path = entry.path();
@@ -126,7 +193,7 @@ fn directory_size_at(
                     .file_name()
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| name.starts_with('.'));
-            directory_size_at(base, &path, cancel, depth + 1, facts, hidden)?;
+            directory_size_at(base, &path, stop, depth + 1, facts, hidden)?;
             continue;
         }
         if !file_type.is_file() {
@@ -253,6 +320,36 @@ mod tests {
             .unwrap();
         let facts = directory_facts_until(&root, &AtomicBool::new(false)).unwrap();
         assert_eq!(facts.newest.unwrap().1, Path::new(".env"));
+    }
+
+    /// A walk whose time ran out answers with what it read, marked cut short;
+    /// one that had time answers exactly as the walk with no limit does.
+    #[test]
+    fn a_walk_that_runs_out_of_time_keeps_what_it_read_and_says_so() {
+        use super::directory_facts_within;
+        use std::time::Duration;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::write(root.join("a/b/deep.bin"), [0_u8; 9]).unwrap();
+        fs::write(root.join("top.bin"), [0_u8; 3]).unwrap();
+
+        let whole = directory_facts_within(&root, Duration::from_secs(60)).unwrap();
+        assert!(!whole.cut_short);
+        assert_eq!(
+            Some(whole.facts),
+            directory_facts_until(&root, &AtomicBool::new(false))
+        );
+
+        let none = directory_facts_within(&root, Duration::ZERO).unwrap();
+        assert!(none.cut_short, "no time at all reads nothing and says so");
+        assert_eq!(none.facts.bytes, 0);
+
+        assert_eq!(
+            directory_facts_within(&root.join("top.bin"), Duration::from_secs(60)),
+            None,
+            "a root that is not a folder is still unreadable, not cut short"
+        );
     }
 
     #[test]

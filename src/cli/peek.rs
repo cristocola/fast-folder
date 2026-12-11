@@ -16,7 +16,7 @@
 //! whatever the project holds. [`page`] builds it as data, so that is tested
 //! without a filesystem.
 
-use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use anyhow::Result;
 use colored::Colorize;
@@ -42,6 +42,11 @@ pub const PAGE_CHARS: usize = 6_000;
 
 /// The most lines the page may hold.
 pub const PAGE_LINES: usize = 40;
+
+/// How long the walk under the folder may take. The newest file of a typical
+/// project is found in about 10 ms and one of 85,000 files takes about a
+/// second, and every agent session starts with this page.
+pub const WALK_LIMIT: Duration = Duration::from_millis(500);
 
 /// How a piece of a line is drawn in a terminal. Piped, every look is plain
 /// text.
@@ -294,6 +299,31 @@ fn notes_block(label: &str, notes: &[&Note], command: &str, hint: &str) -> Vec<L
     out
 }
 
+/// The "last moved" row: the newest file and when it was written. A walk the
+/// time limit cut short says so, because a file it did not reach may be newer.
+fn last_moved(walked: Option<&crate::util::tree_size::Walked>) -> Line {
+    let cut_short = walked.is_some_and(|walked| walked.cut_short);
+    let mut line = match walked.and_then(|walked| walked.facts.newest.as_ref()) {
+        Some((at, path)) => Line(vec![
+            (Look::Plain, crate::util::paths::display_path(path)),
+            (Look::Plain, "  ".to_string()),
+            (Look::Dim, crate::util::time::iso8601_of(*at)),
+        ]),
+        None => Line::of(&[(Look::Dim, "nothing read")]),
+    };
+    if cut_short {
+        line.0.push((Look::Plain, "  ".to_string()));
+        line.0.push((
+            Look::Dim,
+            format!(
+                "partial: stopped after {} ms, a newer file may be unread",
+                WALK_LIMIT.as_millis()
+            ),
+        ));
+    }
+    line
+}
+
 pub fn run(query: &str) -> Result<()> {
     let cfg = Config::load()?;
     let project = library::resolve(&cfg, query)?;
@@ -315,14 +345,14 @@ pub fn run(query: &str) -> Result<()> {
     // a guess, and the row is left out.
     let working: Option<Vec<String>> = crate::core::holders::WORKING_KNOWN
         .then(|| crate::core::holders::working_in(&project.path));
-    let facts =
-        crate::util::tree_size::directory_facts_until(&project.path, &AtomicBool::new(false));
+    let walked = crate::util::tree_size::directory_facts_within(&project.path, WALK_LIMIT);
+    let facts = walked.as_ref().map(|walked| &walked.facts);
     let head = crate::core::glance::git_head(&project.path);
     let touched = library::touched(&project);
     // Quiet since the newest file under the folder when the walk found one
     // newer than the top level, since an edit deeper in the folder is work
     // too.
-    let quiet_since = match (&touched, facts.as_ref().and_then(|f| f.newest_stamp())) {
+    let quiet_since = match (&touched, facts.and_then(|f| f.newest_stamp())) {
         (Some(a), Some(b)) => Some(a.clone().max(b)),
         (Some(a), None) => Some(a.clone()),
         (None, b) => b,
@@ -376,17 +406,7 @@ pub fn run(query: &str) -> Result<()> {
             },
         ));
     }
-    rows.push((
-        "last moved",
-        match facts.as_ref().and_then(|f| f.newest.as_ref()) {
-            Some((at, path)) => Line(vec![
-                (Look::Plain, crate::util::paths::display_path(path)),
-                (Look::Plain, "  ".to_string()),
-                (Look::Dim, crate::util::time::iso8601_of(*at)),
-            ]),
-            None => Line::of(&[(Look::Dim, "nothing read")]),
-        },
-    ));
+    rows.push(("last moved", last_moved(walked.as_ref())));
     if let Some(head) = head {
         rows.push((
             "head",
@@ -469,6 +489,37 @@ mod tests {
         .iter()
         .map(Line::text)
         .collect()
+    }
+
+    #[test]
+    fn a_walk_cut_short_says_the_row_is_partial() {
+        use crate::util::tree_size::{TreeFacts, Walked};
+        let at = std::time::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let walked = |cut_short, newest| Walked {
+            facts: TreeFacts { bytes: 0, newest },
+            cut_short,
+        };
+        let newest = Some((at, std::path::PathBuf::from("src/main.rs")));
+
+        let whole = last_moved(Some(&walked(false, newest.clone()))).text();
+        assert!(whole.starts_with("src/main.rs  20") && !whole.contains("partial"));
+
+        let cut = last_moved(Some(&walked(true, newest))).text();
+        assert!(
+            cut.starts_with("src/main.rs  20") && cut.contains("partial"),
+            "{cut}"
+        );
+
+        assert_eq!(
+            last_moved(Some(&walked(false, None))).text(),
+            "nothing read"
+        );
+        assert!(
+            last_moved(Some(&walked(true, None)))
+                .text()
+                .starts_with("nothing read  partial")
+        );
+        assert_eq!(last_moved(None).text(), "nothing read");
     }
 
     #[test]

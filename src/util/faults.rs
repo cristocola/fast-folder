@@ -365,6 +365,9 @@ pub const ALL_FAULT_POINTS: &[&str] = &[
     // takes: armed with `delay-<ms>`, they make a job as slow as a cloud mount.
     "move:each-file",
     "remove:each-entry",
+    // Once per entry of a walk that has a time limit (`peek`'s): armed with
+    // `delay-<ms>`, it makes a small folder take longer than the limit.
+    "tree:each-entry",
     // A copy is a move that keeps its source, so it trips at the same places
     // minus every one about removing the source — there is nothing to remove,
     // and after publication there is nothing left to go wrong.

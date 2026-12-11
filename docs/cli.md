@@ -784,6 +784,9 @@ The rows at the top describe the work in progress.
 - `last moved` is the newest file under the folder, found by one walk of it. A
   folder whose name starts with a dot is skipped, as `.git` and `.venv` are.
   So a commit does not put `.git/index` in place of the file you worked on.
+  The walk stops after 500 ms, so the page appears at once for a folder of
+  any size. The row then ends in `partial`, because a file it did not reach
+  may be newer. `quiet for` rests on the same walk and is as partial.
 - `head` is the branch and the last commit of the repository. fastf reads them
   from `.git/HEAD` and the reflog as files and starts no `git` process. The row
   is absent when the folder is not a repository.

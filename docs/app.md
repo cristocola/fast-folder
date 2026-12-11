@@ -683,7 +683,8 @@ draws nothing but a short look at the selected project's file.
 Nothing in the app needs a desktop: it draws with the sixteen colours where
 24-bit colour is not announced (`config set theme` pins a palette), with plain
 ASCII where the alphabet is not there (`FASTF_ASCII=1`) — key labels too,
-where an arrow key is the word on it — and in a 40×12 window. What it cannot do without a desktop session it says so about: with no
+where an arrow key is the word on it, and the borders of every box in `+`, `-`
+and `|` — and in a 40×12 window. What it cannot do without a desktop session it says so about: with no
 `DISPLAY` or `WAYLAND_DISPLAY` — over ssh, on a console — `o` and `t` are dimmed
 with the reason, and `y` still copies the path when a clipboard tool exists
 (and shows it when none does). A note in `$EDITOR` and a template's

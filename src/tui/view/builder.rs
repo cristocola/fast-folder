@@ -63,8 +63,7 @@ fn face_height(builder: &Builder) -> u16 {
 }
 
 fn block<'a>(app: &App, title: String) -> Block<'a> {
-    Block::default()
-        .borders(Borders::ALL)
+    app.theme.block(Borders::ALL)
         .title(Span::styled(title, app.theme.accent()))
         .border_style(app.theme.border(true))
 }
@@ -314,8 +313,7 @@ fn render_builder_footer(
 /// written.
 fn render_panel(app: &App, builder: &Builder, frame: &mut Frame, area: Rect) {
     let theme = &app.theme;
-    let block = Block::default()
-        .borders(Borders::LEFT)
+    let block = app.theme.block(Borders::LEFT)
         .border_style(theme.border(false));
     let inner = block.inner(area);
     frame.render_widget(block, area);

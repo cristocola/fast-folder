@@ -415,3 +415,32 @@ fn unregister_over_marks_confirms_the_count_then_runs() {
     assert!(app.job.is_some());
     assert_eq!(app.job.as_ref().unwrap().pending.len(), 1);
 }
+
+/// `FASTF_ASCII=1` asks for a terminal that draws nothing but ASCII: no frame
+/// of the app, the dialogs and the header's separator included, may hold a
+/// box-drawing character.
+#[test]
+fn the_ascii_alphabet_asked_for_draws_every_border_in_ascii() {
+    use fastf::tui::testing::render_to_string;
+    use fastf::tui::theme::{Glyphs, Theme};
+
+    let mut app = fixture(4, 100, 30);
+    app.theme = Theme::mono().with_glyphs(Glyphs::ascii().with_plain_box());
+    let mut frames = vec![render_to_string(&app, 100, 30)];
+    press(&mut app, Key::plain(KeyCode::Enter));
+    frames.push(render_to_string(&app, 100, 30));
+    press(&mut app, Key::plain(KeyCode::Esc));
+    press(&mut app, Key::ch('?'));
+    frames.push(render_to_string(&app, 100, 30));
+    press(&mut app, Key::plain(KeyCode::Esc));
+    press(&mut app, Key::ch('n'));
+    frames.push(render_to_string(&app, 100, 30));
+    for frame in &frames {
+        let stray: Vec<char> = frame
+            .chars()
+            .filter(|c| ('\u{2500}'..='\u{257f}').contains(c))
+            .collect();
+        assert!(stray.is_empty(), "{stray:?} in\n{frame}");
+    }
+    assert!(frames[0].contains('+') && frames[0].contains('|'));
+}

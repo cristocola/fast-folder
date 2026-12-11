@@ -194,7 +194,9 @@ pub fn choose_motion(
 /// that names a truecolor emulator, a `TERM_PROGRAM` known to be one, or
 /// Windows Terminal — and the sixteen colours for everything else.
 pub fn choose(env: &Env, preference: Option<&str>) -> (ThemeKind, Glyphs) {
-    let glyphs = if ascii_wanted(env) {
+    let glyphs = if ascii_asked_for(env) {
+        Glyphs::ascii().with_plain_box()
+    } else if ascii_wanted(env) {
         Glyphs::ascii()
     } else {
         Glyphs::unicode()
@@ -289,9 +291,46 @@ pub struct Glyphs {
     /// The frames of the indicator that says something is still happening.
     /// Here with every other glyph, so the ASCII alphabet holds for it too.
     pub spinner: &'static [&'static str],
+    /// Whether the borders are drawn in `+`, `-` and `|`. Off in both
+    /// alphabets as they come: the legacy Windows console has box drawing in
+    /// its own code page, so choosing the ASCII alphabet there does not turn
+    /// its borders into `+`. Only the person who asked for ASCII with
+    /// `FASTF_ASCII=1` gets them, because they asked for a terminal that draws
+    /// nothing outside ASCII.
+    pub plain_box: bool,
 }
 
 impl Glyphs {
+    /// The same alphabet with its borders in plain ASCII too.
+    pub const fn with_plain_box(mut self) -> Self {
+        self.plain_box = true;
+        self
+    }
+
+    /// The border set a frame is drawn with in this alphabet.
+    pub const fn border_set(&self) -> ratatui::symbols::border::Set<'static> {
+        if self.plain_box {
+            ratatui::symbols::border::Set {
+                top_left: "+",
+                top_right: "+",
+                bottom_left: "+",
+                bottom_right: "+",
+                vertical_left: "|",
+                vertical_right: "|",
+                horizontal_top: "-",
+                horizontal_bottom: "-",
+            }
+        } else {
+            ratatui::symbols::border::PLAIN
+        }
+    }
+
+    /// The vertical rule between two names in a row: a box character, so it
+    /// follows the borders and not the rest of the alphabet.
+    pub const fn bar(&self) -> &'static str {
+        if self.plain_box { "|" } else { "│" }
+    }
+
     /// Whether this is the ASCII alphabet — what `widgets::tree` and anything
     /// else that draws its own box characters has to ask before it draws one.
     ///
@@ -332,6 +371,7 @@ impl Glyphs {
             // Quarter-circles: they turn where a slash flickers, and every
             // frame is one column wide in every font that has them.
             spinner: &["◜", "◝", "◞", "◟"],
+            plain_box: false,
         }
     }
 
@@ -353,6 +393,7 @@ impl Glyphs {
             bar_full: "#",
             bar_empty: "-",
             spinner: &["|", "/", "-", "\\"],
+            plain_box: false,
         }
     }
 }
@@ -633,6 +674,15 @@ impl Theme {
             .add_modifier(Modifier::BOLD)
     }
 
+    /// An empty frame on `borders`, drawn with this alphabet's border
+    /// characters. Every bordered box in the app starts here, so none of them
+    /// keeps Unicode corners when the person asked for plain ASCII.
+    pub fn block<'a>(&self, borders: ratatui::widgets::Borders) -> ratatui::widgets::Block<'a> {
+        ratatui::widgets::Block::default()
+            .borders(borders)
+            .border_set(self.glyphs.border_set())
+    }
+
     pub fn border(&self, focused: bool) -> Style {
         Style::default().fg(if focused {
             self.border_focus
@@ -669,16 +719,37 @@ impl Theme {
 /// Terminal, Alacritty, WezTerm, ConEmu, any pseudoconsole, anything that sets
 /// `TERM_PROGRAM` or `TERM` — is taken for the legacy console.
 pub fn ascii_wanted(env: &Env) -> bool {
-    match env
-        .fastf_ascii
-        .as_deref()
-        .map(|v| v.trim().to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("1" | "true" | "yes" | "on") => return true,
-        Some("0" | "false" | "no" | "off") => return false,
-        _ => {}
+    if ascii_asked_for(env) {
+        return true;
     }
+    if ascii_refused(env) {
+        return false;
+    }
+    legacy_console(env)
+}
+
+/// `FASTF_ASCII` says yes, in any of its spellings.
+pub fn ascii_asked_for(env: &Env) -> bool {
+    matches!(
+        env.fastf_ascii
+            .as_deref()
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref(),
+        Some("1" | "true" | "yes" | "on")
+    )
+}
+
+fn ascii_refused(env: &Env) -> bool {
+    matches!(
+        env.fastf_ascii
+            .as_deref()
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref(),
+        Some("0" | "false" | "no" | "off")
+    )
+}
+
+fn legacy_console(env: &Env) -> bool {
     cfg!(windows)
         && !env.wt_session
         && !env.pseudo_console
@@ -853,7 +924,8 @@ mod tests {
             ..Env::default()
         };
         assert!(ascii_wanted(&ascii));
-        assert_eq!(choose(&ascii, None).1, Glyphs::ascii());
+        // Asked for by name: the borders go plain too.
+        assert_eq!(choose(&ascii, None).1, Glyphs::ascii().with_plain_box());
         let unicode = Env {
             fastf_ascii: Some("0".to_string()),
             ..Env::default()
@@ -926,6 +998,34 @@ mod tests {
         guard.also_set("FASTF_THEME", "mono");
         assert_eq!(Theme::detect_with(Some("rich")).kind, ThemeKind::Mono);
         guard.also_set("FASTF_ASCII", "1");
-        assert_eq!(Theme::detect().glyphs, Glyphs::ascii());
+        assert_eq!(Theme::detect().glyphs, Glyphs::ascii().with_plain_box());
+    }
+
+    /// The legacy console is given the ASCII alphabet without being asked,
+    /// and has box drawing in its own code page: only a person who asked for
+    /// ASCII gets `+`, `-` and `|` for the frames.
+    #[test]
+    fn plain_borders_follow_the_request_and_not_the_legacy_console() {
+        assert!(!Glyphs::ascii().plain_box && !Glyphs::unicode().plain_box);
+        assert_eq!(Glyphs::unicode().border_set().top_left, "┌");
+        let asked = Glyphs::ascii().with_plain_box();
+        let set = asked.border_set();
+        assert_eq!((set.top_left, set.vertical_left, set.horizontal_top), ("+", "|", "-"));
+        assert_eq!(asked.bar(), "|");
+        assert_eq!(Glyphs::ascii().bar(), "│");
+        for word in ["1", "true", "yes", "on", "ON"] {
+            let env = Env {
+                fastf_ascii: Some(word.to_string()),
+                ..Env::default()
+            };
+            assert!(choose(&env, None).1.plain_box, "{word}");
+        }
+        for word in ["0", "off", "", "maybe"] {
+            let env = Env {
+                fastf_ascii: Some(word.to_string()),
+                ..Env::default()
+            };
+            assert!(!choose(&env, None).1.plain_box, "{word}");
+        }
     }
 }

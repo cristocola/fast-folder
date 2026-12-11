@@ -150,7 +150,7 @@ questions about a different one. Fix the file, or delete it to start over.
 | `FASTF_INSTALL_DIR` | Overrides where fastf keeps config, templates, and its counter |
 | `FASTF_NO_RELAUNCH` | Set to anything to stop fastf ever opening a terminal for itself |
 | `FASTF_THEME` | `doom-one`, `rich`, `ansi` or `mono`: the app's palette for this run, above the `theme` setting and `NO_COLOR` |
-| `FASTF_ASCII` | `1` draws the app with plain ASCII glyphs; `0` keeps the Unicode ones even in the legacy Windows console |
+| `FASTF_ASCII` | `1` draws the app with plain ASCII glyphs and borders (`+`, `-`, `\|`); `0` keeps the Unicode ones even in the legacy Windows console |
 | `FASTF_MOTION` | `0` stops the app moving for this run, above the `motion` setting |
 | `NO_COLOR` | Set to anything non-empty: no colour anywhere, in the app and on the command line |
 | `COLORTERM` | `truecolor` or `24bit` lets `auto` pick Doom One; a `TERM`/`TERM_PROGRAM` naming kitty, foot, Alacritty, WezTerm, Ghostty, iTerm2, VS Code or Windows Terminal does the same |

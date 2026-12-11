@@ -113,8 +113,7 @@ fn bar<'a>(app: &App, width: usize, done: u64, total: u64) -> Line<'a> {
 }
 
 fn frame_block<'a>(app: &App, title: String, focused: bool) -> Block<'a> {
-    Block::default()
-        .borders(Borders::ALL)
+    app.theme.block(Borders::ALL)
         .title(Span::styled(title, app.theme.accent()))
         .border_style(app.theme.border(focused))
 }

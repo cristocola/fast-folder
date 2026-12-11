@@ -91,11 +91,13 @@ pub enum NamedBase {
 }
 
 /// The one reading of a base named by a person: a full path (as `fastf paths`
-/// prints it) names exactly one base; otherwise the label, without regard to
-/// case, must match exactly one of `bases`. A base configured twice is one
-/// base. **Several matches are never resolved by taking the first**: the
-/// project would go to whichever volume happens to be listed first, so the
-/// caller refuses and lists them ([`several_bases_message`]).
+/// prints it) names exactly one base; otherwise a label spelled as the base's
+/// folder is, and failing that a label in any case. So `~/projects` and
+/// `/mnt/work/Projects` stay `projects` and `Projects`, and `PROJECTS` names
+/// both. A base configured twice is one base. **Several matches are never
+/// resolved by taking the first**: the project would go to whichever volume
+/// happens to be listed first, so the caller refuses and lists them
+/// ([`several_bases_message`]).
 pub fn name_base(bases: &[PathBuf], want: &str) -> NamedBase {
     let want = want.trim_end_matches(['/', '\\']);
     if let Some(base) = bases.iter().find(|base| {
@@ -103,11 +105,18 @@ pub fn name_base(bases: &[PathBuf], want: &str) -> NamedBase {
     }) {
         return NamedBase::One(base.clone());
     }
-    let mut found: Vec<PathBuf> = Vec::new();
-    for base in bases.iter().filter(|base| label_matches(base, want)) {
-        if !found.contains(base) {
-            found.push(base.clone());
+    let labelled = |matches: &dyn Fn(&Path) -> bool| {
+        let mut found: Vec<PathBuf> = Vec::new();
+        for base in bases.iter().filter(|base| matches(base)) {
+            if !found.contains(base) {
+                found.push(base.clone());
+            }
         }
+        found
+    };
+    let mut found = labelled(&|base| base_label(base) == want);
+    if found.is_empty() {
+        found = labelled(&|base| label_matches(base, want));
     }
     match found.len() {
         0 => NamedBase::Nothing,

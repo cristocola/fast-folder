@@ -677,38 +677,53 @@ fn a_base_label_is_read_without_regard_to_case() {
     );
 }
 
-/// Two bases that share a label, in any case, are not a choice fastf makes
-/// for the user: the first one listed would take the project (or answer the
-/// `--base` filter) without a word. It refuses and lists both paths, and the
-/// full path still names one of them.
+/// Two bases that share a label are not a choice fastf makes for the user:
+/// the first one listed would take the project (or answer the `--base`
+/// filter) without a word. It refuses and lists the paths, and the full path
+/// still names one of them. A label spelled as one folder is spelled names
+/// that folder even beside another that differs only in case, as it always
+/// did, and the filter then lists that base's projects alone.
 #[test]
 fn a_label_shared_by_two_bases_is_refused_with_both_paths() {
     let sb = Sandbox::new();
-    let bases = sb.with_bases(&["a/Projects", "b/projects", "Elsewhere"]);
+    let bases = sb.with_bases(&["a/Projects", "b/projects", "c/Projects", "Elsewhere"]);
+    let shown = |p: &std::path::Path| p.display().to_string();
     sb.plant_project(&sb.base, "proj", "ID0001");
+    sb.plant_project(&bases[0], "in_a", "ID0002");
+    sb.plant_project(&bases[1], "in_b", "ID0003");
 
-    let err = sb.fails(&["move", "ID0001", "projects", "--yes"]);
+    let err = sb.fails(&["move", "ID0001", "Projects", "--yes"]);
     assert!(
-        err.contains(&bases[0].display().to_string())
-            && err.contains(&bases[1].display().to_string())
+        err.contains(&shown(&bases[0]))
+            && err.contains(&shown(&bases[2]))
+            && !err.contains(&shown(&bases[1]))
             && !err.contains("Elsewhere"),
         "{err}"
     );
     assert!(sb.base.join("proj").is_dir(), "nothing may have moved");
-    let err = sb.fails(&["move", "ID0001", "Projects", "--yes"]);
+    let err = sb.fails(&["move", "ID0001", "PROJECTS", "--yes"]);
     assert!(
-        err.contains(&bases[0].display().to_string())
-            && err.contains(&bases[1].display().to_string()),
-        "an exact-case match among case-variants is not a guess either: {err}"
+        err.contains(&shown(&bases[0]))
+            && err.contains(&shown(&bases[1]))
+            && err.contains(&shown(&bases[2])),
+        "a spelling no folder has matches all three in any case: {err}"
     );
-
-    let err = sb.fails(&["recent", "--plain", "--base", "projects"]);
+    let err = sb.fails(&["recent", "--plain", "--base", "Projects"]);
     assert!(
-        err.contains(&bases[0].display().to_string())
-            && err.contains(&bases[1].display().to_string()),
+        err.contains(&shown(&bases[0])) && err.contains(&shown(&bases[2])),
         "{err}"
     );
 
-    sb.ok(&["move", "ID0001", &bases[1].display().to_string(), "--yes"]);
-    assert!(bases[1].join("proj").is_dir(), "a full path names one");
+    let listed = sb.ok(&["recent", "--plain", "--base", "projects"]);
+    assert!(
+        listed.contains("ID0003") && !listed.contains("ID0002"),
+        "the base spelled `projects` alone: {listed}"
+    );
+    sb.ok(&["move", "ID0001", "projects", "--yes"]);
+    assert!(
+        bases[1].join("proj").is_dir(),
+        "an exact spelling names one"
+    );
+    sb.ok(&["move", "ID0001", &shown(&bases[2]), "--yes"]);
+    assert!(bases[2].join("proj").is_dir(), "a full path names one");
 }

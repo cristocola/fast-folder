@@ -801,3 +801,33 @@ fn the_first_project_on_a_fresh_install_stays_in_sight() {
     ]);
     assert!(!set.contains("Kept "), "{set}");
 }
+
+/// `show` lines its rows up on one column, and a template variable's name can
+/// be longer than the fixed labels (`client_type`): the column is as wide as
+/// the longest key, or that one row's value starts a column to the right.
+#[test]
+fn show_aligns_every_row_on_the_longest_key() {
+    let sb = Sandbox::new();
+    let dir = sb.plant_project(&sb.base, "proj", "ID0001");
+    let pinfo = dir.join("PROJECT_INFO.md");
+    let text = fs::read_to_string(&pinfo).unwrap().replace(
+        "variables: {}",
+        "variables:\n  client_type: Retainer\n  name: Proj",
+    );
+    fs::write(&pinfo, text).unwrap();
+
+    let shown = sb.ok(&["show", "ID0001"]);
+    let column = |value: &str| {
+        shown
+            .lines()
+            .find(|line| line.trim_end().ends_with(value))
+            .and_then(|line| line.rfind(value))
+            .unwrap_or_else(|| panic!("no row ending in {value}:\n{shown}"))
+    };
+    assert_eq!(
+        column("Retainer"),
+        column("general"),
+        "the template row and the client_type row share a column:\n{shown}"
+    );
+    assert_eq!(column("Proj"), column("general"), "{shown}");
+}

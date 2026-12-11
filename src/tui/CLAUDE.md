@@ -788,8 +788,8 @@ the desk shows none. `Context::Desk` is the desk's list; its pane is
 `Context::Detail`, the library's pane, with `pane_edit` and `pane_add` taking
 the desk as the library (`Screen::lists_projects`). `table_needs` answers
 `desk_needs` there — the id and the name as the table measures them over the
-library in view (the name capped at `app::desk::NAME_MAX`, so one very long
-folder name sets no column for every row), the next todo's minimum, the age and
+library in view (the name asked for up to `app::desk::NAME_MAX`, and drawn up to
+half the row or that, so one very long folder name sets no column for every row), the next todo's minimum, the age and
 the active cell — so one
 `layout::regions` places the desk's pane as it places the table's.
 `app::desk::row_fixed` is the one sum the request and `view::desk` both use.

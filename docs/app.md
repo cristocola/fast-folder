@@ -440,9 +440,9 @@ the longest comes first.
 │  no open todos · 4 ──────────────────────────────────────────────────────── │
 ```
 
-Each line is the id, the folder name (whole up to 40 columns, so one very long
-name does not set the column for every row; the table and the pane keep it
-whole), the next todo with its phase before it (in a window too narrow for both,
+Each line is the id, the folder name (whole up to half the row, or up to 40
+columns in a narrow window, so one very long name does not set the column for
+every row; the table and the pane keep it whole), the next todo with its phase before it (in a window too narrow for both,
 the name is cut short so the todo stays readable), how long the project has been **quiet** (the
 newer of its `PROJECT_INFO.md`, its folder and the newest file under it,
 once the size scan has walked it), and, at the right, `active` when a

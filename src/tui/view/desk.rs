@@ -3,7 +3,8 @@
 //! pane beside it.
 //!
 //! A heading is a row (`yours · 3`, with a rule to the border) and a card
-//! is the cursor cell, the id, the name (whole up to `NAME_MAX`), the next
+//! is the cursor cell, the id, the name (whole up to half the row, or
+//! `NAME_MAX`), the next
 //! todo (its phase before it), how long the project has been quiet, and
 //! `active` when a program is working in it. The id and the name are measured
 //! over the library in view as the table measures them, so a card never moves
@@ -134,12 +135,16 @@ pub fn table(app: &App, frame: &mut Frame, area: Rect) {
 }
 
 /// The name's column and the next todo's, out of the `room` the two share:
-/// the name whole up to `NAME_MAX`, while the next todo keeps its minimum. A
+/// the name whole up to half the room, or up to `NAME_MAX` where half is
+/// less, while the next todo keeps its minimum. So a wide window shows long
+/// names whole and one very long name still leaves the todo its half. A
 /// window narrower than that takes the difference from the name, or a long
 /// folder name pushes the todo, the age and the warning past the border and
 /// the row no longer says what is next.
 fn name_and_todo(room: usize, name_w: usize) -> (usize, usize) {
-    let name_w = name_w.min(NAME_MAX).min(room.saturating_sub(NEXT_TODO_MIN));
+    let name_w = name_w
+        .min(NAME_MAX.max(room / 2))
+        .min(room.saturating_sub(NEXT_TODO_MIN));
     (name_w, room - name_w)
 }
 
@@ -318,4 +323,37 @@ pub fn report(app: &App, width: usize) -> Vec<Span<'static>> {
         width,
         g.ellipsis,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NAME_MAX, NEXT_TODO_MIN, name_and_todo};
+
+    /// A wide row keeps a long name whole up to half the room, a very long
+    /// one leaves the todo its half, a narrow one cuts names to `NAME_MAX`,
+    /// and the narrowest keeps the todo its minimum.
+    #[test]
+    fn the_name_takes_up_to_half_the_row_and_never_less_than_its_floor() {
+        assert_eq!(name_and_todo(170, 55), (55, 115), "whole in a wide row");
+        assert_eq!(
+            name_and_todo(170, 133),
+            (85, 85),
+            "half for a very long one"
+        );
+        assert_eq!(
+            name_and_todo(60, 55),
+            (NAME_MAX, 20),
+            "the floor where half is less"
+        );
+        assert_eq!(
+            name_and_todo(60, 30),
+            (30, 30),
+            "a short name is never padded out"
+        );
+        assert_eq!(
+            name_and_todo(40, 55),
+            (40 - NEXT_TODO_MIN, NEXT_TODO_MIN),
+            "the todo keeps its minimum"
+        );
+    }
 }

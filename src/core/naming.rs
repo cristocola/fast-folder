@@ -357,7 +357,7 @@ pub fn windows_refuses(name: &str) -> Option<String> {
 
 /// Why a FAT or an exFAT volume cannot keep `name` as it is, in words, or
 /// `None` when it can. Both refuse what Windows refuses in a name's
-/// characters ([`illegal_on_windows`]) and drop a dot at the end. FAT also
+/// characters (`illegal_on_windows`) and drop a dot at the end. FAT also
 /// refuses a space at the end, which exFAT's Linux driver keeps. A device name
 /// is not asked, since only Windows reserves one. `name` is one component,
 /// never a path.

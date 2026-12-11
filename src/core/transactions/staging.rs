@@ -11,7 +11,7 @@ use super::*;
 /// byte of content moves.** Two whose names differ only in case on a drive
 /// that ignores it, found by asking the target once whether it ignores case
 /// and then reading the record ([`case_clashes`]); a name, or a file's size,
-/// that a FAT or an exFAT volume cannot keep ([`refused_by_format`]); and
+/// that a FAT or an exFAT volume cannot keep (`refused_by_format`); and
 /// every folder and link made first, a `:` where the target forbids it, a link
 /// where it holds none. Folders and links are made for real, which is the only
 /// way to ask a filesystem fastf knows nothing of. A file is written exactly

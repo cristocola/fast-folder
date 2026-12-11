@@ -245,8 +245,7 @@ pub fn open_terminal_at(_preference: Option<&str>, dir: &Path) -> anyhow::Result
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
     if Command::new("wt.exe")
-        .arg("-d")
-        .arg(dir)
+        .args(windows_terminal_args(dir))
         .creation_flags(CREATE_NEW_CONSOLE)
         .spawn()
         .is_ok()
@@ -258,11 +257,24 @@ pub fn open_terminal_at(_preference: Option<&str>, dir: &Path) -> anyhow::Result
     // directory, so no `cd /d` string needs building.
     Command::new("cmd.exe")
         .arg("/K")
-        .current_dir(dir)
+        .current_dir(crate::util::paths::child_path(dir))
         .creation_flags(CREATE_NEW_CONSOLE)
         .spawn()
         .map(|_| ())
         .map_err(|e| anyhow::Error::from(e).context("could not start a console"))
+}
+
+/// What `wt.exe` is handed: `-d` and the folder in the form a child program
+/// takes ([`crate::util::paths::child_path`]). `wt -d` makes the folder the
+/// shell's working folder exactly as written, and a `\\?\C:\…` one is then
+/// shown in every PowerShell prompt and refused by `cmd`, which runs in
+/// `C:\Windows` instead.
+#[cfg(windows)]
+fn windows_terminal_args(dir: &Path) -> [std::ffi::OsString; 2] {
+    [
+        "-d".into(),
+        crate::util::paths::child_path(dir).into_os_string(),
+    ]
 }
 
 /// A new console running this binary with `args`: how the app starts an
@@ -376,5 +388,20 @@ mod tests {
 
         // An empty or whitespace preference is not a program name.
         assert_eq!(commands(Some("   "))[0][0], "konsole");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    /// Windows Terminal opens in the folder a person would type: the `\\?\`
+    /// form `canonical` gives a base is taken off, so `cmd` can work there.
+    #[test]
+    fn windows_terminal_is_handed_the_ordinary_folder() {
+        let [flag, folder] =
+            windows_terminal_args(Path::new(r"\\?\C:\Projects\2026-12-11_Demo_ID0001"));
+        assert_eq!(flag, "-d");
+        assert_eq!(folder, r"C:\Projects\2026-12-11_Demo_ID0001");
     }
 }

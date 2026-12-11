@@ -386,11 +386,18 @@ impl SettingsState {
     }
 }
 
+/// The base directory as a person writes it. `config.toml` holds the
+/// canonical form, which on Windows starts `\\?\`, and `config set` takes
+/// either form back.
+fn base_dir_shown(settings: &Settings) -> String {
+    crate::util::paths::display_path(std::path::Path::new(&settings.base_dir))
+}
+
 /// The value as `config set` would take it, which is not always what the row
 /// shows: a row says `(always ask)` where the setting is the empty string.
 pub fn raw_value(settings: &Settings, key: &str) -> String {
     match key {
-        "base-dir" => settings.base_dir.clone(),
+        "base-dir" => base_dir_shown(settings),
         "editor" => settings.editor.clone(),
         "terminal" => settings.terminal.clone(),
         "hat" => settings.hat.clone(),
@@ -501,7 +508,7 @@ fn project_basics(s: &Settings) -> Vec<Row> {
         text(
             "Base directory",
             "base-dir",
-            or(&s.base_dir, "(your home directory)"),
+            or(&base_dir_shown(s), "(your home directory)"),
             "where new projects are created — empty falls back to your home directory, never the current one",
         ),
         text(
@@ -984,6 +991,24 @@ mod tests {
         assert_eq!(
             at_motion(written_by_hand),
             Some(("motion", "on".to_string()))
+        );
+    }
+
+    /// Windows keeps the base directory in its `\\?\` form; the row and its
+    /// editor show the folder as a person writes it.
+    #[test]
+    fn the_base_directory_is_shown_without_the_verbatim_prefix() {
+        let mut settings = sample();
+        settings.base_dir = r"\\?\C:\Users\user\Projects".to_string();
+        let mut state = SettingsState::new(settings);
+        while state.row().unwrap().label != "Base directory" {
+            state.step(1);
+        }
+        assert_eq!(state.row().unwrap().value, r"C:\Users\user\Projects");
+        state.begin_edit();
+        assert_eq!(
+            state.pending_write(),
+            Some(("base-dir", r"C:\Users\user\Projects".to_string()))
         );
     }
 

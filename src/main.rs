@@ -544,7 +544,7 @@ enum Commands {
         #[arg(long, value_name = "YYYY-MM-DD", conflicts_with = "recursive")]
         created: Option<String>,
 
-        /// Skip confirmation prompts (PROJECT_INFO.md overwrite, rename).
+        /// Skip the confirmation prompt for --rename.
         #[arg(short = 'y', long, conflicts_with = "recursive")]
         yes: bool,
 

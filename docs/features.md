@@ -202,7 +202,7 @@ Onboard an existing folder by writing its PROJECT_INFO.md (no folder is created)
 - `--rename` — Standardize the folder name by renaming on disk. With --template: renders the template's naming_pattern. Without --template: uses config.register_naming_pattern (default "{date}_{name}_{id}", where {name} is the sanitized current folder name). Confirms before moving unless --yes
 - `--use-today` — Use today's date as the project's `created` timestamp (overrides the folder's filesystem time)
 - `--created <YYYY-MM-DD>` — Explicit `created` date as YYYY-MM-DD (e.g. 2024-06-15)
-- `-y`, `--yes` — Skip confirmation prompts (PROJECT_INFO.md overwrite, rename)
+- `-y`, `--yes` — Skip the confirmation prompt for --rename
 - `--description <TEXT>` — One line saying what the project is, shown in every list (not with --recursive)
 
 ### `fastf apply`

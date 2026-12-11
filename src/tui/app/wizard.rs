@@ -120,8 +120,6 @@ pub struct RegisterPreview {
     pub created: String,
     /// `(current name, name after the rename)` when one would happen.
     pub rename: Option<(String, String)>,
-    /// The folder already holds a `PROJECT_INFO.md`, so this re-registers it.
-    pub pinfo_exists: bool,
     pub apply_structure: bool,
 }
 

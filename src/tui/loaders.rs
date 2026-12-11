@@ -344,6 +344,16 @@ fn preview_register(
     use crate::cli::register as reg;
 
     let canonical = existing_directory(&request.path, REGISTER_PATH)?;
+    // A project's `PROJECT_INFO.md` is its only record, so a folder that
+    // already holds one is refused where its path was typed, as the command
+    // line refuses it.
+    if crate::core::project_info::pinfo_path(&canonical).exists() {
+        return Err(PreviewRefusal::on(
+            REGISTER_PATH,
+            "this folder is already a project; unregister it first to register it again"
+                .to_string(),
+        ));
+    }
     let cfg = Config::load().map_err(PreviewRefusal::anywhere)?;
     let (template, has_template) = match &request.template_slug {
         Some(slug) => (
@@ -390,7 +400,6 @@ fn preview_register(
         created: created.get(..10).unwrap_or(&created).to_string(),
         rename: (request.rename && plan.renames())
             .then(|| (plan.current_name.clone(), plan.desired.clone())),
-        pinfo_exists: crate::core::project_info::pinfo_path(&canonical).is_file(),
         apply_structure: request.apply_structure && has_template,
         path: canonical,
     })))
@@ -729,5 +738,39 @@ mod tests {
             .map(|n| format!("take_{n:04}.wav"))
             .collect();
         assert_eq!(files, wanted, "then the first files by name");
+    }
+
+    /// A folder that already is a project is refused on the line its path
+    /// was typed on, before a template or a config is read, so its record
+    /// is never offered to be written over.
+    #[test]
+    fn a_register_of_a_project_is_refused_at_its_path() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            temp.path()
+                .join(crate::core::project_info::RESERVED_FILENAME),
+            "---\nid: ID0001\ntemplate: general\n---\n",
+        )
+        .unwrap();
+        let request = Request::Register(crate::tui::app::register::Request {
+            path: temp.path().to_path_buf(),
+            template_slug: None,
+            vars: Default::default(),
+            apply_structure: false,
+            rename: false,
+            use_today: false,
+            created_override: None,
+            recursive: false,
+            description: String::new(),
+        });
+        let Err(refusal) = preview(&request) else {
+            panic!("a project was offered to be registered again");
+        };
+        assert_eq!(refusal.field, Some(REGISTER_PATH));
+        assert!(
+            refusal.error.contains("already a project"),
+            "{}",
+            refusal.error
+        );
     }
 }

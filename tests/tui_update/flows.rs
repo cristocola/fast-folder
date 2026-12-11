@@ -187,7 +187,6 @@ fn a_preview_with_room_shows_its_last_line() {
             id_note: "from the counter",
             created: "2026-09-03".to_string(),
             rename: None,
-            pinfo_exists: false,
             apply_structure: true,
         })))),
     );

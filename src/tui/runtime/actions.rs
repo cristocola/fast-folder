@@ -525,9 +525,9 @@ fn set_config(key: &'static str, value: String) -> Result<ActionOutcome> {
 }
 
 /// One folder, registered. Shared by the single and the recursive arms so
-/// both go through the same policy: the preview already said whether a
-/// `PROJECT_INFO.md` would be overwritten, and Enter on it was the answer —
-/// except in bulk, which never overwrites anything.
+/// both go through the same policy: a folder that already is a project is
+/// never written over. The preview refuses one; the engine refuses one that
+/// became a project since, and a bulk register passes it by.
 fn register_one(
     request: &crate::tui::app::register::Request,
     path: &std::path::Path,
@@ -544,7 +544,7 @@ fn register_one(
         on_pinfo_conflict: if request.recursive {
             crate::cli::register::PinfoConflict::Skip
         } else {
-            crate::cli::register::PinfoConflict::Overwrite
+            crate::cli::register::PinfoConflict::Abort
         },
     })
 }

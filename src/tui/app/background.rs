@@ -332,13 +332,18 @@ impl App {
                     .flat_map(|item| item.notes.iter().map(|note| format!("note: {note}"))),
             )
             .collect();
+        let cancelled = state.status == JobStatus::Cancelled;
         let failures: Vec<String> = state
             .items
             .iter()
             .filter_map(|item| {
-                item.error
-                    .as_ref()
-                    .map(|error| format!("{}: {error}", item.headline))
+                let error = item.error.as_ref()?;
+                // A cancel somebody asked for is said once, by its headline:
+                // the error under it is the same sentence again.
+                if cancelled && error.ends_with(crate::core::progress::CANCELLED) {
+                    return Some(item.headline.clone());
+                }
+                Some(format!("{}: {error}", item.headline))
             })
             .collect();
         let summary = for_the_app(&format!("{away}{}", state.summary));
@@ -360,8 +365,14 @@ impl App {
                     self.warn(summary);
                 } else {
                     self.warn(format!("{summary}  —  see the report"));
+                    // A cancel is what was asked for, so it is not a thing "to look at".
+                    let title = if cancelled {
+                        "cancelled"
+                    } else {
+                        "needs a look"
+                    };
                     self.modals
-                        .push(Modal::message("needs a look", body, MessageLevel::Warn));
+                        .push(Modal::message(title, body, MessageLevel::Warn));
                 }
             }
             JobStatus::Failed | JobStatus::Running => {

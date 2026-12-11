@@ -420,6 +420,46 @@ fn a_job_that_ends_is_reported_once_and_marked_seen() {
     assert!(!effects.contains(&Effect::MarkSeen(id)));
 }
 
+/// A move the user cancelled is told once, in a box that says what it is: the
+/// item's headline already says "was cancelled", and the error under it is the
+/// same sentence again, so only the headline is shown, and the box is not
+/// "needs a look" for something that was asked for.
+#[test]
+fn a_cancelled_move_is_told_once_and_not_as_something_to_look_at() {
+    use fastf::core::assets::{JobStatus, Progress};
+    use fastf::core::jobs::JobKind;
+
+    let mut app = fixture(12, 80, 24);
+    let id = fastf::tui::testing::follow_job(&mut app, JobKind::Move, Progress::new(&[]));
+    let mut ended = fastf::tui::testing::job_view(
+        &id,
+        JobKind::Move,
+        &[("ID0031", "2026-12-11_Soylent_Rebrand_ID0031")],
+        Progress::new(&[]),
+        false,
+        JobStatus::Cancelled,
+    );
+    let state = ended.state.as_mut().unwrap();
+    state.summary = "moved 0 of 1 — cancelled, the rest were not started".to_string();
+    state.items[0].headline =
+        "The move of ID0031 2026-12-11_Soylent_Rebrand_ID0031 was cancelled".to_string();
+    state.items[0].error =
+        Some("move of '2026-12-11_Soylent_Rebrand_ID0031' cancelled".to_string());
+    state.items[0].done = true;
+    let _ = update(&mut app, Msg::Jobs(vec![ended]));
+
+    let Some(Modal::Message { title, lines, .. }) = app.modals.top() else {
+        panic!("a cancel is reported in a box: {:?}", app.modals.top());
+    };
+    assert_eq!(title, "cancelled");
+    let text = lines.join(" ");
+    assert_eq!(
+        text.matches("cancelled").count(),
+        1,
+        "said once, not twice: {text}"
+    );
+}
+
 /// While a job holds the library's lock every change would only wait for it:
 /// the verbs say so, and browsing goes on.
 #[test]

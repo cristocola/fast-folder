@@ -123,7 +123,7 @@ produced it.
 
 ## Variables and transforms
 
-Two variable types exist: `text` (free input) and `select` (pick from a list, with an optional default). Each variable can declare a transform applied to the value before it lands in names:
+Two variable types exist: `text` (free input) and `select` (pick from a list, with an optional default). Each variable can declare a transform:
 
 | Transform | Input | Output |
 |---|---|---|
@@ -131,6 +131,14 @@ Two variable types exist: `text` (free input) and `select` (pick from a list, wi
 | `title_underscore` | `ariana grande` | `Ariana_Grande` |
 | `upper_underscore` | `ariana grande` | `ARIANA_GRANDE` |
 | `lower_underscore` | `Ariana Grande` | `ariana_grande` |
+
+fastf reshapes the answer once and then writes the reshaped value everywhere the answer goes:
+
+- folder and file names;
+- the text inside the template's files;
+- the `variables:` in the project's `PROJECT_INFO.md`.
+
+Characters a file name cannot hold are replaced with `_` in every answer, with or without a transform. So `Q3: plan/review?` is written as `Q3_ plan_review_`.
 
 ## Naming pattern tokens
 

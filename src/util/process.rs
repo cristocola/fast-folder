@@ -25,7 +25,10 @@ pub fn is_live_fastf_since(pid: u32, minted_nanos: u128) -> bool {
 }
 
 /// Whether a file name is one fastf is started by: the installed `fastf`,
-/// `fastf.exe`, or a renamed build (`fastf-3.14.0`).
+/// `fastf.exe`, or a renamed build (`fastf-3.14.0`). Only the systems that can
+/// name a process's program ask it; elsewhere it would be dead code, which
+/// `-D warnings` refuses.
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) fn is_fastf_name(name: &std::ffi::OsStr) -> bool {
     name.to_string_lossy()
         .to_ascii_lowercase()

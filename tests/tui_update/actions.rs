@@ -191,6 +191,50 @@ fn an_action_done_removal_clamps_the_selection() {
     assert_eq!(app.library.selected, Some(1));
 }
 
+/// A batch delete drops its rows one at a time. The cursor stays on its own
+/// project, whichever of the rows it sat among: it used to fall to whatever
+/// slid into the place it had, one row down for each row removed above it.
+#[test]
+fn rows_removed_above_the_cursor_do_not_move_it() {
+    use fastf::tui::effect::ActionOutcome;
+
+    let mut app = fixture(8, 80, 24);
+    for _ in 0..5 {
+        press(&mut app, Key::ch('j'));
+    }
+    let kept = app.library.selected().unwrap().path.clone();
+    let above: Vec<_> = (0..3)
+        .map(|row| app.library.row(row).unwrap().path.clone())
+        .collect();
+
+    for path in above {
+        // Any verb in flight will do; the answer names what went.
+        press(&mut app, Key::ch('u'));
+        let effects = press(&mut app, Key::ch('y'));
+        let id = match effects.as_slice() {
+            [Effect::Run(id, _)] => *id,
+            other => panic!("{other:?}"),
+        };
+        update(
+            &mut app,
+            Msg::ActionDone {
+                id,
+                outcome: Ok(Box::new(ActionOutcome::new(
+                    ListChange::Removed { path },
+                    "Unregistered",
+                ))),
+            },
+        );
+        assert_eq!(
+            app.library.selected().map(|p| &p.path),
+            Some(&kept),
+            "the cursor stays on its project"
+        );
+    }
+    assert_eq!(app.library.len(), 5);
+    assert_eq!(app.library.selected, Some(2), "three rows above are gone");
+}
+
 #[test]
 fn delete_asks_for_the_word_and_a_mismatch_deletes_nothing() {
     let mut app = fixture(12, 80, 24);

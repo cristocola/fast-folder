@@ -520,6 +520,25 @@ impl LibraryState {
         if let Some(index) = self.snapshot.iter().position(|p| p.path == path) {
             self.snapshot.remove(index);
             self.haystacks.remove(index);
+            // `filtered` and `selected` count rows of the snapshot just
+            // shifted: left as they were, the cursor would name the project
+            // that slid into its place and `recompute` would keep that one.
+            // A row in view goes with its place, and every row after it
+            // moves up by one, so the cursor stays on its own project.
+            if let Some(shown) = self.filtered.iter().position(|&at| at == index) {
+                self.filtered.remove(shown);
+                if shown < self.scores.len() {
+                    self.scores.remove(shown);
+                }
+                if self.selected.is_some_and(|at| shown < at) {
+                    self.selected = self.selected.map(|at| at - 1);
+                }
+            }
+            for at in &mut self.filtered {
+                if *at > index {
+                    *at -= 1;
+                }
+            }
             self.marks.remove(path);
             if self.last_mark.as_deref() == Some(path) {
                 self.last_mark = None;

@@ -69,23 +69,29 @@ pub fn run(args: MoveArgs) -> Result<()> {
                     crate::util::paths::display_path(&current)
                 );
             }
-            // Accept a full path or a base's short label (its folder name).
-            candidates
-                .iter()
-                .find(|b| **b == wanted || library::base_label(b) == raw.trim_end_matches('/'))
-                .cloned()
-                .ok_or_else(|| {
-                    let list = candidates
-                        .iter()
-                        .map(|b| format!("  {}", crate::util::paths::display_path(b)))
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    anyhow::anyhow!(
-                        "'{}' is not a configured base. Valid targets:\n{}",
-                        raw,
-                        list
-                    )
-                })?
+            // Accept a full path or a base's short label, in any case; a label
+            // two bases share is refused, never settled by list order.
+            match candidates.iter().find(|b| **b == wanted) {
+                Some(base) => base.clone(),
+                None => match library::name_base(&candidates, raw) {
+                    library::NamedBase::One(base) => base,
+                    library::NamedBase::Several(found) => {
+                        anyhow::bail!("{}", library::several_bases_message(raw, &found))
+                    }
+                    library::NamedBase::Nothing => {
+                        let list = candidates
+                            .iter()
+                            .map(|b| format!("  {}", crate::util::paths::display_path(b)))
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        anyhow::bail!(
+                            "'{}' is not a configured base. Valid targets:\n{}",
+                            raw,
+                            list
+                        )
+                    }
+                },
+            }
         }
         None => {
             let default_base = cfg.effective_bases().first().cloned();

@@ -185,7 +185,7 @@ fastf recent --limit 50
 fastf recent --template rust-project
 fastf recent --since 2026-01-01
 fastf recent --tag draft
-fastf recent --base archive          # one base, by its label or its full path
+fastf recent --base archive          # one base, by its label (any case) or its full path
 
 fastf open ID0047                    # reveal in the system file manager
 fastf open 47                        # the ID number, however it is padded
@@ -837,7 +837,7 @@ fastf move ID0047 archive --yes      # skip the confirmation (for scripts)
 fastf move ID0047 archive --yes --force   # even while something uses it
 ```
 
-Without `--yes`, `fastf move` confirms first and needs a terminal to do it; with no terminal it refuses rather than moving. Targets must be configured bases so the moved project stays discoverable. Same-filesystem moves are an instant rename. Only the operating system's cross-device error enables the copy fallback; permission, sharing, missing-path, and other rename failures are returned unchanged. A copy move copies every ordinary file—including legitimate `.tmp` and `.part` names—and every link into the new folder, checks relative paths, byte lengths and link targets, writes `PROJECT_INFO.md` last so the folder becomes a project in one step, and only then sets the original aside in one step and removes what is left of it, entry by entry. What changes in the project while it copies is copied too. [projects.md](projects.md#moving-projects-between-bases) has the whole of it.
+Without `--yes`, `fastf move` confirms first and needs a terminal to do it; with no terminal it refuses rather than moving. Targets must be configured bases so the moved project stays discoverable. A base is named by its full path or by its label, the folder's name, in any case (`archive` finds `Archive`); when two bases share a label, `fastf move` and the `--base` filters refuse and list both paths, and the full path names the one you mean. Same-filesystem moves are an instant rename. Only the operating system's cross-device error enables the copy fallback; permission, sharing, missing-path, and other rename failures are returned unchanged. A copy move copies every ordinary file—including legitimate `.tmp` and `.part` names—and every link into the new folder, checks relative paths, byte lengths and link targets, writes `PROJECT_INFO.md` last so the folder becomes a project in one step, and only then sets the original aside in one step and removes what is left of it, entry by entry. What changes in the project while it copies is copied too. [projects.md](projects.md#moving-projects-between-bases) has the whole of it.
 
 **A project something is using is not moved until you say so** — a program
 working in it or holding a file open, a container or sandbox mounting part of

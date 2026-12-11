@@ -170,16 +170,22 @@ pub(crate) fn validate_scope(
 
     if let Some(want) = base {
         let bases = cfg.effective_bases();
-        if !bases.iter().any(|base| base_matches(base, want)) {
-            let labels: Vec<String> = bases.iter().map(|b| library::base_label(b)).collect();
-            anyhow::bail!(
-                "--base '{want}' is not a configured base{}",
-                if labels.is_empty() {
-                    " — run `fastf config set base-dir <path>`".to_string()
-                } else {
-                    format!(" — try one of: {}", labels.join(", "))
-                }
-            );
+        match library::name_base(&bases, want) {
+            library::NamedBase::One(_) => {}
+            library::NamedBase::Several(found) => {
+                anyhow::bail!("--base {}", library::several_bases_message(want, &found));
+            }
+            library::NamedBase::Nothing => {
+                let labels: Vec<String> = bases.iter().map(|b| library::base_label(b)).collect();
+                anyhow::bail!(
+                    "--base '{want}' is not a configured base{}",
+                    if labels.is_empty() {
+                        " — run `fastf config set base-dir <path>`".to_string()
+                    } else {
+                        format!(" — try one of: {}", labels.join(", "))
+                    }
+                );
+            }
         }
     }
 
@@ -226,9 +232,11 @@ pub(crate) fn filter_projects<'a>(
     filtered
 }
 
-/// A base named on the command line: its short label, as every list prints it,
-/// or its full path, as `fastf paths` prints it. The same rule
-/// `fastf move <query> [base]` already takes, so one spelling works everywhere.
+/// A base named on the command line: its short label, as every list prints it
+/// (in any case), or its full path, as `fastf paths` prints it. The same rule
+/// `fastf move <query> [base]` takes ([`library::name_base`]), so one spelling
+/// works everywhere. A label two bases share is refused before this runs
+/// (`validate_scope`), so here it only has to say whether a base is named.
 ///
 /// **Takes the base itself, not a project in it**, because the same question is
 /// asked twice: once of every project while filtering, and once of the
@@ -238,7 +246,7 @@ pub(crate) fn filter_projects<'a>(
 /// rule would drift.
 pub fn base_matches(base: &std::path::Path, want: &str) -> bool {
     let want = want.trim_end_matches(['/', '\\']);
-    library::base_label(base) == want
+    library::label_matches(base, want)
         || base == std::path::Path::new(want)
         || crate::util::paths::display_path(base) == want
 }

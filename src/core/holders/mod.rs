@@ -618,7 +618,16 @@ impl Holders {
                 one.line()
             ),
             [one] => {
-                let stop = if mounts_only { "unmount it" } else { "stop it" };
+                // A unit file whose state fastf could not learn may be running
+                // or not, and is a file: stopping it is only half of the way.
+                let stop = if mounts_only {
+                    "unmount it"
+                } else if matches!(&one.how, How::Unit { state, .. } if state.contains("state unknown"))
+                {
+                    "stop it if it runs, or edit its file"
+                } else {
+                    "stop it"
+                };
                 format!(
                     "{}, so {label} was not {past}; {stop}, then {word} it again",
                     one.line()

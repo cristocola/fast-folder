@@ -591,6 +591,16 @@ fn a_unit_that_names_the_folder_counts_unless_it_is_dormant() {
         "coda.service (enabled, running) names it: WorkingDirectory=/home/u/Projects/X, so \
          ID0047 was not moved; stop it, then move it again"
     );
+    // A file whose state fastf could not learn blocks too, and "stop it" does
+    // not fit a file: it may not run at all, and what names the folder is in it.
+    let mut unknown = unit(false);
+    unknown.state = "state unknown".to_string();
+    let found = judged(&Pass::default(), &[unknown]);
+    assert_eq!(
+        found.refusal(Verb::Move, false).unwrap(),
+        "coda.service (state unknown) names it: WorkingDirectory=/home/u/Projects/X, so \
+         ID0047 was not moved; stop it if it runs, or edit its file, then move it again"
+    );
     let found = judged(&Pass::default(), &[unit(true)]);
     assert!(found.refusal(Verb::Move, false).is_none());
     assert!(

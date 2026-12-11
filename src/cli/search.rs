@@ -79,6 +79,14 @@ pub fn run(args: SearchArgs) -> Result<()> {
 
     let projects = library::discover(&cfg);
 
+    // Read fresh from disk: a query may name a template variable, which only
+    // the metadata holds.
+    let metas: Vec<Option<project_info::Metadata>> = projects
+        .iter()
+        .map(|project| project_info::read_metadata(&project.path).ok().flatten())
+        .collect();
+    refuse_an_unknown_field(&args.terms, &metas)?;
+
     if projects.is_empty() {
         println!(
             "{}",
@@ -87,16 +95,14 @@ pub fn run(args: SearchArgs) -> Result<()> {
         return Ok(());
     }
 
-    // Read fresh from disk: a query may name a template variable, which only
-    // the metadata holds.
     let owned_matches: Vec<Project> = projects
         .into_iter()
-        .filter(|project| {
-            project_info::read_metadata(&project.path)
-                .ok()
-                .flatten()
-                .is_some_and(|meta| query::evaluate(&predicates, &meta))
+        .zip(&metas)
+        .filter(|(_, meta)| {
+            meta.as_ref()
+                .is_some_and(|meta| query::evaluate(&predicates, meta))
         })
+        .map(|(project, _)| project)
         .collect();
     let matches: Vec<&Project> = owned_matches.iter().collect();
 
@@ -125,5 +131,45 @@ pub fn run(args: SearchArgs) -> Result<()> {
         // Shared with `fastf recent` — identical plain output (incl. base column).
         crate::cli::recent::print_plain(&matches);
         Ok(())
+    }
+}
+
+/// **A clause that names no field is refused by name**, not answered with an
+/// empty list: `nonexistentfield=x` would print "No projects match" for a typo.
+/// A field is one of the metadata's own or a template variable, so the names
+/// are asked of the projects' variables first and, only when a clause still
+/// names none, of the installed templates (a variable no project holds yet
+/// is still a field). A library with no clause of this kind reads no template.
+fn refuse_an_unknown_field(
+    terms: &[String],
+    metas: &[Option<project_info::Metadata>],
+) -> Result<()> {
+    let unknown = |is_variable: &dyn Fn(&str) -> bool| {
+        terms
+            .iter()
+            .find_map(|term| query::diagnose_field(term, is_variable))
+    };
+    if unknown(&|_| false).is_none() {
+        return Ok(());
+    }
+    let held = |key: &str| {
+        metas
+            .iter()
+            .flatten()
+            .any(|meta| meta.variables.contains_key(key))
+    };
+    if unknown(&held).is_none() {
+        return Ok(());
+    }
+    let declared: std::collections::BTreeSet<String> = crate::core::template::load_all()
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|template| template.variables)
+        .map(|variable| variable.slug)
+        .collect();
+    let known = |key: &str| held(key) || declared.contains(key);
+    match unknown(&known) {
+        Some(problem) => anyhow::bail!("{problem}"),
+        None => Ok(()),
     }
 }

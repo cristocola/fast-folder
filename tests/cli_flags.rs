@@ -554,6 +554,60 @@ fn search_refuses_a_clause_it_cannot_read() {
     assert!(out.contains("ID0001"), "{out}");
 }
 
+/// **A clause with the wrong separator, or no such field, is refused by name.**
+///
+/// `template:music-video` is the natural guess after `tag:draft`, and
+/// `nonexistentfield=x` a typo; both printed "No projects match that query."
+/// and exited 0. A field takes `=`, so the refusal names the form to use. What
+/// is still read: a word that holds a colon but starts with no field
+/// (`10:30`), `tag:`, a variable some project holds, and a variable only a
+/// template declares.
+#[test]
+fn search_refuses_a_clause_with_the_wrong_separator_or_no_such_field() {
+    let sb = Sandbox::new();
+    let dir = sb.plant_project(&sb.base, "2026-01-01_Alpha_ID0001", "ID0001");
+    let pinfo = dir.join("PROJECT_INFO.md");
+    let text = fs::read_to_string(&pinfo).unwrap();
+    fs::write(
+        &pinfo,
+        text.replace("variables: {}", "variables: {artist: Ariana}")
+            .replace("tags: []", "tags: [draft]"),
+    )
+    .unwrap();
+
+    for (term, expected) in [
+        ("template:music-video", "template=music-video"),
+        ("id:ID0002", "id=ID0002"),
+        ("created:2026-12", "created=2026-12*"),
+        ("Folder:alpha", "folder=alpha"),
+        ("nonexistentfield=x", "'nonexistentfield'"),
+        ("foo>bar", "'foo'"),
+        ("tag=draft", "tag:draft"),
+    ] {
+        let err = sb.fails(&["search", term, "--plain"]);
+        assert!(
+            err.contains(expected),
+            "`fastf search {term}` must name the form to use ({expected}), got:\n{err}"
+        );
+    }
+
+    // What is read: a variable a project holds, one only a template
+    // declares (the library has no project with a `client`), a tag, and
+    // free text with a colon.
+    for (term, found) in [
+        ("artist=Ariana", true),
+        ("artist=Nobody", false),
+        ("client=acme", false),
+        ("tag:draft", true),
+        ("template=general", true),
+        ("10:30", false),
+        ("note:later", false),
+    ] {
+        let out = sb.ok(&["search", term, "--plain"]);
+        assert_eq!(out.contains("ID0001"), found, "{term}: {out}");
+    }
+}
+
 /// **`notes --since` refuses what `recent --since` refuses**, in the same
 /// words: both compare the value as text against an ISO-8601 timestamp, so
 /// `2026-6-1` sorts after every note of the year and would silently hide them

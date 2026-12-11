@@ -1062,8 +1062,12 @@ cache stores neither.
 `key=value`, `key>date`, `key<date`, `tag:value`. A `key=` or `tag:` value takes
 `*` at either end (`pre*`, `*post`, `*mid*`; a bare `*` is any value); a `*` in
 the middle is literal.
-Fields resolve from `Metadata`, then `meta.variables.<slug>`; an unknown key is
-`false` rather than an error, for forward compatibility. `Predicate::Free` is the
+Fields resolve from `Metadata`, then `meta.variables.<slug>`; `evaluate` answers
+`false` for an unknown key, so a caller that never asks keeps its search. The
+refusals are `diagnose` (a term nothing can mean: `created>`, `template:x`, which
+needs no context) and `diagnose_field` (a key no field or variable has, which
+needs the variables the caller has read: `fastf search` asks the projects, then
+the templates). `Predicate::Free` is the
 fallthrough (anything below it is unreachable): a case-insensitive substring over
 tags, variable values, the description, folder, template, template name and id. **`path` is
 excluded**, with a regression test, so home-directory text never matches.

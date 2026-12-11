@@ -25,17 +25,17 @@ fn a_nested_path_creates_the_parents_it_names() {
 fn the_section_summaries_are_what_the_list_shows() {
     let g = Glyphs::unicode();
     let mut builder = Builder::new(None);
-    assert_eq!(builder.summary(Section::Variables, g), "(none)");
-    assert_eq!(builder.summary(Section::Structure, g), "(none)");
+    assert_eq!(builder.summary(Section::Variables, g, 1), "(none)");
+    assert_eq!(builder.summary(Section::Structure, g, 1), "(none)");
     builder.template.name = "Music video".to_string();
     builder.template.slug = "music-video".to_string();
     builder.template.naming_pattern = "{date}_{id}".to_string();
     assert_eq!(
-        builder.summary(Section::Metadata, g),
+        builder.summary(Section::Metadata, g, 1),
         "Music video · music-video · {date}_{id}"
     );
     builder.template.structure = parse_paths_to_tree(&["a".into(), "a/b".into()]);
-    assert_eq!(builder.summary(Section::Structure, g), "2 folders");
+    assert_eq!(builder.summary(Section::Structure, g, 1), "2 folders");
 }
 
 /// Every character the list draws comes from the alphabet it was handed,
@@ -48,12 +48,17 @@ fn the_summaries_draw_in_the_alphabet_they_are_given() {
     builder.template.slug = "music-video".to_string();
     builder.template.naming_pattern = "{date}_{id}".to_string();
     assert_eq!(
-        builder.summary(Section::Metadata, Glyphs::ascii()),
+        builder.summary(Section::Metadata, Glyphs::ascii(), 1),
         "Music video - music-video - {date}_{id}"
     );
     assert_eq!(
-        builder.summary(Section::Id, Glyphs::ascii()),
+        builder.summary(Section::Id, Glyphs::ascii(), 1),
         "ID0001, ID0002 ..."
+    );
+    assert_eq!(
+        builder.summary(Section::Id, Glyphs::ascii(), 44),
+        "ID0044, ID0045 ...",
+        "the row counts from the number the next project will get"
     );
 }
 
@@ -244,7 +249,7 @@ fn the_transform_row_shows_what_it_would_do_to_an_answer() {
     let mut form = variable_form(None);
     form.field_mut("transform")
         .unwrap()
-        .select("TitleUnderscore");
+        .select("title_underscore");
     sync_variable_form(&mut form, Glyphs::unicode());
     let hint = &form.field("transform").unwrap().hint;
     assert!(hint.contains("Ariana_Grande"), "{hint}");
@@ -253,6 +258,21 @@ fn the_transform_row_shows_what_it_would_do_to_an_answer() {
     sync_variable_form(&mut form, Glyphs::ascii());
     let hint = &form.field("transform").unwrap().hint;
     assert!(hint.contains("->") && !hint.contains('→'), "{hint}");
+}
+
+/// The form names a transform the way `template.yaml` does, so what a person
+/// reads in the builder is what they would write in the file.
+#[test]
+fn the_transform_names_are_the_manifests_own() {
+    for label in TRANSFORMS {
+        let transform = transform_of(label);
+        assert_eq!(
+            serde_json::to_value(transform).unwrap(),
+            serde_json::Value::String(label.to_string()),
+            "{label} is not what the manifest calls {transform:?}"
+        );
+        assert_eq!(transform_label(transform), label);
+    }
 }
 
 #[test]

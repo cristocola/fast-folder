@@ -191,6 +191,50 @@ fn an_action_done_removal_clamps_the_selection() {
     assert_eq!(app.library.selected, Some(1));
 }
 
+/// A batch delete drops its rows one at a time. The cursor stays on its own
+/// project, whichever of the rows it sat among: it used to fall to whatever
+/// slid into the place it had, one row down for each row removed above it.
+#[test]
+fn rows_removed_above_the_cursor_do_not_move_it() {
+    use fastf::tui::effect::ActionOutcome;
+
+    let mut app = fixture(8, 80, 24);
+    for _ in 0..5 {
+        press(&mut app, Key::ch('j'));
+    }
+    let kept = app.library.selected().unwrap().path.clone();
+    let above: Vec<_> = (0..3)
+        .map(|row| app.library.row(row).unwrap().path.clone())
+        .collect();
+
+    for path in above {
+        // Any verb in flight will do; the answer names what went.
+        press(&mut app, Key::ch('u'));
+        let effects = press(&mut app, Key::ch('y'));
+        let id = match effects.as_slice() {
+            [Effect::Run(id, _)] => *id,
+            other => panic!("{other:?}"),
+        };
+        update(
+            &mut app,
+            Msg::ActionDone {
+                id,
+                outcome: Ok(Box::new(ActionOutcome::new(
+                    ListChange::Removed { path },
+                    "Unregistered",
+                ))),
+            },
+        );
+        assert_eq!(
+            app.library.selected().map(|p| &p.path),
+            Some(&kept),
+            "the cursor stays on its project"
+        );
+    }
+    assert_eq!(app.library.len(), 5);
+    assert_eq!(app.library.selected, Some(2), "three rows above are gone");
+}
+
 #[test]
 fn delete_asks_for_the_word_and_a_mismatch_deletes_nothing() {
     let mut app = fixture(12, 80, 24);
@@ -673,5 +717,46 @@ fn a_job_seen_while_starting_is_still_reported_when_it_ends() {
         app.status.text.contains("moved ID0248"),
         "{}",
         app.status.text
+    );
+}
+
+/// A verb with no key of its own shows `Enter` in the action menu, since
+/// Enter runs the row. Two rows showing it say that Enter means two things,
+/// so every verb that has a key shows it: "Add a todo" has `+`, and `+`
+/// works in the menu as the key beside it promises.
+#[test]
+fn the_action_menu_shows_enter_for_one_verb_only_and_plus_adds_a_todo() {
+    use fastf::tui::app::actions::action_entries;
+    use fastf::tui::command::{CommandId, find};
+    use fastf::tui::testing::render_to_string;
+
+    let mut app = fixture(12, 120, 40);
+    press(&mut app, Key::plain(KeyCode::Enter));
+    assert!(matches!(app.modals.top(), Some(Modal::Actions(_))));
+
+    let keyless: Vec<CommandId> = action_entries(&app)
+        .into_iter()
+        .map(|(id, _)| id)
+        .filter(|id| find(*id).keys.is_empty())
+        .collect();
+    assert_eq!(
+        keyless,
+        vec![CommandId::ReautoTags],
+        "only Re-derive tags has no key of its own"
+    );
+    let frame = render_to_string(&app, 120, 40);
+    let row = frame
+        .lines()
+        .find(|line| line.contains("Add a todo"))
+        .unwrap_or_else(|| panic!("the menu lists Add a todo:\n{frame}"));
+    let key = &row[..row.find("Add a todo").unwrap()];
+    assert!(key.contains('+'), "Add a todo shows its key: {row}");
+    assert!(!key.contains("Enter"), "and not Enter: {row}");
+
+    press(&mut app, Key::ch('+'));
+    assert!(
+        matches!(app.modals.top(), Some(Modal::TextPrompt(_))),
+        "+ in the menu closes it and asks for the todo: {:?}",
+        app.modals.top()
     );
 }

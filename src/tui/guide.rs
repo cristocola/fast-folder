@@ -336,10 +336,10 @@ pub static PAGES: &[Page] = &[
             Block::Blank,
             Block::Head("The transforms"),
             Block::Code(&[
-                "none               Ariana Grande",
-                "TitleUnderscore    Ariana_Grande",
-                "UpperUnderscore    ARIANA_GRANDE",
-                "LowerUnderscore    ariana_grande",
+                "none                Ariana Grande",
+                "title_underscore    Ariana_Grande",
+                "upper_underscore    ARIANA_GRANDE",
+                "lower_underscore    ariana_grande",
             ]),
             Block::Blank,
             Block::Para(
@@ -440,9 +440,9 @@ pub static PAGES: &[Page] = &[
             Block::Para("{key:BuilderAdd} adds one. Add two, then a third:"),
             Block::Code(&[
                 "artist   Artist / band name   text     required",
-                "         transform: TitleUnderscore",
+                "         transform: title_underscore",
                 "title    Project title        text     required",
-                "         transform: TitleUnderscore",
+                "         transform: title_underscore",
                 "kind     Client / Personal    select",
                 "         options: Client, Personal",
             ]),
@@ -627,9 +627,9 @@ pub fn next_step(template: &Template) -> Option<Gap> {
 // ---------------------------------------------------------------------------
 
 /// The panel's content for a row of the builder's section list.
-pub fn panel_for_row(row: Row, template: &Template, ascii: bool) -> Vec<Note> {
+pub fn panel_for_row(row: Row, template: &Template, ascii: bool, next_id: u64) -> Vec<Note> {
     match row {
-        Row::Section(section) => panel_for_section(section, template, ascii),
+        Row::Section(section) => panel_for_section(section, template, ascii, next_id),
         Row::Save => save_panel(template),
         Row::Discard => notes(&[
             Block::Head("Discard"),
@@ -677,10 +677,15 @@ fn save_panel(template: &Template) -> Vec<Note> {
 
 /// The panel's content for one part of the template: what it is, and what this
 /// template's answers currently make of it.
-pub fn panel_for_section(section: Section, template: &Template, ascii: bool) -> Vec<Note> {
+pub fn panel_for_section(
+    section: Section,
+    template: &Template,
+    ascii: bool,
+    next_id: u64,
+) -> Vec<Note> {
     let mut out = explain_section(section);
     out.push(Note::Blank);
-    out.extend(live(section, template, ascii));
+    out.extend(live(section, template, ascii, next_id));
     out
 }
 
@@ -765,7 +770,7 @@ fn static_body(section: Section) -> &'static [Block] {
 
 /// What this template makes of that part right now — the half a document
 /// cannot tell you.
-fn live(section: Section, template: &Template, ascii: bool) -> Vec<Note> {
+fn live(section: Section, template: &Template, ascii: bool, next_id: u64) -> Vec<Note> {
     match section {
         Section::Metadata => {
             let mut out = Vec::new();
@@ -796,8 +801,12 @@ fn live(section: Section, template: &Template, ascii: bool) -> Vec<Note> {
                 )
             };
             vec![
-                Note::Text("The first two would be".to_string()),
-                Note::Code(format!("{}   {}", show(1), show(2))),
+                Note::Text("The next two would be".to_string()),
+                Note::Code(format!(
+                    "{}   {}",
+                    show(next_id),
+                    show(next_id.saturating_add(1))
+                )),
             ]
         }
         Section::Variables => {
@@ -1027,10 +1036,10 @@ fn variable_field_body(key: &str) -> Option<(&'static str, &'static [Block])> {
                 Block::Para("How the answer is reshaped before fastf uses it anywhere."),
                 Block::Blank,
                 Block::Code(&[
-                    "none               Ariana Grande",
-                    "TitleUnderscore    Ariana_Grande",
-                    "UpperUnderscore    ARIANA_GRANDE",
-                    "LowerUnderscore    ariana_grande",
+                    "none                Ariana Grande",
+                    "title_underscore    Ariana_Grande",
+                    "upper_underscore    ARIANA_GRANDE",
+                    "lower_underscore    ariana_grande",
                 ]),
                 Block::Blank,
                 Block::Aside(

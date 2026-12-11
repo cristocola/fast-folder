@@ -629,10 +629,29 @@ impl App {
             (SpawnKind::Clipboard(_), Ok(tool)) => {
                 self.good(format!("Copied with {tool}"));
             }
-            (SpawnKind::Clipboard(text), Err(_)) => {
+            (SpawnKind::Clipboard(text), Err(error)) => {
+                // What the dialog tells the person to do depends on what is
+                // wrong: install a tool only when there is none, and with no
+                // display say so, as `o` and `t` do.
+                let (title, advice) = if error == crate::util::clipboard::NO_TOOL {
+                    (
+                        "no clipboard tool found — here is the path:",
+                        "install wl-copy, xclip or xsel to copy from here.",
+                    )
+                } else if !self.has_display {
+                    (
+                        "no display — here is the path:",
+                        "copying needs a desktop session (DISPLAY or WAYLAND_DISPLAY).",
+                    )
+                } else {
+                    (
+                        "the clipboard tool did not take it — here is the path:",
+                        "select the path above to copy it from the terminal.",
+                    )
+                };
                 self.modals.push(Modal::message(
-                    "no clipboard tool found — here is the path:",
-                    format!("{text}\n\ninstall wl-copy, xclip or xsel to copy from here."),
+                    title,
+                    format!("{text}\n\n{advice}"),
                     MessageLevel::Warn,
                 ));
             }

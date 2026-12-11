@@ -64,8 +64,11 @@ lines the runtime prints to a terminal it hands over). A function with no theme 
 reach is handed the `Glyphs` (`Job::progress_line`, `background::step_of`,
 the worker's session lines, the forms' arrow hints). **A busy label is the words
 alone** (`App.busy`, `background.starting`, `JobKind::busy`): what shows it adds
-`g.ellipsis`. Box drawing is no glyph: the legacy console has it in its own code
-page, as it has ratatui's borders. **A key
+`g.ellipsis`. Box drawing is no glyph in the alphabet as it is chosen: the legacy
+console has it in its own code page, as it has ratatui's borders. Only an
+explicit `FASTF_ASCII=1` sets `Glyphs::plain_box`, and then every bordered box
+(`Theme::block`) and the header's `│` (`Glyphs::bar`) are drawn in `+`, `-` and
+`|`; a new box starts from `app.theme.block(..)`, never `Block::default()`. **A key
 label is drawn in the alphabet too**: `Key::label_in(g)` spells an arrow as the
 word on the key (`Right`, `Up/Down`) where the terminal has no arrow to draw, and
 the hint bar, the movement pair, the help and the guide's key line all ask it;

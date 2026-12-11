@@ -471,6 +471,52 @@ fn copy_and_show_path_use_the_selected_project() {
     ));
 }
 
+/// A clipboard tool that is installed but would not take the path, in a
+/// session with no display, is not a missing tool: the dialog says there is
+/// no display, as `o` and `t` do, and does not tell anyone to install what
+/// they have.
+#[test]
+fn y_with_no_display_says_there_is_no_display_and_not_to_install_a_tool() {
+    let mut app = fixture(12, 80, 24);
+    app.has_display = false;
+    let path = app.library.selected().unwrap().path.display().to_string();
+    update(
+        &mut app,
+        Msg::Spawned {
+            what: SpawnKind::Clipboard(path.clone()),
+            outcome: Err("the clipboard tool did not take it".to_string()),
+        },
+    );
+    match app.modals.top() {
+        Some(Modal::Message { title, lines, .. }) => {
+            let all = format!("{title}\n{}", lines.join("\n"));
+            assert!(all.contains("no display"), "{all}");
+            assert!(!all.contains("install"), "{all}");
+            assert!(all.contains(&path), "the path is still shown: {all}");
+        }
+        other => panic!("a dialog with the path should be up, got {other:?}"),
+    }
+
+    // With a display it is the tool that refused, and the dialog says so.
+    let mut app = fixture(12, 80, 24);
+    app.has_display = true;
+    update(
+        &mut app,
+        Msg::Spawned {
+            what: SpawnKind::Clipboard("/x".to_string()),
+            outcome: Err("the clipboard tool did not take it".to_string()),
+        },
+    );
+    match app.modals.top() {
+        Some(Modal::Message { title, lines, .. }) => {
+            let all = format!("{title}\n{}", lines.join("\n"));
+            assert!(!all.contains("install"), "{all}");
+            assert!(!all.contains("no display"), "{all}");
+        }
+        other => panic!("a dialog with the path should be up, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_patched_row_keeps_its_place_and_forgets_its_size() {
     let mut app = fixture(12, 80, 24);

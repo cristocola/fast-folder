@@ -334,9 +334,42 @@ fn the_variables_section_adds_edits_reorders_and_removes() {
     press(&mut app, Key::ch('d'));
     assert_eq!(builder(&app).template.variables.len(), 1);
     assert_eq!(
-        builder(&app).summary(Section::Variables, app.theme.glyphs),
+        builder(&app).summary(Section::Variables, app.theme.glyphs, 1),
         "1  (artist)"
     );
+}
+
+/// The ID row and the panel beside it show the IDs the next projects will
+/// get, not `ID0001` and `ID0002`: the counter is shared by every template,
+/// so a library whose highest ID is 248 numbers the next one 249.
+#[test]
+fn the_id_row_and_panel_show_the_next_ids_not_the_first() {
+    use fastf::tui::testing::render_to_string;
+
+    let mut app = fixture(6, 120, 40);
+    open_new(&mut app);
+    press(&mut app, Key::plain(KeyCode::Down)); // the ID row
+    let frame = render_to_string(&app, 120, 40);
+    let row = frame
+        .lines()
+        .find(|line| line.contains("ID0249, ID0250"))
+        .unwrap_or_else(|| panic!("the ID row shows the next two IDs:\n{frame}"));
+    assert!(row.contains("ID  ") || row.contains("ID "), "{row}");
+    assert!(
+        frame.contains("The next two would be"),
+        "the panel says next, not first:\n{frame}"
+    );
+    assert!(
+        frame.contains("ID0249   ID0250"),
+        "and shows the same two:\n{frame}"
+    );
+
+    // With no project anywhere the counter starts at one.
+    let mut app = fixture(6, 120, 40);
+    app.summary.as_mut().unwrap().max_id = None;
+    open_new(&mut app);
+    let frame = render_to_string(&app, 120, 40);
+    assert!(frame.contains("ID0001, ID0002"), "{frame}");
 }
 
 #[test]
@@ -357,7 +390,7 @@ fn the_structure_section_keeps_a_tree_and_enter_is_a_newline() {
     press(&mut app, Key::ctrl('s'));
     assert!(builder(&app).open.is_none());
     assert_eq!(
-        builder(&app).summary(Section::Structure, app.theme.glyphs),
+        builder(&app).summary(Section::Structure, app.theme.glyphs, 1),
         "2 folders"
     );
     assert_eq!(builder(&app).template.structure.len(), 1, "raw nests");

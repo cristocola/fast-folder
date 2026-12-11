@@ -17,7 +17,7 @@ expression: frame
 "│  ID0242 2026-08-│ Enter  Re-derive tags              recompute the template'…  │                 │"
 "│  ID0241 2026-08-│ N      New note                    write a note in your ed…  │                 │"
 "│  ID0240 2026-08-│ Ctrl-n Quick note                  type a note where you a…  │                 │"
-"│  ID0239 2026-08-│ Enter  Add a todo                  type one task onto this…  │                 │"
+"│  ID0239 2026-08-│ +      Add a todo                  type one task onto this…  │                 │"
 "│  ID0238 2026-08-│ P      Add a phase                 name a new phase for th…  │                 │"
 "│  ID0237 2026-08-│ d      Describe the project        one line saying what it…  │                 │"
 "│                 │ r      Rename folder               change the folder's nam…  │                 │"

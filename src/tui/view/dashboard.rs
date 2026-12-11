@@ -54,7 +54,7 @@ fn tabs_line(
         }
         for (i, screen) in Screen::ALL.iter().enumerate() {
             if i > 0 {
-                left.push(Span::styled(" │ ", theme.dim()));
+                left.push(Span::styled(format!(" {} ", g.bar()), theme.dim()));
             }
             let here = *screen == app.screen;
             left.push(Span::styled(

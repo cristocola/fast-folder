@@ -56,6 +56,50 @@ fn form_error(app: &App) -> Option<String> {
     }
 }
 
+/// With no default template set, the wizard opens on `general`, the everyday
+/// template the README names, not on whichever template sorts first.
+#[test]
+fn n_opens_on_general_when_no_default_is_set() {
+    let mut app = fixture(6, 120, 40);
+    {
+        let summary = app.summary.as_mut().expect("the fixture has a summary");
+        summary.templates.sort_by(|a, b| a.slug.cmp(&b.slug));
+        assert_eq!(summary.templates[0].slug, "client-project");
+        summary.prefs.default_template = String::new();
+    }
+    let effects = press(&mut app, Key::ch('n'));
+    assert!(
+        matches!(&effects[..], [Effect::LoadTemplate { slug }] if slug == "general"),
+        "{effects:?}"
+    );
+
+    // A default the person set still wins.
+    let mut app = fixture(6, 120, 40);
+    {
+        let summary = app.summary.as_mut().expect("the fixture has a summary");
+        summary.templates.sort_by(|a, b| a.slug.cmp(&b.slug));
+        summary.prefs.default_template = "music-video".to_string();
+    }
+    let effects = press(&mut app, Key::ch('n'));
+    assert!(
+        matches!(&effects[..], [Effect::LoadTemplate { slug }] if slug == "music-video"),
+        "{effects:?}"
+    );
+
+    // And with no `general` to open on, the first one.
+    let mut app = fixture(6, 120, 40);
+    {
+        let summary = app.summary.as_mut().expect("the fixture has a summary");
+        summary.templates.retain(|card| card.slug != "general");
+        summary.templates.sort_by(|a, b| a.slug.cmp(&b.slug));
+    }
+    let effects = press(&mut app, Key::ch('n'));
+    assert!(
+        matches!(&effects[..], [Effect::LoadTemplate { slug }] if slug == "client-project"),
+        "{effects:?}"
+    );
+}
+
 #[test]
 fn n_opens_the_wizard_on_the_first_template_and_reads_it() {
     let mut app = fixture(6, 120, 40);

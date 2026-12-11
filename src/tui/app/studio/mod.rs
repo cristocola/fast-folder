@@ -365,10 +365,12 @@ impl Builder {
     /// summary.
     ///
     /// Takes the alphabet because two of its rows draw one: the separator
-    /// between a template's three names, and the "and so on" after the first
+    /// between a template's three names, and the "and so on" after the next
     /// two IDs. A literal `·` or `…` is a replacement box on a console that
-    /// has neither.
-    pub fn summary(&self, section: Section, g: Glyphs) -> String {
+    /// has neither. `next_id` is the number the next project will get: the
+    /// counter is shared by every template, so it is not `1` once a library
+    /// has projects.
+    pub fn summary(&self, section: Section, g: Glyphs, next_id: u64) -> String {
         let t = &self.template;
         match section {
             Section::Metadata => {
@@ -385,7 +387,12 @@ impl Builder {
             // project will ever carry and reads as a value already set wrong.
             Section::Id => {
                 let show = |n: u64| Counters::format_id(&t.id.prefix, t.id.digits, n);
-                format!("{}, {} {}", show(1), show(2), g.ellipsis)
+                format!(
+                    "{}, {} {}",
+                    show(next_id),
+                    show(next_id.saturating_add(1)),
+                    g.ellipsis
+                )
             }
             Section::Variables => {
                 if t.variables.is_empty() {

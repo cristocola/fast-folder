@@ -4,7 +4,7 @@
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph};
+use ratatui::widgets::{Borders, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use crate::tui::app::{App, Focus, TemplatesState};
@@ -46,8 +46,9 @@ pub fn screen(app: &App, frame: &mut Frame, area: Rect) {
 
 fn template_list(app: &App, frame: &mut Frame, area: Rect, focused: bool) {
     let studio = &app.studio;
-    let block = Block::default()
-        .borders(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(
             " templates ",
             crate::tui::view::projects::title_style(app, focused),
@@ -158,8 +159,9 @@ fn template_detail(app: &App, frame: &mut Frame, area: Rect, pane_focused: bool)
         Some(card) => format!(" {} ", TemplatesState::display_name(card)),
         None => " template ".to_string(),
     };
-    let block = Block::default()
-        .borders(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(
             title,
             crate::tui::view::projects::title_style(app, pane_focused),

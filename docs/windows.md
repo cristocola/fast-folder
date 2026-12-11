@@ -144,7 +144,7 @@ setting `WT_SESSION`, but the console is then a pseudoconsole, which the legacy
 console never is. Force the alphabet either way:
 
 ```powershell
-$env:FASTF_ASCII = "1"    # plain ASCII, wherever you are
+$env:FASTF_ASCII = "1"    # plain ASCII, wherever you are, the borders too
 $env:FASTF_ASCII = "0"    # the Unicode alphabet, even in the old console
 ```
 

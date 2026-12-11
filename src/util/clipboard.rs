@@ -37,6 +37,27 @@ pub fn copy(text: &str) -> Option<&'static str> {
     None
 }
 
+/// What `copy` reports when no tool is installed at all.
+pub const NO_TOOL: &str = "no clipboard tool found";
+
+/// What `copy` reports when a tool is installed and would not take the text:
+/// with no display that is what every one of them does.
+pub const NOT_TAKEN: &str = "the clipboard tool did not take it";
+
+/// Why `copy` returned `None`: [`NO_TOOL`] when none of the tools is on
+/// `PATH`, else [`NOT_TAKEN`]. Telling someone to install `wl-copy` when it
+/// is installed sends them to fix the wrong thing.
+pub fn miss() -> &'static str {
+    if TOOLS
+        .iter()
+        .any(|(tool, _)| crate::util::paths::find_on_path(tool).is_some())
+    {
+        NOT_TAKEN
+    } else {
+        NO_TOOL
+    }
+}
+
 /// Run one tool with `text` on its stdin. `false` if it could not be run or
 /// exited non-zero, so the next candidate gets a turn.
 fn feed(tool: &str, args: &[&str], text: &str) -> bool {

@@ -432,8 +432,13 @@ impl App {
             self.warn(command::NO_TEMPLATES);
             return Vec::new();
         }
+        // No default set, or one that no template answers to: `general`, the
+        // everyday template, and only without it the first in the list.
         let default = self.prefs().default_template;
-        let at = slugs.iter().position(|slug| *slug == default).unwrap_or(0);
+        let at = [default.as_str(), "general"]
+            .iter()
+            .find_map(|wanted| slugs.iter().position(|slug| slug == wanted))
+            .unwrap_or(0);
         let mut flow = Flow::new(
             FlowKind::Create,
             create_form(&slugs, at, &self.base_options(), &self.theme.glyphs),

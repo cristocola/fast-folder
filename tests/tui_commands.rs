@@ -473,8 +473,9 @@ fn f2_means_edit_and_plus_means_add_wherever_they_are_bound() {
             Context::Detail,
             Context::Templates,
             Context::Builder,
+            Context::Actions,
         ]),
-        "+ adds on every surface with a list to add to"
+        "+ adds on every surface with a list to add to, and in the action menu"
     );
     for (ctx, id) in bound_in(plus) {
         let c = find(id);
@@ -484,4 +485,17 @@ fn f2_means_edit_and_plus_means_add_wherever_they_are_bound() {
             "+ in {ctx:?} is {id:?}, which does not say it adds: {words}"
         );
     }
+}
+
+/// A command with no key of its own says in its description which key does
+/// the same, so the help never lists a row with nothing to press. Clearing
+/// the search is one: Esc is the ladder's own step for it.
+#[test]
+fn the_help_row_for_clearing_the_search_names_the_key_that_does_it() {
+    assert!(find(CommandId::ClearSearch).keys.is_empty());
+    assert!(
+        find(CommandId::ClearSearch).description.contains("Esc"),
+        "{}",
+        find(CommandId::ClearSearch).description
+    );
 }

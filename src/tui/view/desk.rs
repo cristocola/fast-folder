@@ -19,7 +19,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph, ScrollbarState};
+use ratatui::widgets::{Borders, Paragraph, ScrollbarState};
 use unicode_width::UnicodeWidthStr;
 
 use crate::core::desk::Assignee;
@@ -37,8 +37,9 @@ pub fn table(app: &App, frame: &mut Frame, area: Rect) {
     let g = theme.glyphs;
     let focused = app.focus == Focus::Projects && app.modals.is_empty() && !app.search.editing;
 
-    let block = Block::default()
-        .borders(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(
             " desk ",
             crate::tui::view::projects::title_style(app, focused),

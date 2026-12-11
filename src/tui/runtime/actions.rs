@@ -587,7 +587,7 @@ pub(super) fn spawn(kind: &SpawnKind) -> Result<String, String> {
         }
         SpawnKind::Clipboard(text) => crate::util::clipboard::copy(text)
             .map(str::to_string)
-            .ok_or_else(|| "no clipboard tool found".to_string()),
+            .ok_or_else(|| crate::util::clipboard::miss().to_string()),
     }
 }
 

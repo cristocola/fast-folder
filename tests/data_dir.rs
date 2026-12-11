@@ -198,7 +198,9 @@ fn init_base_dir_shared_onboarding_core() {
         assert_eq!(suggested, install.join("Projects"));
 
         // `~` expands against home; the folder is created and persisted.
-        let resolved = config::init_base_dir("~/Client Work").unwrap();
+        let chosen = config::init_base_dir("~/Client Work").unwrap();
+        assert_eq!(chosen.kept, None, "the home folder holds no project");
+        let resolved = chosen.path;
         assert!(resolved.is_dir());
         assert_eq!(
             Config::load().unwrap().base_dir,

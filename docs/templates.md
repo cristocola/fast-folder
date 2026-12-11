@@ -194,7 +194,8 @@ past.
 
 Beside the list is a panel that explains whatever the cursor is on, and shows
 what this template would produce **right now**: the folder name a project made
-from it would get, the first two IDs it would mint, the questions it asks, the
+from it would get, the next two IDs it would mint (one past the highest the
+library holds), the questions it asks, the
 tree its folders make, the files it writes. Open a part and the panel follows
 the field you are editing. It is on by default; `i` hides it and the choice is
 remembered, and a window too narrow for both keeps the list and falls back to

@@ -14,7 +14,7 @@ expression: frame
 "│                                           ││                                                                         │"
 "│         ┌ new template ────────────────────────────────────────────────────────────────────────────────────┐         │"
 "│         │▸ Metadata    Music video · music-video · {date}_{i… │ Metadata                                   │         │"
-"│         │  ID          ID0001, ID0002 …                       │                                            │         │"
+"│         │  ID          ID0249, ID0250 …                       │                                            │         │"
 "│         │  Variables   (none)                                 │ What the template is called, and the rule  │         │"
 "│         │  Structure   (none)                                 │ that names every project made from it.     │         │"
 "│         │  Files       (none)                                 │                                            │         │"

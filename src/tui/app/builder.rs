@@ -10,6 +10,18 @@ use crate::tui::widgets::form::FormEvent;
 use ratatui::crossterm::event::KeyCode;
 
 impl App {
+    /// The number the next project will get, as far as the header's own
+    /// "highest ID" knows: one past it, or `1` while no project is known. The
+    /// counter is shared by every template, so the builder's ID row and panel
+    /// count from here, not from one.
+    pub fn next_project_number(&self) -> u64 {
+        self.summary
+            .as_ref()
+            .and_then(|summary| summary.max_id.as_deref())
+            .and_then(crate::core::naming::id_value)
+            .map_or(1, |highest| highest.saturating_add(1))
+    }
+
     /// Enter on the builder: open the highlighted section (or save, or
     /// discard) from the section list; edit the highlighted entry on the
     /// variables and files lists.

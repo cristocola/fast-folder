@@ -67,18 +67,21 @@ pub fn id_form(template: &Template) -> Form {
 }
 
 /// The transform names, in the order the form cycles through them.
+///
+/// Each is spelled as `template.yaml` spells it, so what the form shows is
+/// what a person would write in the file.
 pub const TRANSFORMS: [&str; 4] = [
     "none",
-    "TitleUnderscore",
-    "UpperUnderscore",
-    "LowerUnderscore",
+    "title_underscore",
+    "upper_underscore",
+    "lower_underscore",
 ];
 
 pub fn transform_of(label: &str) -> Transform {
     match label {
-        "TitleUnderscore" => Transform::TitleUnderscore,
-        "UpperUnderscore" => Transform::UpperUnderscore,
-        "LowerUnderscore" => Transform::LowerUnderscore,
+        "title_underscore" => Transform::TitleUnderscore,
+        "upper_underscore" => Transform::UpperUnderscore,
+        "lower_underscore" => Transform::LowerUnderscore,
         _ => Transform::None,
     }
 }
@@ -86,9 +89,9 @@ pub fn transform_of(label: &str) -> Transform {
 pub fn transform_label(transform: Transform) -> &'static str {
     match transform {
         Transform::None => "none",
-        Transform::TitleUnderscore => "TitleUnderscore",
-        Transform::UpperUnderscore => "UpperUnderscore",
-        Transform::LowerUnderscore => "LowerUnderscore",
+        Transform::TitleUnderscore => "title_underscore",
+        Transform::UpperUnderscore => "upper_underscore",
+        Transform::LowerUnderscore => "lower_underscore",
     }
 }
 
@@ -166,15 +169,15 @@ pub fn sync_variable_form(form: &mut Form, g: Glyphs) {
 
 /// What a transform does, said with an answer rather than a name.
 ///
-/// `TitleUnderscore` is the manifest's word and stays on the row — it is what
+/// `title_underscore` is the manifest's word and stays on the row — it is what
 /// the YAML says — but nothing about it tells you that a space becomes an
 /// underscore, and the four names differ from each other only in ways you have
 /// to already know to read.
 pub fn transform_example(label: &str, g: Glyphs) -> String {
     let after = match label {
-        "TitleUnderscore" => "Ariana_Grande",
-        "UpperUnderscore" => "ARIANA_GRANDE",
-        "LowerUnderscore" => "ariana_grande",
+        "title_underscore" => "Ariana_Grande",
+        "upper_underscore" => "ARIANA_GRANDE",
+        "lower_underscore" => "ariana_grande",
         _ => "Ariana Grande (left exactly as typed)",
     };
     format!(

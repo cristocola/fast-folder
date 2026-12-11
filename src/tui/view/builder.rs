@@ -326,13 +326,13 @@ fn render_panel(app: &App, builder: &Builder, frame: &mut Frame, area: Rect) {
         inner.width.saturating_sub(2),
         inner.height,
     );
-    let notes = panel_notes(builder, theme.glyphs.is_ascii());
+    let notes = panel_notes(builder, theme.glyphs.is_ascii(), app.next_project_number());
     let lines = crate::tui::view::note_lines(&notes, theme, text.width as usize);
     frame.render_widget(Paragraph::new(lines), text);
 }
 
 /// Which explanation belongs beside the face that is open.
-fn panel_notes(builder: &Builder, ascii: bool) -> Vec<crate::tui::guide::Note> {
+fn panel_notes(builder: &Builder, ascii: bool, next_id: u64) -> Vec<crate::tui::guide::Note> {
     use crate::tui::guide;
 
     let field_or_section = |section: Section, form: &Form| {
@@ -341,7 +341,7 @@ fn panel_notes(builder: &Builder, ascii: bool) -> Vec<crate::tui::guide::Note> {
             .unwrap_or_else(|| guide::explain_section(section))
     };
     match &builder.open {
-        None => guide::panel_for_row(builder.row(), &builder.template, ascii),
+        None => guide::panel_for_row(builder.row(), &builder.template, ascii, next_id),
         Some(Open::Metadata(form)) => field_or_section(Section::Metadata, form),
         Some(Open::Id(form)) => field_or_section(Section::Id, form),
         Some(Open::Variables(list)) => match &list.editing {
@@ -385,6 +385,7 @@ fn render_sections(
     let theme = &app.theme;
     let g = theme.glyphs;
     let width = area.width as usize;
+    let next_id = app.next_project_number();
     let items: Vec<ListItem> = Row::ALL
         .iter()
         .enumerate()
@@ -404,12 +405,20 @@ fn render_sections(
                 {
                     (
                         Section::Metadata.label(),
-                        format!("{}   {}", builder.summary(Section::Metadata, g), g.warn),
+                        format!(
+                            "{}   {}",
+                            builder.summary(Section::Metadata, g, next_id),
+                            g.warn
+                        ),
                         theme.warn(),
                     )
                 }
                 Row::Section(section) => {
-                    (section.label(), builder.summary(*section, g), theme.dim())
+                    (
+                        section.label(),
+                        builder.summary(*section, g, next_id),
+                        theme.dim(),
+                    )
                 }
                 // The row counts what is still worth a look, so the coach
                 // works with the panel closed too. It is **advice and never a

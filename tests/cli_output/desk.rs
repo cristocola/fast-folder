@@ -415,6 +415,41 @@ fn desk_plain_fits_the_width_and_a_long_todo_keeps_its_age_after_it() {
     );
 }
 
+/// A folder the walk cannot finish in its time says so in the "last moved"
+/// row instead of holding the page back. Debug-only: the slow folder is a
+/// failpoint that makes each entry take 300 ms, against a limit of 500.
+#[cfg(debug_assertions)]
+#[test]
+fn peek_says_when_the_walk_was_cut_short() {
+    let sb = desk_library();
+    let dir = sb.base.join("Alpha");
+    for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+        fs::write(dir.join(name), "x").unwrap();
+    }
+    let page = |fault: &str| {
+        let out = sb
+            .command()
+            .args(["peek", "ID0001"])
+            .env("FASTF_FAULT", fault)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.lines()
+            .find(|line| line.trim_start().starts_with("last moved"))
+            .unwrap_or_else(|| panic!("no `last moved` row:\n{text}"))
+            .to_string()
+    };
+
+    let slow = page("tree:each-entry:delay-300");
+    assert!(slow.contains("partial"), "{slow}");
+    let quick = page("tree:each-entry:delay-0");
+    assert!(
+        !quick.contains("partial") && quick.contains(".txt"),
+        "{quick}"
+    );
+}
+
 /// `peek` prints one project's summary: the next todo and its owner, the
 /// todo counts, which programs work in the folder, the newest file, the
 /// repository's head when it is one, how long quiet, and the notes block.

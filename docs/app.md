@@ -367,8 +367,9 @@ a folder (`E`) are one shape: **a form, then a preview, then Enter**.
 The form puts every question on one screen. Tab and the arrows move between the
 fields, typing edits the one that has the cursor, `←`/`→` change a choice and
 Space opens a fuzzy picker over its options — which is how you find one
-template among twenty. The last question of a create, after the template's
-own, is the **description**: one optional line saying what the project is,
+template among twenty. A create opens on the `default-template` setting.
+With none set it opens on `general`, and with no `general` on the first template.
+The last question of a create, after the template's own, is the **description**: one optional line saying what the project is,
 which every list then shows. A register asks it too, for one folder; a whole
 base gets none. Enter submits the whole form; Esc abandons it and says
 so (`Cancelled — nothing was created.`), with no folder written and the ID

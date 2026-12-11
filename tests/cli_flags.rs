@@ -201,6 +201,67 @@ fn new_accepts_a_flag_value_as_a_separate_token() {
     );
 }
 
+/// A project created with `--base-dir` in a folder that is not a base is not in
+/// the library: the create says so on stderr, and names the command that adds
+/// the folder. It still succeeds, because a script may create there on purpose.
+#[test]
+fn new_outside_the_bases_says_how_to_add_the_folder() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+    let extra = sb.with_bases(&["extra"]).remove(0);
+    let loose = sb.tmp.path().join("loose base");
+    fs::create_dir_all(&loose).unwrap();
+
+    let out = sb.run(&[
+        "new",
+        "race",
+        "--name=Elsewhere",
+        &format!("--base-dir={}", loose.display()),
+        "--yes",
+    ]);
+    assert!(out.status.success(), "new failed: {out:?}");
+    assert!(loose.join("R0001_Elsewhere").is_dir());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("not one of your bases") && stderr.contains("fastf config set bases"),
+        "the create names how to add the folder:\n{stderr}"
+    );
+    // `bases` replaces the list, so the command keeps the bases already there.
+    let command = stderr
+        .lines()
+        .find(|line| line.contains("fastf config set bases"))
+        .unwrap();
+    assert!(
+        command.contains(&format!("{},{}", extra.display(), loose.display())),
+        "the command keeps the existing bases and adds the folder:\n{stderr}"
+    );
+}
+
+/// A `--base-dir` that is a base, the configured one or an extra one, has
+/// nothing to say.
+#[test]
+fn new_inside_a_base_says_nothing_about_bases() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+    let extra = sb.with_bases(&["extra"]).remove(0);
+
+    for (name, dir) in [("One", &sb.base), ("Two", &extra)] {
+        let out = sb.run(&[
+            "new",
+            "race",
+            &format!("--name={name}"),
+            &format!("--base-dir={}", dir.display()),
+            "--yes",
+        ]);
+        assert!(out.status.success(), "new failed: {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !stderr.contains("bases"),
+            "a create inside a base is not remarked on:\n{stderr}"
+        );
+    }
+}
+
 /// A flag fastf does not declare is an error, not a warning. A typo in a flag
 /// name is not a variable and not a footnote: it stops the command before
 /// anything is written.

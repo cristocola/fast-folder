@@ -59,11 +59,15 @@ pub(crate) fn description_flag(
 
 pub fn run(mut args: NewArgs) -> Result<()> {
     let mut config = Config::load()?;
+    // Set when `--base-dir` names a folder the library does not read: the
+    // project made there is not found again, which the create says after it.
+    let mut outside_the_bases = None;
     if let Some(ref dir) = args.base_dir_override {
-        config.base_dir = crate::util::paths::storable(
-            &crate::core::config::resolve_base_dir_input(dir)?,
-            "the base directory",
-        )?;
+        let resolved = crate::core::config::resolve_base_dir_input(dir)?;
+        if !config.effective_bases().contains(&resolved) {
+            outside_the_bases = Some(config.bases.clone());
+        }
+        config.base_dir = crate::util::paths::storable(&resolved, "the base directory")?;
     }
     if args.no_preview {
         config.preview_lines = 0;
@@ -146,6 +150,11 @@ pub fn run(mut args: NewArgs) -> Result<()> {
     let config = created.config;
     render::print_success(&plan, &tmpl);
     say_where_it_went(&config);
+    if let Some(listed) = outside_the_bases
+        && let Some(folder) = plan.root_path.parent()
+    {
+        print_outside_the_bases(folder, listed);
+    }
 
     if !args.no_post {
         let root = crate::util::paths::canonical(&plan.root_path)
@@ -185,6 +194,19 @@ fn say_where_it_went(config: &Config) {
          Choose one with `fastf config set base-dir <folder>` or by opening `fastf`; \
          your home folder then stays in the list of bases while it holds projects.",
         "note:".cyan().bold()
+    );
+}
+
+/// The one stderr line after a create in a folder that is not a base. `bases`
+/// replaces the whole list, so the command it names carries the ones already set.
+fn print_outside_the_bases(folder: &std::path::Path, mut listed: Vec<String>) {
+    let folder = crate::util::paths::display_path(folder);
+    listed.push(folder.clone());
+    eprintln!(
+        "{} {folder} is not one of your bases, so fastf will not list this project; \
+         add the folder with `fastf config set bases \"{}\"`",
+        "note:".cyan().bold(),
+        listed.join(","),
     );
 }
 

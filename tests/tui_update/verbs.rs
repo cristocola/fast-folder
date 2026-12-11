@@ -211,3 +211,42 @@ fn rename_does_not_batch_and_says_so() {
     press(&mut app, Key::ch('r'));
     assert!(matches!(app.modals.top(), Some(Modal::TextPrompt(_))));
 }
+
+/// **A new tag typed into the picker's filter is the tag.** The filter hides
+/// `New tag…` along with every other row, so Enter on a filter that matches
+/// nothing used to close the picker with nothing written and nothing said.
+#[test]
+fn enter_on_a_tag_filter_that_matches_nothing_adds_that_tag() {
+    let mut app = fixture(12, 120, 40);
+    let selected = app.library.selected().cloned().unwrap();
+    press(&mut app, Key::ch('A'));
+    assert!(matches!(app.modals.top(), Some(Modal::Pick(_))));
+    type_text(&mut app, "zzurgent");
+    let Some(Modal::Pick(pick)) = app.modals.top() else {
+        panic!("the picker is still open");
+    };
+    assert!(pick.chosen().is_none(), "the filter matches no row");
+
+    let effects = press(&mut app, Key::plain(KeyCode::Enter));
+    assert!(app.modals.is_empty(), "the picker closed");
+    assert!(
+        matches!(action_of(&effects), Action::AddTag { project, tag } if **project == selected && tag == "zzurgent"),
+        "the typed name is added"
+    );
+}
+
+/// A typed name the tag rules refuse is refused under its line, as the
+/// `New tag…` prompt refuses it, with the text left to correct.
+#[test]
+fn enter_on_a_tag_filter_the_rules_refuse_keeps_the_text_and_says_why() {
+    let mut app = fixture(12, 120, 40);
+    press(&mut app, Key::ch('A'));
+    type_text(&mut app, "zz urgent");
+    let effects = press(&mut app, Key::plain(KeyCode::Enter));
+    assert!(effects.is_empty());
+    let Some(Modal::TextPrompt(prompt)) = app.modals.top() else {
+        panic!("the name is asked again under its line");
+    };
+    assert_eq!(prompt.input.text(), "zz urgent");
+    assert!(prompt.error.is_some());
+}

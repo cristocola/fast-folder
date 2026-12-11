@@ -1215,6 +1215,13 @@ many todos (what was typed before it the start of the first, list markers off,
 `on_paste` normalises a terminal's line breaks first: many send a bare `\r`, and
 `str::lines` splits on `\n` alone, so a multi-line paste would arrive as one
 line.
+A paste the terminal does not mark can reach the add line a key at a time (a
+burst is only read as a paste from eight printable keys on), so Enter on the line
+also takes a leading `- [ ] `, `- [x] `, `- ` or `* ` off what was typed
+(`pane::without_list_marker`); an add is always written open, so a `[x]` item
+lands open either way. `run` on the add line counts the todos of a run of
+writes (each one queued behind another), and `flush_adds` says the total
+when the run ends, because each write's own message counted only itself.
 
 **`Context::PaneEdit` is a text-entry context**: the field has first refusal, and
 the registry answers Enter, Esc and `Ctrl-S` (`on_pane_edit_key`). So Enter on the

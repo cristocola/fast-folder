@@ -150,7 +150,10 @@ it, so a list goes in one after another — the line keeps taking keys while a
 todo is being written, so nothing typed is lost to the disk; Enter on an empty
 line, or Esc, is done. Paste a list onto the line — lines from a brief, a checklist copied with
 its `- [ ]` boxes, a numbered list — and every line is a todo, the markers taken
-off, in one write. With the pane switched off, `+` asks for one todo in a
+off, in one write. A ticked `- [x]` item comes in open, as every new todo does.
+Some terminals cannot mark a paste, so its lines reach the add line a key at a
+time. Each line still loses its list marker, and the status counts every todo the
+paste added. With the pane switched off, `+` asks for one todo in a
 prompt instead.
 
 **A phase is a heading over its todos.** `P`, Enter on **add a phase**, or

@@ -78,6 +78,7 @@ impl App {
                 queued: Vec::new(),
                 closing: false,
                 landed: false,
+                run: 0,
             },
             error: None,
             pending: false,
@@ -176,6 +177,7 @@ impl App {
                 queued: Vec::new(),
                 closing: false,
                 landed: false,
+                run: 0,
             },
             error: None,
             pending: false,
@@ -205,7 +207,7 @@ impl App {
         else {
             return Vec::new();
         };
-        let text = input.text().trim().to_string();
+        let text = super::pane::without_list_marker(input.text()).to_string();
         if text.is_empty() {
             if sending.is_empty() && queued.is_empty() {
                 self.close_pane_edit();
@@ -321,7 +323,7 @@ impl App {
                 EditTarget::NewTodo {
                     sending,
                     queued,
-                    closing,
+                    run,
                     ..
                 },
             ..
@@ -336,6 +338,19 @@ impl App {
             let texts = std::mem::take(queued);
             return self.send_adds(texts);
         }
+        // The run is over: each write said how many it wrote, the last one
+        // only its own, so the status says them all.
+        let written = std::mem::take(run);
+        if written > 1 {
+            self.good(format!("{written} todos added."));
+        }
+        let Some(PaneEdit::Line {
+            target: EditTarget::NewTodo { closing, .. },
+            ..
+        }) = &mut self.pane_edit
+        else {
+            return Vec::new();
+        };
         if *closing {
             self.close_pane_edit();
         }
@@ -351,11 +366,13 @@ impl App {
                     sending,
                     from,
                     landed,
+                    run,
                     ..
                 },
             ..
         }) = &mut self.pane_edit
         {
+            *run += sending.len();
             sending.clear();
             *landed = true;
             if let Some(ordinal) = ordinal {
@@ -377,6 +394,7 @@ impl App {
                     sending,
                     queued,
                     closing,
+                    run,
                     ..
                 },
             ..
@@ -384,6 +402,7 @@ impl App {
         else {
             return;
         };
+        *run = 0;
         let unsent: Vec<String> = sending.drain(..).chain(queued.drain(..)).collect();
         *closing = false;
         if unsent.len() == 1 && input.is_empty() {

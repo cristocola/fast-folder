@@ -58,7 +58,7 @@ fastf new rust-project --name=my-crate --author="You" --license=MIT
 fastf new rust-project --dry-run              # preview the tree and variables, write nothing
 fastf new rust-project --no-preview           # skip file content previews in dry-run
 fastf new rust-project --no-post              # skip post-create actions
-fastf new rust-project --yes                  # skip the confirmation prompt
+fastf new rust-project --yes                  # no confirmation, and no offer to open the folder
 fastf new rust-project --base-dir=/tmp/tests  # override the destination
 ```
 

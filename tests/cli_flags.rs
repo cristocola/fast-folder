@@ -668,6 +668,53 @@ fn recent_refuses_a_filter_that_can_only_match_nothing() {
     sb.ok(&["recent", "--template", "general", "--plain"]);
 }
 
+/// `fastf new --help` is the first thing a newcomer copies from, so what it
+/// shows has to work on a fresh install, which has two templates: `general`
+/// and `client-project`. And its `--yes` line says what `--yes` does, which is
+/// asking nothing, not what the flag next to it does.
+#[test]
+fn new_help_shows_examples_a_fresh_install_can_run() {
+    let sb = Sandbox::new();
+    sb.ok(&["template", "list"]);
+    let help = sb.ok(&["new", "--help"]);
+
+    let slugs: Vec<&str> = help
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("fastf new "))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .filter(|word| !word.starts_with(['-', '#']))
+        .collect();
+    assert!(!slugs.is_empty(), "no example found:\n{help}");
+    for slug in &slugs {
+        assert!(
+            ["general", "client-project"].contains(slug),
+            "`fastf new {slug}` is shown, and a fresh install has no such template:\n{help}"
+        );
+    }
+    assert!(!help.contains("music-video"), "{help}");
+
+    let yes = help
+        .lines()
+        .find(|line| line.contains("--yes") && line.contains("-y"))
+        .expect("the --yes line");
+    assert!(
+        !yes.contains("Implies") && yes.contains("confirm") && yes.contains("open"),
+        "--yes skips the confirmation and the offer to open the folder:\n{yes}"
+    );
+
+    // The example that carries variables, typed as shown (the tier it leaves to
+    // the prompt is given, since a test has no terminal).
+    let shown = sb.ok(&[
+        "new",
+        "client-project",
+        "--client=Acme Studio",
+        "--project=Rebrand",
+        "--tier=Client",
+        "--dry-run",
+    ]);
+    assert!(shown.contains("Acme_Studio"), "{shown}");
+}
+
 /// One case of every exit code `docs/cli.md` promises: 0 done, 1 an error
 /// with its sentence on standard error, 2 a command line fastf could not
 /// read, 130 interrupted. (`fastf agent`, the one command that passes a

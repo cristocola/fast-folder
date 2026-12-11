@@ -279,14 +279,22 @@ the project at all** — Windows will not move a folder while anything in it is
 open, a file whatever its sharing or a folder a console works in, so the
 original could never be set aside: `powershell (pid 7152) has src\main.txt
 open`, or `a program is working in src` for a console — a full drive, a
-read-only one, a name the drive will not take. Everything else is
+read-only one, a name the drive will not take. Most of the rest is
 waited out: an input/output error or a lock a moment long is asked again with
-a growing pause, a mount that drops is waited for until the same mount is back
-— an unmounted mount point is an empty folder, and nothing under it is taken
-for gone — and a move whose mount stays gone for two minutes before its
-publish **pauses**, keeping what it copied; moving the project again, or `fastf
-reconcile` once the mount is back, takes the copy over and copies only what is
-missing.
+a growing pause. A mount that stops answering is waited for too, until the same
+mount is back: a network or FUSE mount such as rclone or sshfs, whose calls then
+fail with errors like "not connected". A move whose mount stays gone for two
+minutes after its copy is under way **pauses**, keeping what it copied; moving
+the project again, or `fastf reconcile` once the mount is back, takes the copy
+over and copies only what is missing.
+
+A drive that is unmounted is not that case. Its folders no longer exist, and
+the filesystem says so at once: "No such file or directory". fastf reads that
+as an answer and not as a silence, so the move fails within a second with that
+error and does not wait. The original is untouched. With the target
+unmounted, the half-made copy stays on the target until `fastf reconcile` rolls
+it back once the drive is back, and with the source unmounted nothing is left on
+the target. Move the project again when the drive is back.
 
 **Before a byte is copied**, a cross-filesystem move checks what would
 otherwise stop it at the end, and names every problem it finds at once:
@@ -601,9 +609,9 @@ began is kept, and named.
 something as gone only when the filesystem says "nothing there"; a mount that
 answers with an error — dropped, restarting, not answering — says nothing, and
 the record waits for it. Reconcile then reports the move as **waiting for a
-base to answer**, changes nothing, and finishes it once the base is back; an
-unplugged drive is waiting too, never something you have to look at. fastf
-also keeps a small index of every record in its data folder, so a record in a
+base to answer**, changes nothing, and finishes it once the base is back. A
+record kept on a drive that is unplugged goes away with the drive and is listed
+again once the drive is back. fastf also keeps a small index of every record in its data folder, so a record in a
 base you have since removed from `bases`, or beside a `copy-to` destination, is
 still found and finished.
 

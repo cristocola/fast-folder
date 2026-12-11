@@ -1,0 +1,28 @@
+---
+source: tests/tui_snapshots.rs
+expression: frame
+---
+" fast-folder   library │ desk │ templates   2 bases    highest ID0248 "
+" → projects 12   archive not mounted                 ⚠ 1 needs you  ! "
+" ⌕ / to search                                         12/12 · newest "
+"┌ projects ──────────────────────────────────────────────────────────┐"
+"│  ID   ┌ new project · preview ────────────────────────────┐   SIZE │"
+"│▸ ID024│ 2026-09-03_Aria_ID0249                            │anning… │"
+"│  ID024│                                                   │anning… │"
+"│  ID024│ Files                                             │anning… │"
+"│  ID024│   · BRIEF.md                                      │anning… │"
+"│  ID024│                                                   │anning… │"
+"│  ID024│ Resolved                                          │anning… │"
+"│  ID024│   artist         Aria                             │anning… │"
+"│  ID024│   {id}           ID0249   counter 248 → 249       │anning… │"
+"│  ID024│   {date}         2026-09-03                       │anning… │"
+"│  ID023│                                                   │anning… │"
+"│  ID023│ → /mnt/projects/clients/a_long_base_folder/2026-0…│anning… │"
+"│  ID023│                                                   │anning… │"
+"│       │                                                   │        │"
+"│       │ Enter creates it   Esc back to the answers        │        │"
+"│       └───────────────────────────────────────────────────┘        │"
+"│                                                                    │"
+"└────────────────────────────────────────────────────────────────────┘"
+"                                                                      "
+"                                                                      "

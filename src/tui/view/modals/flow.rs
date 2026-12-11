@@ -196,6 +196,22 @@ fn render_flow_preview(app: &App, flow: &Flow, frame: &mut Frame, area: Rect) {
         Some(preview) => preview_lines(app, preview),
         None => vec![Line::from(Span::styled(" nothing to show", theme.dim()))],
     };
+    // A line wider than the box ends in `…`, the cut said where it falls: the
+    // folder a preview is about is a line like any other, and a path cut dead
+    // at the edge reads as a shorter name.
+    let lines: Vec<Line> = lines
+        .into_iter()
+        .map(|line| {
+            let style = line.style;
+            let mut fitted = Line::from(crate::tui::view::fit_spans(
+                line.spans,
+                area.width as usize,
+                theme.glyphs.ellipsis,
+            ));
+            fitted.style = style;
+            fitted
+        })
+        .collect();
     let max_scroll = lines.len().saturating_sub(area.height as usize);
     frame.render_widget(
         Paragraph::new(lines).scroll((flow.scroll.min(max_scroll) as u16, 0)),

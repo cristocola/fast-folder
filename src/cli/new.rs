@@ -184,7 +184,7 @@ fn say_where_it_went(config: &Config) {
         "{} no base is set yet, so this project was made in your home folder.\n  \
          Choose one with `fastf config set base-dir <folder>` or by opening `fastf`; \
          your home folder then stays in the list of bases while it holds projects.",
-        "note:".dimmed()
+        "note:".cyan().bold()
     );
 }
 

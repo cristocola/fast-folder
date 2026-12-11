@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use chrono::Local;
 
 use crate::core::config::DEFAULT_DATE_FORMAT;
+use crate::util::fs_kind::Format;
 
 /// The values every `{token}` in one operation resolves to.
 ///
@@ -354,6 +355,33 @@ pub fn windows_refuses(name: &str) -> Option<String> {
     })
 }
 
+/// Why a FAT or an exFAT volume cannot keep `name` as it is, in words, or
+/// `None` when it can. Both refuse what Windows refuses in a name's
+/// characters ([`illegal_on_windows`]) and drop a dot at the end. FAT also
+/// refuses a space at the end, which exFAT's Linux driver keeps. A device name
+/// is not asked, since only Windows reserves one. `name` is one component,
+/// never a path.
+pub fn fat_refuses(name: &str, format: Format) -> Option<String> {
+    if let Some(c) = name.chars().find(|&c| illegal_on_windows(c)) {
+        return Some(if (c as u32) < 0x20 {
+            "the filesystem there does not allow a control character in a name".to_string()
+        } else {
+            format!("the filesystem there does not allow '{c}' in a name")
+        });
+    }
+    match name.chars().last() {
+        Some('.') => Some(
+            "the filesystem there drops a dot at the end of a name, so it would land as \
+             another name"
+                .to_string(),
+        ),
+        Some(' ') if format == Format::Fat => {
+            Some("the filesystem there does not keep a space at the end of a name".to_string())
+        }
+        _ => None,
+    }
+}
+
 /// Sanitize a string for use as a folder/file name component.
 ///
 /// Beyond the outright-illegal characters, this covers the two Windows
@@ -621,6 +649,51 @@ mod tests {
         assert!(windows_refuses("aux.md").unwrap().contains("'aux'"));
         assert!(windows_refuses("a:b.txt").unwrap().contains("':'"));
         assert!(windows_refuses("notes.").unwrap().contains("ends in a dot"));
+    }
+
+    /// A FAT or exFAT volume refuses the characters Windows does and drops a
+    /// dot at the end; FAT alone refuses a space at the end. A device name is
+    /// Windows's alone, and whatever `sanitize_name` leaves is never refused.
+    #[test]
+    fn fat_refuses_what_a_stick_cannot_keep() {
+        for format in [Format::Fat, Format::ExFat] {
+            assert!(fat_refuses("a:b.txt", format).unwrap().contains("':'"));
+            assert!(fat_refuses("what?", format).unwrap().contains("'?'"));
+            assert!(
+                fat_refuses("tab\tname", format)
+                    .unwrap()
+                    .contains("control")
+            );
+            assert!(
+                fat_refuses("notes.", format)
+                    .unwrap()
+                    .contains("drops a dot")
+            );
+            for kept in [
+                "aux.md",
+                "CON",
+                ".hidden",
+                "a b.txt",
+                "two.dots.in",
+                " Draft",
+                "Ünïcödé",
+            ] {
+                assert_eq!(fat_refuses(kept, format), None, "{kept:?}");
+            }
+            for input in ["a:b.txt", "notes.", "notes ", "pipe|name", "Draft ."] {
+                assert_eq!(
+                    fat_refuses(&sanitize_name(input), format),
+                    None,
+                    "{input:?}"
+                );
+            }
+        }
+        assert!(
+            fat_refuses("notes ", Format::Fat)
+                .unwrap()
+                .contains("space")
+        );
+        assert_eq!(fat_refuses("notes ", Format::ExFat), None);
     }
 
     #[test]

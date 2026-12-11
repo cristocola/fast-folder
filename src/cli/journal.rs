@@ -235,16 +235,20 @@ pub fn run(args: JournalArgs) -> Result<()> {
     let shown = entries.len();
     println!(
         "  {}",
-        if shown < total {
-            format!("{shown} of {total} {what} — -n {total} for every one")
-        } else if args.todos == Todos::None {
-            format!("{shown} note{}", crate::util::plural::s(shown))
-        } else {
-            format!(
-                "{shown} {}",
-                crate::util::plural::of(shown, "entry", "entries")
-            )
-        }
+        format!(
+            "{} · times are {}",
+            if shown < total {
+                format!("{shown} of {total} {what} — -n {total} for every one")
+            } else if args.todos == Todos::None {
+                format!("{shown} note{}", crate::util::plural::s(shown))
+            } else {
+                format!(
+                    "{shown} {}",
+                    crate::util::plural::of(shown, "entry", "entries")
+                )
+            },
+            crate::util::time::zone_label(crate::util::time::local_offset_seconds())
+        )
         .dimmed()
     );
     Ok(())

@@ -606,8 +606,10 @@ fastf journal --base archive --json
 notes of all projects on one timeline.
 [docs/memory.md](memory.md#reading-across-projects) explains which questions
 each one answers. The journal lists the newest entries first. Each entry starts
-with the day and the time and then the project's ID. The note's first line
-follows on the same line, and its further lines go under it.
+with the day and the time and then the project's ID. The times are your local
+time, where `peek` and `show` print UTC, and the line under the list names
+the zone. The note's first line follows on the same line, and its further
+lines go under it.
 
 - `--template`, `--tag` and `--base` choose the projects as they do for
   `recent`. An unknown template or base is an error that lists the known ones.

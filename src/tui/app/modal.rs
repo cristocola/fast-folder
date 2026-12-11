@@ -660,6 +660,19 @@ impl App {
             if let Then::InUse(choice) = pick.then {
                 return self.nothing_went(&choice.after);
             }
+            // A tag typed where no tag matches is the new tag: it goes the
+            // way `New tag…` sends a typed name, so a refused name is
+            // refused under its line with the text left to correct.
+            if let Then::AddTag(targets) = pick.then {
+                let typed = pick.query.text().trim().to_string();
+                if !typed.is_empty() {
+                    let mut prompt =
+                        TextPrompt::new(validators::ADD_TAG_PROMPT, TextThen::AddTag(targets));
+                    prompt.input = LineEdit::with_text(typed);
+                    self.modals.push(Modal::TextPrompt(prompt));
+                    return self.submit_text_prompt();
+                }
+            }
             return Vec::new();
         };
         match pick.then {

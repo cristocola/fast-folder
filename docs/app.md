@@ -234,7 +234,7 @@ type (a yes/no, a verb, the Save row) F2 is not bound, and Enter is the key.
 | `$` | your shell (`$SHELL`; PowerShell on Windows) in the project's folder, in this terminal: the app steps aside, and `exit` brings it back. Unlike `t` it needs no display, so it works over ssh |
 | `x`, `X` | start the configured agent (`fastf config set agent claude`) in the project's folder: in a new terminal window, so the app stays up and the next `x` is the next agent; or here, the app stepping aside until it exits |
 | `d` | describe the project: its one-line description opens in the pane, where Enter on its row opens it — or on a line of its own when the pane is off |
-| `A`, Ctrl-T | add a tag (pick one the library already knows, or type a new one); remove tags |
+| `A`, Ctrl-T | add a tag (pick one the library already knows, or type a new one and press Enter); remove tags |
 | `N`, Ctrl-N | a note in your `$EDITOR`; a note typed where you are — Enter saves, Alt-Enter breaks a line, a pasted paragraph lands whole |
 | `C` | copy the project to a folder outside your bases, keeping its ID |
 | `r`, `m`, `u`, `D` | rename the folder; move to another base; unregister (keep the files); delete the folder for good — it names the folder and asks you to type `delete` |
@@ -521,7 +521,9 @@ The single-project actions draw **over** the dashboard as dialogs. `Enter` or
 `a` opens the action menu, and a verb's own key (`A`, `r`, `D`, `M`, …) runs
 straight to its dialog — from the list, and from inside the menu, which lists
 every key beside its verb. A tag you pick where the library already knows some,
-or type where it does not; remove-tags lists every tag on the project with a
+or type where it does not: a name typed into the picker's filter that matches no
+tag, then Enter, adds that name, and the rules for a tag refuse it under the line
+if it breaks them. Remove-tags lists every tag on the project with a
 space to mark each; delete names the folder and asks you to type the word
 `delete` — a typo keeps your text and says why it was refused; `y` or `n`
 answers a yes/no without Enter.

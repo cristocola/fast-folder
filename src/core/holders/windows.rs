@@ -413,14 +413,17 @@ mod tests {
 
     /// A minute at most: a cold PowerShell on a busy CI runner is slow to
     /// open its file, and the wait costs nothing once it has.
+    /// A cold PowerShell on a busy runner, beside the hundreds of tests this
+    /// binary runs at once, has taken more than a minute to open its file.
+    /// The deadline only costs time when the program is that slow.
     fn wait_until(mut found: impl FnMut() -> bool) {
-        for _ in 0..600 {
+        for _ in 0..3000 {
             if found() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        panic!("waited a minute for the program to hold what it was started to hold");
+        panic!("waited five minutes for the program to hold what it was started to hold");
     }
 
     fn held(found: &Holders) -> Vec<(u32, String, PathBuf)> {
@@ -458,7 +461,9 @@ mod tests {
         std::fs::write(&file, "frames").unwrap();
         std::fs::write(root.join("notes.txt"), "free").unwrap();
         let script = format!(
-            "$f = [System.IO.File]::Open('{}', 'Open', 'Read', 'ReadWrite,Delete'); Start-Sleep 30",
+            // It holds the file until the test kills it: a hold of its own
+            // length would be a second clock, and a late start can spend it.
+            "$f = [System.IO.File]::Open('{}', 'Open', 'Read', 'ReadWrite,Delete'); Start-Sleep 3600",
             crate::util::paths::display_path(&file)
         );
         let mut holder = std::process::Command::new("powershell")

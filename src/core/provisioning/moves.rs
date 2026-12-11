@@ -356,8 +356,18 @@ fn reconcile_copy(
         ));
         return;
     }
+    // An unpublished copy made in place sits at its destination, not in the
+    // record's staging folder; `remove` takes it either way, and the report
+    // counts it as the copy rolled back that it is.
+    let discards_a_copy = found.staging_exists
+        || (found.journal.in_place
+            && found.final_exists
+            && matches!(
+                transaction.publication(),
+                transactions::Publication::NotPublished
+            ));
     match transaction.remove() {
-        Ok(()) if found.staging_exists => report.rolled_back += 1,
+        Ok(()) if discards_a_copy => report.rolled_back += 1,
         Ok(()) => {}
         Err(error) => report.unrecoverable.push(format!(
             "{subject}: could not clear an interrupted copy's record ({error:#})"

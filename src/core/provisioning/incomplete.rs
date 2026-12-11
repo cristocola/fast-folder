@@ -193,6 +193,11 @@ fn list_move_transactions(
                     pending: 0,
                     record: Some(operation_dir.display().to_string()),
                 }),
+                // Killed before its journal was finished: `reconcile` removes
+                // such a folder by itself, so it is not one to look at.
+                Err(_) if transactions::is_bare_record(&operation_dir) => {
+                    out.push(Incomplete::at(&operation_dir, IncompleteKind::Leftover))
+                }
                 Err(_) => out.push(Incomplete::at(
                     &operation_dir,
                     IncompleteKind::MoveV2Invalid,

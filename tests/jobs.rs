@@ -783,3 +783,89 @@ fn a_reconcile_syncs_a_published_copy_before_it_retires_the_original() {
     );
     assert!(at("sync 2026-01-01_Shoot_ID0001") < at("retire"), "{lines}");
 }
+
+/// A move names every step it took, even the ones that finish between two
+/// looks at the job: the steps of a small project go by in a few milliseconds,
+/// and the transcript still holds them in order, each once.
+#[cfg(unix)]
+#[test]
+fn a_quick_move_prints_every_step_it_took() {
+    let sb = Sandbox::new();
+    let other = sb.with_bases(&["other"]).remove(0);
+    project(&sb, &sb.base, 3);
+    let out = sb
+        .command()
+        .args(["move", "ID0001", &other.display().to_string(), "--yes"])
+        .env("FASTF_FAULT", "move:force-staged")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+
+    let steps = [
+        "scanned",
+        "checked the original's base",
+        "copied",
+        "verified",
+        "published PROJECT_INFO.md",
+        "set the original aside",
+        "checked the old copy",
+        "removed the old copy",
+        "cleared the record",
+    ];
+    let mut at = 0;
+    for step in steps {
+        let found = said[at..]
+            .find(&format!("✓ {step}"))
+            .unwrap_or_else(|| panic!("`{step}` is missing or out of order:\n{said}"));
+        at += found + step.len();
+    }
+    assert_eq!(said.matches("✓ scanned").count(), 1, "each once:\n{said}");
+}
+
+/// A move record killed before its journal was finished holds nothing, and
+/// `reconcile` removes it by itself: `--list` files it with what fastf
+/// finishes, not under what needs you, and the report counts it as a leftover
+/// removed rather than as nothing.
+#[test]
+fn an_empty_move_record_is_listed_as_fastf_finishing_it() {
+    let sb = Sandbox::new();
+    let record = sb.base.join(".fastf-transactions/0123abcd-4567");
+    fs::create_dir_all(&record).unwrap();
+
+    let listed = sb.ok(&["reconcile", "--list"]);
+    assert!(
+        listed.contains("fastf finishes") && !listed.contains("needs you"),
+        "{listed}"
+    );
+    let report = sb.ok(&["reconcile"]);
+    assert!(
+        report.contains("1 leftover folder of moves and deletes removed"),
+        "{report}"
+    );
+    assert!(!record.exists(), "{report}");
+}
+
+/// A copy killed after it was written in place is removed by `reconcile`, and
+/// the report says so: it did not say "Nothing to reconcile" about a copy it
+/// had just discarded.
+#[test]
+fn reconcile_counts_the_interrupted_copy_it_removes() {
+    let sb = Sandbox::new();
+    let outside = sb.tmp.path().join("elsewhere");
+    fs::create_dir_all(&outside).unwrap();
+    project(&sb, &sb.base, 3);
+    let out = sb
+        .command()
+        .args(["copy-to", "ID0001", &outside.display().to_string(), "--yes"])
+        .env("FASTF_FAULT", "copy:after-staging:abort")
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{out:?}");
+
+    let report = sb.ok(&["reconcile"]);
+    assert!(
+        report.contains("rolled back") && !report.contains("Nothing to reconcile"),
+        "{report}"
+    );
+}

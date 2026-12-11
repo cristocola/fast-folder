@@ -193,7 +193,7 @@ fn print_what_it_did(report: &crate::core::provisioning::ReconcileReport) {
     }
     if report.cleared > 0 {
         println!(
-            "   {} {} old folder{} of deleted projects removed",
+            "   {} {} leftover folder{} of moves and deletes removed",
             "cleared".dimmed(),
             report.cleared,
             crate::util::plural::s(report.cleared)

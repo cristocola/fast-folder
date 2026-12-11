@@ -114,6 +114,10 @@ shortcut, or the Start menu already allocates a console for it. The `terminal`
 config key is read on every platform but only acted on where the relaunch
 exists.
 
+`fastf config show` and the Settings screen name what applies here. The editor
+is the `editor` key or else the EDITOR variable. The terminal row says Windows
+Terminal or a cmd console, not the Linux emulators it tries elsewhere.
+
 `fastf term <query>` works here too: it opens Windows Terminal (`wt`) at the
 project's folder when it is installed, and a new `cmd` console there otherwise.
 `fastf agent <query>` runs the configured agent in the console it was typed

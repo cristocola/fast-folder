@@ -282,16 +282,21 @@ fn the_recent_limit_key_is_one_word_everywhere() {
 #[test]
 fn config_show_says_what_is_in_force() {
     let sb = Sandbox::new();
+    // `$EDITOR` on Linux, "the EDITOR variable" on Windows.
+    let variable = fastf::core::config::Config::editor_variable(cfg!(windows));
     let shown = sb.ok(&["config", "show"]);
     let editor = shown
         .lines()
         .find(|line| line.trim_start().starts_with("editor:"))
         .unwrap_or_else(|| panic!("no editor line:\n{shown}"));
     assert!(
-        !editor.contains("from $EDITOR"),
+        !editor.contains(&format!("from {variable}")),
         "`$EDITOR` is not set here, so nothing came from it: {editor}"
     );
-    assert!(editor.contains("$EDITOR is not set"), "{editor}");
+    assert!(
+        editor.contains(&format!("{variable} is not set")),
+        "{editor}"
+    );
 
     let out = sb
         .command()
@@ -300,7 +305,7 @@ fn config_show_says_what_is_in_force() {
         .output()
         .unwrap();
     let shown = String::from_utf8_lossy(&out.stdout);
-    assert!(shown.contains("hx (from $EDITOR)"), "{shown}");
+    assert!(shown.contains(&format!("hx (from {variable})")), "{shown}");
 
     sb.ok(&["config", "set", "recent-limit", "50"]);
     let config = fs::read_to_string(sb.install.join("config.toml")).unwrap();

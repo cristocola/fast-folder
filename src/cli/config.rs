@@ -50,6 +50,27 @@ fn print_data_dir() {
     );
 }
 
+/// Where the editor row says an unset `editor` key got its program from.
+fn editor_source(editor: &str, variable_set: bool, windows: bool) -> String {
+    let variable = Config::editor_variable(windows);
+    if variable_set {
+        format!("{editor} (from {variable})")
+    } else {
+        format!("{editor} ({variable} is not set)")
+    }
+}
+
+/// The terminal row when nothing names one: what fastf would try on this
+/// platform, not the Linux emulators on Windows, where it opens Windows
+/// Terminal or a cmd console.
+fn terminal_probe(windows: bool) -> String {
+    if windows {
+        "(Windows Terminal if it is installed, else a cmd console)".to_string()
+    } else {
+        "(probe: konsole, gnome-terminal, kitty, …)".to_string()
+    }
+}
+
 fn print_base_and_programs(config: &Config, base: std::path::PathBuf, editor: String) {
     println!(
         "  {:<26} {}",
@@ -68,10 +89,8 @@ fn print_base_and_programs(config: &Config, base: std::path::PathBuf, editor: St
         "editor:".green(),
         if !config.editor.is_empty() {
             editor
-        } else if std::env::var_os("EDITOR").is_some() {
-            format!("{} (from $EDITOR)", editor)
         } else {
-            format!("{} ($EDITOR is not set)", editor)
+            editor_source(&editor, std::env::var_os("EDITOR").is_some(), cfg!(windows))
         }
     );
     println!(
@@ -86,8 +105,7 @@ fn print_base_and_programs(config: &Config, base: std::path::PathBuf, editor: St
                 } else {
                     name
                 },
-            crate::core::config::TerminalPreference::Probe =>
-                "(probe: konsole, gnome-terminal, kitty, …)".to_string(),
+            crate::core::config::TerminalPreference::Probe => terminal_probe(cfg!(windows)),
         }
     );
     println!(
@@ -699,4 +717,40 @@ fn set_on_name_collision(config: &mut Config, value: &str) -> Result<String> {
             "a taken folder name is refused"
         }
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `$EDITOR` is shell syntax, and the row's own "from" words name the
+    /// variable the way the platform's people say it.
+    #[test]
+    fn the_editor_row_names_the_variable_the_way_the_platform_does() {
+        assert_eq!(editor_source("nano", true, false), "nano (from $EDITOR)");
+        assert_eq!(
+            editor_source("nano", false, false),
+            "nano ($EDITOR is not set)"
+        );
+        assert_eq!(
+            editor_source("notepad", true, true),
+            "notepad (from the EDITOR variable)"
+        );
+        assert_eq!(
+            editor_source("notepad", false, true),
+            "notepad (the EDITOR variable is not set)"
+        );
+    }
+
+    /// Windows has no konsole to probe: the row says what it would do there.
+    #[test]
+    fn the_terminal_row_lists_no_linux_emulator_on_windows() {
+        let linux = terminal_probe(false);
+        assert!(linux.contains("konsole"), "{linux}");
+        let windows = terminal_probe(true);
+        for linux_only in ["konsole", "gnome-terminal", "kitty"] {
+            assert!(!windows.contains(linux_only), "{windows}");
+        }
+        assert!(windows.contains("Windows Terminal"), "{windows}");
+    }
 }

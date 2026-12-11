@@ -512,8 +512,9 @@ pub static PAGES: &[Page] = &[
             ),
             Block::Blank,
             Block::Aside(
-                "The folder's name is the template's name. Rename the folder and you have \
-                 renamed the template.",
+                "The folder's name is the template's slug, the name every command uses for \
+                 it. Rename the folder and the slug changes with it. The name written \
+                 inside the template does not change.",
             ),
             Block::Blank,
             Block::Head("Starting from something that already exists"),

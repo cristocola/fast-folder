@@ -173,10 +173,13 @@ Opened from inside the builder it lands on the page for the part under the
 cursor, so it answers the question you actually have rather than starting at the
 beginning.
 
-It **offers itself once**, unasked, the first time you open the templates tab or
-the builder — whichever happens first, and never again on that machine. Esc
-leaves you exactly where you were going. It is also in the command palette, and
-the first-run welcome points at it.
+It **offers itself once**, unasked, the first time the templates tab or the
+builder comes up, whichever happens first, and never again on that machine. Esc
+leaves you exactly where you were going. `fastf template new` and `fastf
+template edit` bring up the tab and the builder together, and there the guide
+waits underneath the builder: it appears when you leave the builder, whether by
+Save or by Esc. The guide is also in the command palette, and the first-run
+welcome points at it.
 
 ## The builder
 

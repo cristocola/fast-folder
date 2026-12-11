@@ -687,7 +687,17 @@ fn a_base_label_is_read_without_regard_to_case() {
 fn a_label_shared_by_two_bases_is_refused_with_both_paths() {
     let sb = Sandbox::new();
     let bases = sb.with_bases(&["a/Projects", "b/projects", "c/Projects", "Elsewhere"]);
-    let shown = |p: &std::path::Path| p.display().to_string();
+    // The last two parts, as fastf prints a base: the test builds `a/Projects`
+    // and Windows prints `a\Projects`.
+    let shown = |p: &std::path::Path| {
+        let parent = p.parent().and_then(|q| q.file_name()).unwrap();
+        format!(
+            "{}{}{}",
+            parent.to_string_lossy(),
+            std::path::MAIN_SEPARATOR,
+            p.file_name().unwrap().to_string_lossy()
+        )
+    };
     sb.plant_project(&sb.base, "proj", "ID0001");
     sb.plant_project(&bases[0], "in_a", "ID0002");
     sb.plant_project(&bases[1], "in_b", "ID0003");
@@ -724,6 +734,6 @@ fn a_label_shared_by_two_bases_is_refused_with_both_paths() {
         bases[1].join("proj").is_dir(),
         "an exact spelling names one"
     );
-    sb.ok(&["move", "ID0001", &shown(&bases[2]), "--yes"]);
+    sb.ok(&["move", "ID0001", &bases[2].display().to_string(), "--yes"]);
     assert!(bases[2].join("proj").is_dir(), "a full path names one");
 }

@@ -570,6 +570,71 @@ fn esc_on_the_ambiguity_picker_cancels_with_exit_0_and_says_so() {
     );
 }
 
+/// Ctrl-C at a question the command line asks — a line of text, a yes or no,
+/// a picker — is the user asking fastf to stop. The prompt holds the terminal
+/// in raw mode, where Ctrl-C arrives as a key and no signal is sent, so the
+/// prompt itself has to answer it: `aborted.`, exit 130 as `docs/cli.md`
+/// promises, the cursor back, and nothing created.
+#[test]
+fn ctrl_c_at_a_command_line_question_aborts_with_130() {
+    let sb = Sandbox::new();
+    sb.plant_project(&sb.base, "shared_one", "ID0011");
+    sb.plant_project(&sb.base, "shared_two", "ID0012");
+    let folders = || {
+        fs::read_dir(&sb.base)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+            .count()
+    };
+    let before = folders();
+
+    let cases: [(&str, &[&str], Vec<pty::Keystroke>); 3] = [
+        (
+            "the name it asks for",
+            &["new", "general"],
+            pty::Script::new()
+                .key("half a na")
+                .ctrl_c()
+                .pause(600)
+                .build(),
+        ),
+        (
+            "the yes or no before a create",
+            &["new", "general", "--name=never made"],
+            pty::Script::new().pause(400).ctrl_c().pause(600).build(),
+        ),
+        (
+            "the picker an ambiguous query opens",
+            &["path", "shared"],
+            pty::Script::new().ctrl_c().pause(600).build(),
+        ),
+    ];
+    for (what, args, script) in cases {
+        let (out, code) = pty::run(
+            common::FASTF,
+            args,
+            &[
+                ("FASTF_INSTALL_DIR", sb.install.as_path()),
+                ("HOME", sb.tmp.path()),
+            ],
+            &script,
+            DEADLINE,
+        );
+        assert_eq!(code, 130, "Ctrl-C at {what} should exit 130:\n{out}");
+        assert!(
+            pty::plain(&out).contains("aborted."),
+            "Ctrl-C at {what} should say it stopped:\n{out}"
+        );
+        assert!(
+            out.contains("\x1b[?25h"),
+            "Ctrl-C at {what} must give the cursor back:\n{out}"
+        );
+    }
+    assert_eq!(folders(), before, "nothing was created");
+}
+
 // ---------------------------------------------------------------------------
 // The relaunched window
 // ---------------------------------------------------------------------------

@@ -217,7 +217,11 @@ the screens whose rows are not commands.
 `prompt.rs` is the contract — the `require_tty` guard, `Ok(None)` for cancelled —
 over `inline.rs`'s drawing. **Every prompt goes through it**, so Esc cancels all
 of them or none: one written straight against `inline` is how Esc comes to back
-out of some questions and be swallowed by others. **Every "you cancelled" is
+out of some questions and be swallowed by others. **Ctrl-C at a prompt stops the
+command** (`tui_pty`, `ctrl_c_at_a_command_line_question_aborts_with_130`): raw
+mode sends no signal, so `Inline::key` raises the interrupt flag and returns the
+interrupted error itself, and `main` says `aborted.` and exits 130. Without it
+Ctrl-C is typed into the field. **Every "you cancelled" is
 `prompt::report_cancelled`**, one sentence — `Cancelled — <what did not
 happen>.` — because a bare `Aborted.` says neither what was cancelled nor what
 state the project is in. **The template, base and project pickers exist once

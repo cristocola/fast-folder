@@ -101,8 +101,23 @@ fn read(path: &std::path::Path) -> Vec<Message> {
 pub fn parse(text: &str) -> Vec<Message> {
     text.lines()
         .filter_map(|line| serde_json::from_str::<Message>(line).ok())
+        .map(without_a_kept_tick)
         .filter(|message| !message.text.is_empty())
         .collect()
+}
+
+/// A success the app kept up to 3.22 carries the status line's tick in its
+/// text, `✓  ` or in the plain alphabet `+  `, and every reader puts the mark
+/// for its level in front of the text: read without it, or it is drawn twice.
+fn without_a_kept_tick(mut message: Message) -> Message {
+    if message.level == Level::Good
+        && let Some(rest) = ["✓  ", "+  "]
+            .iter()
+            .find_map(|tick| message.text.strip_prefix(tick))
+    {
+        message.text = rest.to_string();
+    }
+    message
 }
 
 #[cfg(test)]

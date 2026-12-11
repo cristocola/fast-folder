@@ -122,6 +122,30 @@ fn an_empty_log_says_so() {
     assert!(out.contains("No messages yet"), "{out}");
 }
 
+/// A success reads with one tick. `fastf messages` puts the mark for its
+/// level in front of the text, so the text holds none, and a success an older
+/// app kept with its tick in its text (`✓  ` or, in the plain alphabet, `+  `)
+/// reads with that tick taken off.
+#[test]
+fn a_success_reads_with_one_tick() {
+    let sb = Sandbox::new();
+    let records = [
+        r#"{"at":"2026-12-11T10:00:00Z","level":"good","source":"app","text":"Created ID0001"}"#,
+        r#"{"at":"2026-12-11T10:01:00Z","level":"good","source":"app","text":"✓  Tagged ID0001"}"#,
+        r#"{"at":"2026-12-11T10:02:00Z","level":"good","source":"app","text":"+  Noted ID0001"}"#,
+    ];
+    fs::write(sb.install.join("messages.log"), records.join("\n") + "\n").unwrap();
+    let out = sb.ok(&["messages"]);
+    for said in ["Created ID0001", "Tagged ID0001", "Noted ID0001"] {
+        let line = out
+            .lines()
+            .find(|line| line.contains(said))
+            .unwrap_or_else(|| panic!("{said} is listed:\n{out}"));
+        assert_eq!(line.matches('✓').count(), 1, "one tick: {line}");
+        assert!(!line.contains("+  "), "no second mark: {line}");
+    }
+}
+
 /// `log-level` is a key like any other, and `off` keeps the central log
 /// quiet.
 #[test]

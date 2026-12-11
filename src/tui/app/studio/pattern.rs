@@ -9,14 +9,16 @@ pub const BUILT_IN_TOKENS: [&str; 5] = ["date", "YYYY", "MM", "DD", "id"];
 /// The `{token}` names a string mentions, in the order they appear.
 ///
 /// A plain scan rather than a regex: a `{` with no `}` after it is not a
-/// token, and neither is an empty `{}`.
+/// token, and neither is an empty `{}`. Only the last `{` before a `}` opens
+/// one, the rule `naming::interpolate_with` fills by, so the builder names
+/// the token a create will fill.
 pub fn tokens_in(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut rest = text;
     while let Some(open) = rest.find('{') {
         let after = &rest[open + 1..];
         let Some(close) = after.find('}') else { break };
-        let name = &after[..close];
+        let name = after[..close].rsplit('{').next().unwrap_or_default();
         if !name.is_empty() && !found.iter().any(|seen| seen == name) {
             found.push(name.to_string());
         }

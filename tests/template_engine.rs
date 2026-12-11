@@ -978,3 +978,77 @@ fn a_structure_just_inside_the_walk_limit_still_loads() {
         assert_eq!(levels, depth, "and every level of it is there");
     });
 }
+
+/// The gallery's three templates for code write files their own tools read: a
+/// Rust `main.rs` whose `{name}` sits inside `fn main() { … }`, a
+/// `package.json` that is one JSON object, and a `pyproject.toml` whose
+/// `authors` is an inline table. A placeholder after an ordinary `{` is filled
+/// wherever it stands, or the first template a developer tries does not build.
+#[test]
+fn the_gallery_code_templates_write_files_their_tools_read() {
+    let gallery = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("templates");
+    let answers: [(&str, &[(&str, &str)]); 3] = [
+        (
+            "rust-project",
+            &[("name", "demo crate"), ("author", "Jo"), ("license", "MIT")],
+        ),
+        (
+            "web-project",
+            &[("name", "demo web"), ("author", "Jo"), ("runtime", "pnpm")],
+        ),
+        (
+            "python-project",
+            &[
+                ("name", "demo py"),
+                ("author", "Jo"),
+                ("python_version", "3.12"),
+            ],
+        ),
+    ];
+    for (slug, pairs) in answers {
+        sandboxed(|install| {
+            let tmpl =
+                template::Template::load_from_file(&gallery.join(slug).join("template.yaml"))
+                    .unwrap_or_else(|e| panic!("{slug}: {e}"));
+            let mut cfg = Config::default();
+            cfg.base_dir = install.join("projects").display().to_string();
+            fs::create_dir_all(&cfg.base_dir).unwrap();
+            let vars: HashMap<String, String> = pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            let mut counters = Counters::load().unwrap();
+            let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
+            project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+            let read = |file: &str| fs::read_to_string(plan.root_path.join(file)).unwrap();
+            match slug {
+                "rust-project" => {
+                    let main = read("src/main.rs");
+                    assert!(
+                        main.contains("println!(\"Hello from demo_crate!\");"),
+                        "{slug}'s main.rs:\n{main}"
+                    );
+                }
+                "web-project" => {
+                    let text = read("package.json");
+                    let json: serde_json::Value = serde_json::from_str(&text)
+                        .unwrap_or_else(|e| panic!("{slug}'s package.json: {e}\n{text}"));
+                    assert_eq!(json["author"], "Jo", "{text}");
+                    assert_eq!(json["scripts"]["dev"], "pnpm run dev", "{text}");
+                }
+                _ => {
+                    let text = read("pyproject.toml");
+                    let toml: toml::Value = toml::from_str(&text)
+                        .unwrap_or_else(|e| panic!("{slug}'s pyproject.toml: {e}\n{text}"));
+                    assert_eq!(
+                        toml["project"]["authors"][0]["name"].as_str(),
+                        Some("Jo"),
+                        "{text}"
+                    );
+                }
+            }
+        });
+    }
+}

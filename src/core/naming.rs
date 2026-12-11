@@ -120,11 +120,40 @@ pub fn interpolate_with(
             .builtin(name)
             .or_else(|| vars.get(name).map(String::as_str))
         {
-            Some(value) => out.push_str(value),
-            // An unrecognized token is left exactly as written.
-            None => out.push_str(&pattern[i..=close]),
+            Some(value) => {
+                out.push_str(value);
+                i = close + 1;
+            }
+            // An unrecognized span is not a token: its `{` is literal text,
+            // and the scan goes on from the next character, so a `{name}`
+            // inside `fn main() { … {name} … }` is still found.
+            None => match pattern[i + 1..close].rfind('{') {
+                // Only the last `{` before this `}` can open a token, so
+                // everything up to it is text, copied in one step.
+                Some(at) => {
+                    let inner = i + 1 + at;
+                    let name = &pattern[inner + 1..close];
+                    let known = ctx.builtin(name).is_some() || vars.contains_key(name);
+                    // `{{name}}` is another language's own syntax (Mustache,
+                    // Jinja, a format string's escaped braces) and stays as
+                    // written, as it always has.
+                    let doubled = bytes[inner - 1] == b'{' && bytes.get(close + 1) == Some(&b'}');
+                    if known && doubled {
+                        out.push_str(&pattern[i..=close]);
+                        i = close + 1;
+                    } else {
+                        out.push_str(&pattern[i..inner]);
+                        i = inner;
+                    }
+                }
+                // No `{` inside: an unrecognized token, left exactly as
+                // written.
+                None => {
+                    out.push_str(&pattern[i..=close]);
+                    i = close + 1;
+                }
+            },
         }
-        i = close + 1;
     }
 
     out
@@ -362,6 +391,38 @@ pub fn sanitize_name(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_token_after_a_literal_brace_is_still_filled() {
+        let vars = vars_of(&[("name", "demo"), ("author", "Jo")]);
+        let ctx = RenderContext::now("%Y-%m-%d");
+        assert_eq!(
+            interpolate_with(
+                "fn main() {\n    println!(\"Hello from {name}!\");\n}\n",
+                &vars,
+                &ctx
+            ),
+            "fn main() {\n    println!(\"Hello from demo!\");\n}\n"
+        );
+        assert_eq!(
+            interpolate_with("authors = [{name = \"{author}\"}]", &vars, &ctx),
+            "authors = [{name = \"Jo\"}]"
+        );
+        assert_eq!(interpolate_with("{{name}}", &vars, &ctx), "{{name}}");
+        assert_eq!(
+            interpolate_with("x {{{name}}} y", &vars, &ctx),
+            "x {{{name}}} y"
+        );
+        assert_eq!(interpolate_with("{{name} }", &vars, &ctx), "{demo }");
+        assert_eq!(
+            interpolate_with("{a {nope} b}", &vars, &ctx),
+            "{a {nope} b}"
+        );
+        let wide = "{".repeat(60_000) + "}";
+        let started = std::time::Instant::now();
+        assert_eq!(interpolate_with(&wide, &vars, &ctx), wide);
+        assert!(started.elapsed() < std::time::Duration::from_millis(200));
+    }
 
     /// Build a var map from `(slug, value)` pairs.
     fn vars_of(pairs: &[(&str, &str)]) -> std::collections::HashMap<String, String> {

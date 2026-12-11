@@ -394,6 +394,8 @@ fastf search tag:draft --plain                   # pipe friendly
 
 A clause fastf cannot read is refused by name rather than answered with an empty list: `created` holds an ISO date and the comparison is on the text, so `created<tomorrow` would match every project you have. `created>`, `tag:` and `=x` are refused the same way, on the command line and in the app's search bar as you type.
 
+**A field is searched with `=`, and only `tag` takes a colon.** `template:music-video`, `id:ID0002` and `created:2026-12` are refused with the form to use (`template=music-video`, `id=ID0002`, `created=2026-12*`), in the app's search bar too. A word with a colon that does not start with a field name, such as `10:30`, is still free text. A clause that names no field, as `nonexistentfield=x` or `foo>bar` does, is refused by name on the command line. A field is `id`, `template`, `template_name`, `description`, `created`, `folder`, `name`, `path`, or a variable that a project holds or an installed template declares.
+
 A `*` in a `key=` or `tag:` value may lead, trail, or do both — `Aria*`, `*Grande`, `*rian*` — matched case-insensitively. It is three shapes rather than a glob engine: a `*` in the middle of a value is a literal `*`, and a bare `key=*` means the field is present at all.
 
 Free text is a case-insensitive substring match. Project paths are deliberately excluded from free-text search, so a term that happens to appear in your home directory path never produces phantom matches. On a terminal, the results open in the guided app, the terms already in its search bar — as `fastf recent` does.

@@ -14,10 +14,12 @@
 //! | `tag:value`  | exact tag match                                 |
 //! | `tag:pat*`   | tag wildcard match, the same three shapes       |
 //!
-//! Unknown keys produce zero matches — not an error — which keeps forward
-//! compatibility as new frontmatter fields are added.  Bare terms are the
-//! "default" fallthrough, so `fastf search ariana` works without remembering
-//! the explicit grammar.
+//! `evaluate` answers false for a key it does not know, which keeps a script
+//! that names a field a later release adds from failing.  `fastf search`
+//! refuses such a key by name before it evaluates (`diagnose_field`), once it
+//! has read which template variables exist.  Bare terms are the "default"
+//! fallthrough, so `fastf search ariana` works without remembering the
+//! explicit grammar.
 
 use crate::core::project_info::Metadata;
 
@@ -139,6 +141,9 @@ pub fn diagnose(term: &str) -> Option<String> {
     if term == "tag:" {
         return Some("tag: needs a tag, like tag:draft or tag:client/*".to_string());
     }
+    if let Some(message) = field_with_a_colon(term) {
+        return Some(message);
+    }
     for (op, name) in [('>', "after"), ('<', "before")] {
         if let Some((key, value)) = term.split_once(op) {
             if key.is_empty() {
@@ -168,6 +173,88 @@ pub fn diagnose(term: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// The fields a clause may name without any template declaring them: what
+/// `resolve_field` answers from the metadata itself. Every other key is a
+/// template variable.
+pub const FIELDS: [&str; 8] = [
+    "id",
+    "template",
+    "template_name",
+    "description",
+    "created",
+    "folder",
+    "name",
+    "path",
+];
+
+fn is_field(key: &str) -> bool {
+    FIELDS.contains(&key)
+}
+
+/// `template:music-video`, written the way `tag:draft` is: a field name, a
+/// colon and a value. Only `tag` is read with a colon; a field takes `=`, and
+/// a date field `>` or `<`, so this term would be a free-text search for a
+/// word no project holds. A word with a colon whose left side is not a field
+/// (`10:30`, `note:x`) is still free text.
+fn field_with_a_colon(term: &str) -> Option<String> {
+    let at = term.find([':', '=', '<', '>'])?;
+    if !term[at..].starts_with(':') {
+        return None;
+    }
+    let field = term[..at].to_ascii_lowercase();
+    if !is_field(&field) {
+        return None;
+    }
+    let value = &term[at + 1..];
+    let instead = if field == "created" {
+        let day = if value.is_empty() { "2026-12" } else { value };
+        let day = day.trim_end_matches('*');
+        format!("created>2026-01-01, created<2027-01-01 or created={day}*")
+    } else {
+        let value = if value.is_empty() { "something" } else { value };
+        format!("{field}={value}")
+    };
+    Some(format!(
+        "{field}: is not a clause; a field is searched with =, like {instead}"
+    ))
+}
+
+/// The refusal for a clause whose field is neither one of [`FIELDS`] nor a
+/// variable `is_variable` knows: `nonexistentfield=x`, `foo>bar`. `None` for
+/// every other term, and for a term whose field is known.
+///
+/// `diagnose` cannot say this alone, because which variables exist is not in
+/// the term: a template declares them, and a project's `PROJECT_INFO.md`
+/// holds their values. The caller that has read those passes what it found.
+/// `evaluate` still answers false for an unknown key, so a caller that never
+/// asks keeps the search it had.
+pub fn diagnose_field(term: &str, is_variable: &dyn Fn(&str) -> bool) -> Option<String> {
+    let key = clause_key(term)?;
+    if is_field(&key) || is_variable(&key) {
+        return None;
+    }
+    if key.eq_ignore_ascii_case("tag") || key.eq_ignore_ascii_case("tags") {
+        return Some(format!(
+            "{key} is not a field; a tag is searched with a colon, like tag:draft"
+        ));
+    }
+    Some(format!(
+        "no field or template variable is called '{key}'; a clause names one of {} \
+         or a variable of a template",
+        FIELDS.join(", ")
+    ))
+}
+
+/// The key a `key=value`, `key>value` or `key<value` term names.
+pub fn clause_key(term: &str) -> Option<String> {
+    match parse(&[term.to_string()]).into_iter().next()? {
+        Predicate::Field { key, .. }
+        | Predicate::After { key, .. }
+        | Predicate::Before { key, .. } => Some(key),
+        Predicate::Tag(_) | Predicate::Free(_) => None,
+    }
 }
 
 /// `YYYY-MM-DD`, or a prefix of it (`2026`, `2026-05`): what `created` holds
@@ -306,6 +393,66 @@ fn resolve_field(key: &str, meta: &Metadata) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::diagnose;
+
+    #[test]
+    fn a_field_with_a_colon_is_refused_by_the_form_it_takes() {
+        let said = |term| diagnose(term).unwrap_or_default();
+        assert!(said("template:music-video").contains("template=music-video"));
+        assert!(said("id:ID0002").contains("id=ID0002"));
+        assert!(said("created:2026-12").contains("created=2026-12*"));
+        assert!(said("ID:x").contains("id=x"), "a field name in any case");
+        assert!(said("template:").contains("template=something"));
+        // Free text with a colon, and `tag:`, stay what they were.
+        for term in [
+            "10:30",
+            "note:x",
+            "tag:draft",
+            "tag:client/*",
+            ":x",
+            "a=b:c",
+        ] {
+            assert_eq!(diagnose(term), None, "{term}");
+        }
+    }
+
+    #[test]
+    fn a_clause_naming_no_field_is_refused_unless_a_variable_has_the_name() {
+        let none = |_: &str| false;
+        let artist = |key: &str| key == "artist";
+        assert!(
+            diagnose_field("nonexistentfield=x", &none)
+                .unwrap()
+                .contains("'nonexistentfield'")
+        );
+        assert!(diagnose_field("foo>bar", &none).unwrap().contains("'foo'"));
+        assert!(diagnose_field("foo<bar", &none).unwrap().contains("'foo'"));
+        assert!(
+            diagnose_field("tag=draft", &none)
+                .unwrap()
+                .contains("tag:draft")
+        );
+        assert_eq!(diagnose_field("artist=Aria*", &artist), None);
+        for term in [
+            "template=x",
+            "created>2026",
+            "name=a",
+            "path=/x",
+            "tag:x",
+            "word",
+            "10:30",
+        ] {
+            assert_eq!(diagnose_field(term, &none), None, "{term}");
+        }
+    }
+
+    #[test]
+    fn every_named_field_is_one_the_search_resolves() {
+        let meta = make_meta("ID0001", "general", &[]);
+        for field in FIELDS {
+            assert!(resolve_field(field, &meta).is_some(), "{field}");
+        }
+        assert!(resolve_field("artist", &meta).is_none());
+    }
 
     #[test]
     fn a_term_the_grammar_cannot_mean_anything_by_is_named() {

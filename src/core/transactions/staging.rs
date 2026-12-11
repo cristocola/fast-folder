@@ -7,15 +7,18 @@ use super::*;
 /// Files are written directly at their own paths, so no sibling `.part`
 /// convention exists.
 ///
-/// **Every folder and every link first, then each file once.** A folder the
-/// target's filesystem will not hold — two whose names differ only in case on
-/// a drive that ignores it, a `:` on one that forbids it — is found before a
-/// byte of content moves, and so is a clash between two *file* names, by
-/// asking the target once whether it ignores case and then reading the record
-/// ([`case_clashes`]). Each file is then written exactly once: a file made
-/// empty and filled in a second pass is written twice, which on a cloud mount
-/// is two uploads — the second cancelling the first — and on one that caches
-/// nothing, a second open it refuses.
+/// **Every name the target will not take is named in one refusal, before a
+/// byte of content moves.** Two whose names differ only in case on a drive
+/// that ignores it, found by asking the target once whether it ignores case
+/// and then reading the record ([`case_clashes`]); a name, or a file's size,
+/// that a FAT or an exFAT volume cannot keep (`refused_by_format`); and
+/// every folder and link made first, a `:` where the target forbids it, a link
+/// where it holds none. Folders and links are made for real, which is the only
+/// way to ask a filesystem fastf knows nothing of. A file is written exactly
+/// once, never made empty and filled in a second pass: that is two uploads on
+/// a cloud mount — the second cancelling the first — and a second open it
+/// refuses on one that caches nothing. So a file name the target refuses for
+/// a reason fastf does not know is found when the file is reached.
 pub fn copy_to_staging(
     manifest: &MoveManifest,
     source: &Path,
@@ -26,30 +29,23 @@ pub fn copy_to_staging(
     crate::util::paths::require_real_directory(source, "move source")?;
     crate::util::paths::require_real_directory(staging, "move staging")?;
     manifest.validate()?;
+    let mut refused = refused_by_format(manifest, crate::util::fs_kind::format_of(staging));
     if probe_case(staging)? {
-        let clashes = case_clashes(manifest);
-        if !clashes.is_empty() {
-            let count = clashes.len();
-            let mut message = format!(
-                "the filesystem where the project is going ignores case, and the project \
-                 holds {count} {} that differ only in case:",
-                crate::util::plural::of(count, "pair of names", "pairs of names")
-            );
-            for (one, other) in clashes.iter().take(LISTED) {
-                message.push_str(&format!(
-                    "\n  {} and {}",
-                    crate::util::paths::display_path(one),
-                    crate::util::paths::display_path(other)
-                ));
-            }
-            if count > LISTED {
-                message.push_str(&format!("\n  and {} more", count - LISTED));
-            }
-            message.push_str("\nNothing was copied.");
-            bail!("{message}");
-        }
+        refused.clashes = case_clashes(manifest);
     }
-    create_names(manifest, staging, cancel)?;
+    // What a refusal already says is not asked of the filesystem again.
+    let said: Vec<PathBuf> = refused
+        .clashes
+        .iter()
+        .flat_map(|(one, other)| [one.clone(), other.clone()])
+        .chain(refused.names.iter().map(|(path, _)| path.clone()))
+        .collect();
+    refused
+        .names
+        .extend(make_names(manifest, staging, cancel, &said)?);
+    if let Some(message) = refused.message() {
+        bail!("{message}");
+    }
     copy_contents(manifest, source, staging, progress, cancel)
 }
 
@@ -392,13 +388,171 @@ pub fn case_clashes(manifest: &MoveManifest) -> Vec<(PathBuf, PathBuf)> {
     clashes
 }
 
+/// What the target cannot take, found before any content is copied.
+#[derive(Default)]
+pub(super) struct Refusals {
+    /// Pairs of names the target takes for one.
+    pub(super) clashes: Vec<(PathBuf, PathBuf)>,
+    /// Names it cannot make or keep, and why.
+    pub(super) names: Vec<(PathBuf, String)>,
+    /// Files bigger than it holds, and their sizes.
+    pub(super) too_big: Vec<(PathBuf, u64)>,
+}
+
+impl Refusals {
+    /// The one refusal that names all of it, each kind a paragraph of its own
+    /// and every name in quotes, so a space at the end shows; `None` when
+    /// there is nothing to refuse.
+    pub(super) fn message(&mut self) -> Option<String> {
+        self.names.sort();
+        self.too_big.sort();
+        let mut message = String::new();
+        if !self.clashes.is_empty() {
+            let count = self.clashes.len();
+            message.push_str(&format!(
+                "the filesystem where the project is going ignores case, and the project \
+                 holds {count} {} that differ only in case:",
+                crate::util::plural::of(count, "pair of names", "pairs of names")
+            ));
+            let lines = self
+                .clashes
+                .iter()
+                .map(|(one, other)| format!("{} and {}", quoted(one), quoted(other)));
+            list_into(&mut message, lines, count);
+        }
+        if !self.names.is_empty() {
+            let count = self.names.len();
+            if !message.is_empty() {
+                message.push('\n');
+            }
+            message.push_str(&format!(
+                "{count} {} cannot be made where the project is going:",
+                if count == 1 { "name" } else { "names" }
+            ));
+            let lines = self
+                .names
+                .iter()
+                .map(|(path, why)| format!("{}: {why}", quoted(path)));
+            list_into(&mut message, lines, count);
+        }
+        if !self.too_big.is_empty() {
+            let count = self.too_big.len();
+            if !message.is_empty() {
+                message.push('\n');
+            }
+            message.push_str(&format!(
+                "{count} {} too big for the filesystem where the project is going, which \
+                 holds no file of 4 GB or more:",
+                crate::util::plural::of(count, "file is", "files are")
+            ));
+            let lines = self.too_big.iter().map(|(path, bytes)| {
+                format!(
+                    "{}: {}",
+                    quoted(path),
+                    crate::util::human_bytes::human_bytes(*bytes)
+                )
+            });
+            list_into(&mut message, lines, count);
+        }
+        if message.is_empty() {
+            return None;
+        }
+        message.push_str(if self.names.is_empty() && self.too_big.is_empty() {
+            "\nNothing was copied."
+        } else {
+            "\nNo file's contents were copied."
+        });
+        Some(message)
+    }
+}
+
+/// A path as a refusal names it: in quotes, since a name may end in a space.
+fn quoted(path: &Path) -> String {
+    format!("'{}'", crate::util::paths::display_path(path))
+}
+
+/// The first [`LISTED`] of `count` lines, one to a line, then how many more.
+fn list_into(message: &mut String, lines: impl Iterator<Item = String>, count: usize) {
+    for line in lines.take(LISTED) {
+        message.push_str(&format!("\n  {line}"));
+    }
+    if count > LISTED {
+        message.push_str(&format!("\n  and {} more", count - LISTED));
+    }
+}
+
+/// The names and sizes a FAT or an exFAT volume cannot take, which it would
+/// otherwise show one run at a time or, for a dot at the end of a name, only
+/// by changing it (the copy then fails its own verification): a name by
+/// [`crate::core::naming::fat_refuses`], and on FAT a file of 4 GiB or more.
+/// A folder's refusal covers what is in it, and a link is left to the
+/// filesystem, which holds none of these. Nothing is refused where the format
+/// is not one of them.
+pub(super) fn refused_by_format(
+    manifest: &MoveManifest,
+    format: Option<crate::util::fs_kind::Format>,
+) -> Refusals {
+    let Some(format) = format else {
+        return Refusals::default();
+    };
+    let mut names: Vec<(PathBuf, String)> = manifest
+        .entries
+        .iter()
+        .filter(|entry| !entry.kind.is_link())
+        .filter_map(|entry| {
+            let name = entry.path.file_name()?.to_string_lossy();
+            crate::core::naming::fat_refuses(&name, format).map(|why| (entry.path.clone(), why))
+        })
+        .collect();
+    let refused: HashSet<PathBuf> = names.iter().map(|(path, _)| path.clone()).collect();
+    names.retain(|(path, _)| path.ancestors().skip(1).all(|up| !refused.contains(up)));
+    let too_big = match format.max_file_bytes() {
+        Some(most) => manifest
+            .entries
+            .iter()
+            .filter(|entry| entry.kind == ManifestKind::File && entry.bytes > most)
+            .map(|entry| (entry.path.clone(), entry.bytes))
+            .collect(),
+        None => Vec::new(),
+    };
+    Refusals {
+        clashes: Vec::new(),
+        names,
+        too_big,
+    }
+}
+
+/// [`make_names`], refusing at once what it cannot make.
+fn create_names(manifest: &MoveManifest, staging: &Path, cancel: &AtomicBool) -> Result<()> {
+    let mut refused = Refusals {
+        names: make_names(manifest, staging, cancel, &[])?,
+        ..Refusals::default()
+    };
+    match refused.message() {
+        Some(message) => bail!("{message}"),
+        None => Ok(()),
+    }
+}
+
 /// The first pass: every folder, and — last, so no later write can pass
 /// through one — every link. Folders are made a level at a time, each level on
 /// the pool, so a parent is always there before its children; links, which
-/// hold nothing, all at once.
-fn create_names(manifest: &MoveManifest, staging: &Path, cancel: &AtomicBool) -> Result<()> {
+/// hold nothing, all at once. Answers what the filesystem would not make, and
+/// why. What is at or beneath a path in `said` is not tried: its refusal is
+/// already made.
+fn make_names(
+    manifest: &MoveManifest,
+    staging: &Path,
+    cancel: &AtomicBool,
+    said: &[PathBuf],
+) -> Result<Vec<(PathBuf, String)>> {
     let width = crate::util::pool::width_for(staging);
-    let refused: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
+    // What is said comes first, and is not answered.
+    let refused: Mutex<Vec<(PathBuf, String)>> = Mutex::new(
+        said.iter()
+            .map(|path| (path.clone(), String::new()))
+            .collect(),
+    );
     let make = |entry: &ManifestEntry| -> Result<()> {
         if cancel.load(Ordering::Relaxed) {
             bail!("{}", crate::core::progress::CANCELLED);
@@ -463,26 +617,7 @@ fn create_names(manifest: &MoveManifest, staging: &Path, cancel: &AtomicBool) ->
     let mut refused = refused
         .into_inner()
         .unwrap_or_else(|error| error.into_inner());
-    if refused.is_empty() {
-        return Ok(());
-    }
-    refused.sort();
-    let count = refused.len();
-    let mut message = format!(
-        "{count} {} cannot be made where the project is going:",
-        if count == 1 { "name" } else { "names" }
-    );
-    for (path, why) in refused.iter().take(LISTED) {
-        message.push_str(&format!(
-            "\n  {}: {why}",
-            crate::util::paths::display_path(path)
-        ));
-    }
-    if count > LISTED {
-        message.push_str(&format!("\n  and {} more", count - LISTED));
-    }
-    message.push_str("\nNo file's contents were copied.");
-    bail!("{message}")
+    Ok(refused.split_off(said.len()))
 }
 
 /// Why the target's filesystem would not make a name, in words.

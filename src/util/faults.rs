@@ -380,6 +380,11 @@ pub const ALL_FAULT_POINTS: &[&str] = &[
     // A decision: every folder reads as an rclone mount (`util::fs_kind`), so
     // the settle and the rclone strategies run on a local disk.
     "fs:as-rclone",
+    // Decisions: every folder reads as a FAT or an exFAT volume
+    // (`util::fs_kind::format_of`), so a copy meets the names and sizes such
+    // a stick refuses on a disk that would take them.
+    "fs:as-fat",
+    "fs:as-exfat",
     // Every `util::paths::presence` look, failed the way a mount fails
     // (`presence:lstat:eio`): a path that does not answer.
     "presence:lstat",

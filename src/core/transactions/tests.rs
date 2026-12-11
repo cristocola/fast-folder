@@ -715,11 +715,11 @@ fn the_names_pass_refuses_every_folder_and_a_file_is_refused_when_reached() {
     let error = run().unwrap_err();
     assert!(error.contains("2 names"), "{error}");
     assert!(
-        error.contains("sub: the filesystem there takes this name"),
+        error.contains("'sub': the filesystem there takes this name"),
         "{error}"
     );
     assert!(
-        error.contains("other: the filesystem there takes this name"),
+        error.contains("'other': the filesystem there takes this name"),
         "{error}"
     );
     assert!(error.contains("No file's contents were copied"), "{error}");
@@ -729,7 +729,7 @@ fn the_names_pass_refuses_every_folder_and_a_file_is_refused_when_reached() {
     fs::remove_file(staging.join("other")).unwrap();
     fs::write(staging.join("c.txt"), "").unwrap();
     let error = run().unwrap_err();
-    assert!(error.contains("c.txt cannot be made"), "{error}");
+    assert!(error.contains("'c.txt' cannot be made"), "{error}");
     assert!(error.contains("takes this name"), "{error}");
     assert_eq!(
         fs::read(staging.join("a.txt")).unwrap(),
@@ -775,6 +775,204 @@ fn names_that_differ_only_in_case_are_found_in_the_record() {
     assert!(
         !temp.path().join(".Fastf-Case-Probe").exists(),
         "the probe is gone"
+    );
+}
+
+/// A manifest entry written by hand, for what a test's disk cannot hold.
+fn recorded(path: &str, kind: ManifestKind, bytes: u64) -> ManifestEntry {
+    ManifestEntry {
+        path: PathBuf::from(path),
+        kind,
+        bytes,
+        source_modified: ModifiedTime::from_system_time(UNIX_EPOCH),
+        link_target: None,
+    }
+}
+
+/// **A FAT or an exFAT volume's rules are asked of the record**, not found one
+/// run at a time: a character it refuses, a dot at the end (which both drop),
+/// on FAT a space at the end (which it refuses), and on FAT a file of 4 GiB
+/// or more. A folder's refusal covers what is in it, a link is
+/// the filesystem's own to answer, and a device name is not a FAT rule.
+#[test]
+fn a_fat_volumes_rules_are_asked_of_the_record() {
+    use crate::util::fs_kind::Format;
+    let file = |path: &str| recorded(path, ManifestKind::File, 1);
+    // A path reads `a:` as a drive on Windows, where no source disk holds such
+    // a name anyway: `|` is refused by both there.
+    let forbidden = if cfg!(windows) { "a|b.txt" } else { "a:b.txt" };
+    let manifest = MoveManifest {
+        version: MANIFEST_VERSION,
+        entries: vec![
+            file("ok.txt"),
+            file(forbidden),
+            file("what?.txt"),
+            file("notes."),
+            file("trailing space "),
+            recorded("Final cut.", ManifestKind::Directory, 0),
+            file("Final cut./inside.txt"),
+            recorded("dot.", ManifestKind::Symlink, 0),
+            file("CON"),
+            file("aux.txt"),
+            recorded("huge.mov", ManifestKind::File, u64::from(u32::MAX)),
+            recorded("bigger.mov", ManifestKind::File, u64::from(u32::MAX) + 1),
+        ],
+    };
+    let Refusals { names, too_big, .. } = refused_by_format(&manifest, Some(Format::Fat));
+    let named: Vec<&str> = names
+        .iter()
+        .map(|(path, _)| path.to_str().unwrap())
+        .collect();
+    assert_eq!(
+        named,
+        [
+            forbidden,
+            "what?.txt",
+            "notes.",
+            "trailing space ",
+            "Final cut."
+        ],
+        "every name at once; none inside a refused folder, no link, no device name"
+    );
+    let why = |name: &str| {
+        &names
+            .iter()
+            .find(|(path, _)| path == Path::new(name))
+            .unwrap()
+            .1
+    };
+    let char_said = if cfg!(windows) { "'|'" } else { "':'" };
+    assert!(why(forbidden).contains(char_said), "{}", why(forbidden));
+    assert!(why("what?.txt").contains("'?'"), "{}", why("what?.txt"));
+    assert!(why("notes.").contains("drops a dot"), "{}", why("notes."));
+    assert!(
+        why("trailing space ").contains("space"),
+        "{}",
+        why("trailing space ")
+    );
+    assert_eq!(
+        too_big,
+        vec![(PathBuf::from("bigger.mov"), u64::from(u32::MAX) + 1)],
+        "4 GiB minus one byte is the most FAT holds"
+    );
+
+    let exfat = refused_by_format(&manifest, Some(Format::ExFat));
+    let exfat_named: Vec<&str> = exfat
+        .names
+        .iter()
+        .map(|(path, _)| path.to_str().unwrap())
+        .collect();
+    assert_eq!(
+        exfat_named,
+        [forbidden, "what?.txt", "notes.", "Final cut."],
+        "exFAT refuses the same names, but keeps a space at the end"
+    );
+    assert!(exfat.too_big.is_empty(), "and holds the big file");
+    let none = refused_by_format(&manifest, None);
+    assert!(
+        none.names.is_empty() && none.too_big.is_empty(),
+        "no format, no rule"
+    );
+}
+
+/// **One refusal names everything**: names that differ only in case, names a
+/// FAT volume cannot keep, names the filesystem would not make, and files too
+/// big — each kind a paragraph, every name in quotes so a space at the end
+/// shows.
+#[test]
+fn one_refusal_names_every_kind_of_problem() {
+    let mut refused = Refusals {
+        clashes: vec![(PathBuf::from("README.md"), PathBuf::from("Readme.md"))],
+        names: vec![
+            (PathBuf::from("what?.txt"), "no".to_string()),
+            (PathBuf::from("trailing space "), "no".to_string()),
+            (PathBuf::from("docs"), "no".to_string()),
+        ],
+        too_big: vec![(PathBuf::from("film.mov"), 5 << 30)],
+    };
+    let message = refused.message().unwrap();
+    assert_eq!(
+        message,
+        "the filesystem where the project is going ignores case, and the project holds 1 \
+         pair of names that differ only in case:\n  'README.md' and 'Readme.md'\n\
+         3 names cannot be made where the project is going:\n  'docs': no\n  \
+         'trailing space ': no\n  'what?.txt': no\n\
+         1 file is too big for the filesystem where the project is going, which holds no \
+         file of 4 GB or more:\n  'film.mov': 5.0 GB\n\
+         No file's contents were copied."
+    );
+    assert!(Refusals::default().message().is_none(), "nothing to refuse");
+    let case_only = Refusals {
+        clashes: vec![(PathBuf::from("a"), PathBuf::from("A"))],
+        ..Refusals::default()
+    }
+    .message()
+    .unwrap();
+    assert!(case_only.ends_with("\nNothing was copied."), "{case_only}");
+}
+
+/// **A copy to a FAT volume is refused before any content is copied, with
+/// every problem named**: the names it cannot keep, a name the filesystem
+/// itself would not make, and the file it cannot hold, in one message that
+/// quotes each name.
+#[cfg(all(unix, debug_assertions))]
+#[test]
+fn a_copy_to_fat_names_every_problem_before_any_content() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    let staging = temp.path().join("staging");
+    fs::create_dir_all(source.join("Final cut.")).unwrap();
+    fs::create_dir_all(source.join("sub")).unwrap();
+    fs::write(source.join("Final cut./inside.txt"), "in").unwrap();
+    fs::write(source.join("ok.txt"), "ok").unwrap();
+    fs::write(source.join("a:b.txt"), "a").unwrap();
+    fs::write(source.join("what?.txt"), "w").unwrap();
+    fs::write(source.join("notes."), "n").unwrap();
+    fs::write(source.join("trailing space "), "t").unwrap();
+    fs::File::create(source.join("huge.mov"))
+        .unwrap()
+        .set_len(u64::from(u32::MAX) + 1)
+        .unwrap();
+    fs::create_dir(&staging).unwrap();
+    // The filesystem itself refuses `sub`, as one that folds names together would.
+    fs::write(staging.join("sub"), "").unwrap();
+    let manifest = MoveManifest::scan(&source).unwrap();
+    let progress = Mutex::new(Progress::new(&[]));
+
+    let error = crate::util::faults::with_thread_fault("fs:as-fat", || {
+        copy_to_staging(
+            &manifest,
+            &source,
+            &staging,
+            &progress,
+            &AtomicBool::new(false),
+        )
+    })
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("6 names cannot be made"), "{error}");
+    for line in [
+        "'Final cut.': the filesystem there drops a dot",
+        "'a:b.txt': the filesystem there does not allow ':'",
+        "'notes.': the filesystem there drops a dot",
+        "'sub': the filesystem there takes this name",
+        "'trailing space ': the filesystem there does not keep a space",
+        "'what?.txt': the filesystem there does not allow '?'",
+        "'huge.mov': 4.0 GB",
+    ] {
+        assert!(error.contains(line), "{line} in {error}");
+    }
+    assert!(!error.contains("inside.txt"), "{error}");
+    assert!(error.contains("No file's contents were copied"), "{error}");
+    assert!(!staging.join("ok.txt").exists(), "not a file was written");
+    assert!(
+        !staging.join("Final cut.").exists(),
+        "no folder it drops a dot from"
+    );
+    assert_eq!(
+        progress.lock().unwrap().copied_bytes,
+        0,
+        "not a byte of content"
     );
 }
 

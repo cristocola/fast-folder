@@ -372,6 +372,97 @@ fn move_project_between_bases_full_round_trip() {
     });
 }
 
+/// Names a stick formatted FAT or exFAT cannot keep, beside one it can.
+#[cfg(all(unix, debug_assertions))]
+fn plant_what_a_stick_refuses(project: &library::Project) {
+    fs::write(project.path.join("a:b.txt"), "a").unwrap();
+    fs::write(project.path.join("what?.txt"), "w").unwrap();
+    fs::write(project.path.join("notes."), "n").unwrap();
+    fs::write(project.path.join("trailing space "), "t").unwrap();
+    fs::write(project.path.join("fine.txt"), "f").unwrap();
+}
+
+/// **A move onto a FAT stick names every problem in one refusal**, before a
+/// byte of content is copied, and the original and the target stay as they
+/// were. (`fs:as-fat` makes a disk that would take every name read as the
+/// stick; the one with the real driver is a person's check.)
+#[cfg(all(unix, debug_assertions))]
+#[test]
+fn a_move_to_a_fat_stick_names_every_problem_at_once() {
+    use fastf::core::assets::Progress;
+    use std::sync::atomic::AtomicBool;
+
+    common::env::with_sandbox(&SERIAL, |sandbox, guard| {
+        let (project, base_b) = one_project_two_bases(&sandbox.install);
+        plant_what_a_stick_refuses(&project);
+        guard.set("FASTF_FAULT", Path::new("fs:as-fat,move:force-staged"));
+
+        let progress = Mutex::new(Progress::new(&[]));
+        let error = fastf::core::operations::move_project(
+            &project,
+            &base_b,
+            &fastf::core::holders::Guard::here(false),
+            &progress,
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        let said = format!("{error:#}");
+        assert!(said.contains("4 names cannot be made"), "{said}");
+        for named in ["'a:b.txt'", "'what?.txt'", "'notes.'", "'trailing space '"] {
+            assert!(said.contains(named), "{named} in {said}");
+        }
+        assert!(!said.contains("fine.txt"), "{said}");
+        assert_eq!(progress.lock().unwrap().copied_bytes, 0, "not a byte");
+        assert!(project.path.join("fine.txt").is_file(), "the original");
+        assert!(project.path.join("trailing space ").is_file(), "whole");
+        assert!(
+            !base_b.join(project.path.file_name().unwrap()).exists(),
+            "nothing of the project on the stick"
+        );
+        let transactions = base_b.join(".fastf-transactions");
+        assert!(
+            !transactions.exists() || fs::read_dir(&transactions).unwrap().next().is_none(),
+            "the refused move leaves no transaction"
+        );
+    });
+}
+
+/// **A copy onto an exFAT stick names its names in one refusal** (a space at
+/// the end is one FAT refuses and exFAT keeps), and leaves the original whole.
+#[cfg(all(unix, debug_assertions))]
+#[test]
+fn a_copy_to_an_exfat_stick_names_every_problem_at_once() {
+    use fastf::core::assets::Progress;
+    use std::sync::atomic::AtomicBool;
+
+    common::env::with_sandbox(&SERIAL, |sandbox, guard| {
+        let (project, _) = one_project_two_bases(&sandbox.install);
+        plant_what_a_stick_refuses(&project);
+        let stick = sandbox.install.join("stick");
+        fs::create_dir_all(&stick).unwrap();
+        guard.set("FASTF_FAULT", Path::new("fs:as-exfat"));
+
+        let progress = Mutex::new(Progress::new(&[]));
+        let error = fastf::core::operations::copy_project(
+            &project,
+            &stick,
+            &progress,
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        let said = format!("{error:#}");
+        assert!(said.contains("3 names cannot be made"), "{said}");
+        assert!(said.contains("'notes.'"), "{said}");
+        assert!(!said.contains("trailing space"), "exFAT keeps it: {said}");
+        assert!(!said.contains("fine.txt"), "{said}");
+        assert!(project.path.join("trailing space ").is_file(), "whole");
+        assert!(
+            !stick.join(project.path.file_name().unwrap()).exists(),
+            "nothing of the project on the stick"
+        );
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Copying a project out of the library
 // ---------------------------------------------------------------------------

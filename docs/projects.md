@@ -308,12 +308,22 @@ otherwise stop it at the end, and names every problem it finds at once:
 - that the source base shows a link as a link — see *mounts that resolve
   links* below;
 - that the target has room, when its filesystem says;
-- that the target can hold every name: every folder and link is made before
-  any content is copied, and a drive that ignores case is asked so, and the
-  project's names checked against each other, first. A file name the drive
-  will not take is found when that file is reached, still before anything is
-  published. Each file is written exactly once, which is what a cloud mount
-  needs: it uploads every write.
+- that the target can hold every name and every file. All of it is named in
+  one refusal, each name in quotes so that a space at the end shows:
+  - a drive that ignores case is asked so, and the project's names are
+    checked against each other;
+  - on a FAT or an exFAT drive, the names it cannot keep are found in the
+    record. It refuses the characters Windows refuses in a name. It drops a
+    dot at the end, so the name would land as another one. A FAT drive also
+    refuses a space at the end;
+  - on a FAT drive, a file of 4 GB or more, since FAT holds no more than 4 GB
+    less one byte in a file;
+  - every folder and link is made before any content is copied, so a drive
+    that will not hold one says so.
+
+  A file name that a drive refuses for another reason is found when that file
+  is reached, still before anything is published. Each file is written exactly
+  once, which is what a cloud mount needs: it uploads every write.
 
 **Why no folder on the target is renamed.** A cloud mount such as rclone with
 a cache uploads in the background, and renaming a folder while its uploads are

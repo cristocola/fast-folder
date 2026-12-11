@@ -20,6 +20,7 @@ fn template(slug: &str, vars: &[(&str, bool)]) -> TemplateInfo {
                 default: String::new(),
             })
             .collect(),
+        interpolates_anything: true,
     }
 }
 
@@ -74,6 +75,46 @@ fn n_opens_the_wizard_on_the_first_template_and_reads_it() {
             );
         }
         other => panic!("{other:?}"),
+    }
+}
+
+/// An apply writes no record and renames nothing, so an answer reaches only a
+/// `{token}` in a file. A template that fills in none, the bundled `general`
+/// among them, asks for no answer when it is applied, while a create from it
+/// still asks for the name.
+#[test]
+fn an_apply_asks_nothing_of_a_template_that_fills_nothing() {
+    let folders_only = |kind| {
+        let mut info = template("general", &[("name", true)]);
+        info.interpolates_anything = false;
+        (kind, info)
+    };
+    for (key, (kind, info)) in [
+        ('E', folders_only(FlowKind::Apply)),
+        ('n', folders_only(FlowKind::Create)),
+    ] {
+        let mut app = fixture(6, 120, 40);
+        press(&mut app, Key::ch(key));
+        assert_eq!(flow_kind(&app), kind);
+        let _ = update(
+            &mut app,
+            Msg::TemplateLoaded {
+                slug: "general".to_string(),
+                result: Ok(Box::new(info)),
+            },
+        );
+        let Some(Modal::Flow(flow)) = app.modals.top() else {
+            panic!("expected a flow");
+        };
+        assert_eq!(
+            flow.form.field("var:name").is_some(),
+            kind == FlowKind::Create,
+            "{kind:?} over a template that fills nothing"
+        );
+        assert!(
+            flow.missing_required().is_none() || kind == FlowKind::Create,
+            "an apply refuses no answer it does not ask for"
+        );
     }
 }
 

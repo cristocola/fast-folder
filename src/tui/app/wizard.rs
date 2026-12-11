@@ -586,7 +586,13 @@ impl App {
         }
         flow.pending = false;
         match result {
-            Ok(info) => {
+            Ok(mut info) => {
+                // An apply writes no record and renames nothing, so an answer
+                // reaches only a `{token}` in a file: a template that fills in
+                // none asks for none.
+                if flow.kind == FlowKind::Apply && !info.interpolates_anything {
+                    info.variables.clear();
+                }
                 flow.set_template(Some(*info));
                 if flow.kind == FlowKind::Register {
                     register::sync_visibility(flow);
@@ -765,6 +771,7 @@ mod tests {
                     default: String::new(),
                 })
                 .collect(),
+            interpolates_anything: true,
         }
     }
 

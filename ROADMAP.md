@@ -177,10 +177,6 @@ place where the code is longer or looser than the rest.
   mount table and arguments. A root container working in a folder it mounted
   from above the project (all of `~/Projects`, say) is not seen; reading
   root's working folders needs root.
-- `fastf apply` with a template that interpolates nothing (a `structure:`
-  of literal folders, no `{token}` in a file) drops the variables it was
-  given (`cli::apply::collect_if_needed`) and then refuses a required one as
-  missing, so such a template with a required variable cannot be applied.
 - The shell is asked for its `PATH` on the first program a run starts, so a
   slow rc pauses `X`, `N` or a create by up to five seconds, silently, with
   the warning shown only after. The app could ask on a worker as it starts.

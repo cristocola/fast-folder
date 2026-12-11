@@ -191,6 +191,7 @@ pub fn template_info(slug: &str) -> Result<TemplateInfo> {
                 default: var.default.clone(),
             })
             .collect(),
+        interpolates_anything: template.interpolates_anything(),
     })
 }
 

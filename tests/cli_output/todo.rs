@@ -203,6 +203,30 @@ fn todo_list_folds_the_done_ones_and_keeps_the_file_numbers() {
     );
 }
 
+/// `todo list --open` is the open tasks and nothing else: the docs say no
+/// counts, so neither the folded `✓ n done` lines nor the `done/total` footer.
+#[test]
+fn todo_list_open_prints_no_counts() {
+    let sb = Sandbox::new();
+    let dir = sb.plant_project(&sb.base, "proj", "ID0001");
+    let pinfo = dir.join("PROJECT_INFO.md");
+    let mut text = fs::read_to_string(&pinfo).unwrap();
+    text.push_str("\n## Todo\n\n- [x] shot it\n- [ ] cut it\n");
+    fs::write(&pinfo, text).unwrap();
+
+    let open = sb.ok(&["todo", "list", "ID0001", "--open"]);
+    assert!(
+        open.contains("cut it") && !open.contains("shot it"),
+        "{open}"
+    );
+    assert!(
+        !open.contains("done"),
+        "no count of what was left out:\n{open}"
+    );
+    let folded = sb.ok(&["todo", "list", "ID0001"]);
+    assert!(folded.contains("1/2 done"), "{folded}");
+}
+
 /// The trailer columns are measured over the todos shown and capped so an
 /// aligned line fits: piped, a hundred columns. A long done todo the
 /// default list folds pads nothing; shown with `--all`, and a long open

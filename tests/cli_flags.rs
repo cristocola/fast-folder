@@ -231,8 +231,22 @@ fn new_outside_the_bases_says_how_to_add_the_folder() {
         .lines()
         .find(|line| line.contains("fastf config set bases"))
         .unwrap();
-    assert!(
-        command.contains(&format!("{},{}", extra.display(), loose.display())),
+    // Compared as folders: on Windows the base set before keeps the short
+    // `RUNNER~1` form it was configured in, and the new folder is printed in
+    // its long form.
+    let listed: Vec<std::path::PathBuf> = command
+        .split('"')
+        .nth(1)
+        .unwrap_or_else(|| panic!("no quoted list:\n{stderr}"))
+        .split(',')
+        .map(|folder| fs::canonicalize(folder).unwrap())
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            fs::canonicalize(&extra).unwrap(),
+            fs::canonicalize(&loose).unwrap()
+        ],
         "the command keeps the existing bases and adds the folder:\n{stderr}"
     );
 }

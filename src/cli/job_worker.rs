@@ -523,7 +523,7 @@ impl Job<'_> {
                     self.ticker().close_step();
                     self.own(housekeeping.operation());
                     let report = ItemReport {
-                        headline: format!("Deleted {} ({})", item.id, item.path),
+                        headline: deleted_headline(item),
                         lines: vec!["removing its folder".to_string()],
                         notes: notes.clone(),
                         ..ItemReport::default()
@@ -578,7 +578,7 @@ impl Job<'_> {
             self.report(
                 index,
                 ItemReport {
-                    headline: format!("Deleted {} ({})", item.id, item.path),
+                    headline: deleted_headline(item),
                     notes,
                     warning,
                     done: true,
@@ -697,5 +697,33 @@ fn status_of(failed: usize, stopped: bool) -> JobStatus {
         JobStatus::Failed
     } else {
         JobStatus::Done
+    }
+}
+
+/// What a delete says it did: the id and the folder as a person writes it. A
+/// job's item keeps the path a base gave it, which on Windows starts `\\?\`.
+fn deleted_headline(item: &crate::core::jobs::JobItem) -> String {
+    format!(
+        "Deleted {} ({})",
+        item.id,
+        crate::util::paths::display_path(std::path::Path::new(&item.path))
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_delete_names_the_folder_without_the_verbatim_prefix() {
+        let item = crate::core::jobs::JobItem {
+            id: "ID0006".to_string(),
+            path: r"\\?\C:\Projects\2026-12-11_Throwaway_ID0006".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(
+            deleted_headline(&item),
+            r"Deleted ID0006 (C:\Projects\2026-12-11_Throwaway_ID0006)"
+        );
     }
 }

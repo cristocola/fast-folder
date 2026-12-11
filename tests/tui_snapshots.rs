@@ -1047,6 +1047,7 @@ mod flows {
                             default: String::new(),
                         })
                         .collect(),
+                    interpolates_anything: true,
                 })),
             },
         );

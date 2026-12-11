@@ -827,6 +827,8 @@ fastf apply rust-project ./existing-crate     # creates missing items, never ove
 
 `apply` is skip-only. Existing files are never touched, and it does not write a `PROJECT_INFO.md` (that is `register`'s job).
 
+An answer reaches nothing but a `{token}` in a name or a file, so `apply` asks for the template's variables only when it fills in one of them. A template of plain folders, such as the bundled `general`, applies without an answer.
+
 ## Moving projects
 
 ```bash

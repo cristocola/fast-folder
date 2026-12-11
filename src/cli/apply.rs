@@ -12,12 +12,9 @@ use crate::tui::vars::collect_vars;
 use crate::util::tty;
 
 /// Collect variable values, but only if this template actually interpolates
-/// anything — a template of plain folders needs no answers.
-///
-/// `pub` so the TUI can collect **once** and hand the same values to a dry run
-/// and the real run, or every prompt is answered a second time to confirm what
-/// was just previewed.
-pub fn collect_if_needed(
+/// anything — a template of plain folders needs no answers, and the values
+/// given on the command line are kept as they are.
+fn collect_if_needed(
     tmpl: &crate::core::template::Template,
     provided: &HashMap<String, String>,
 ) -> Result<Option<HashMap<String, String>>> {
@@ -27,7 +24,7 @@ pub fn collect_if_needed(
     if tmpl.interpolates_anything() {
         collect_vars(tmpl, provided)
     } else {
-        Ok(Some(HashMap::new()))
+        Ok(Some(provided.clone()))
     }
 }
 

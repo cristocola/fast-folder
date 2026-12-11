@@ -669,11 +669,28 @@ pub fn apply_plan(
     date_format: &str,
 ) -> Result<Vec<ApplyAction>> {
     template.validate()?;
-    let vars = crate::core::vars::rendered_values(template, vars)?;
+    let vars = apply_values(template, vars)?;
     // One clock for the whole apply, the same way a create takes one — and
     // the target's own id, so a template file that writes `{id}` is applied
     // with the number the folder already has instead of the literal token.
     apply_plan_resolved(template, target, &vars, &apply_context(target, date_format))
+}
+
+/// The values an apply renders with. **Apply writes no record and renames
+/// nothing**, so a variable reaches nothing but a `{token}`; a template that
+/// renders none cannot use an answer, and none is demanded of it.
+fn apply_values(
+    template: &Template,
+    vars: &HashMap<String, String>,
+) -> Result<HashMap<String, String>> {
+    if template.interpolates_anything() {
+        return crate::core::vars::rendered_values(template, vars);
+    }
+    let mut unused = template.clone();
+    for variable in &mut unused.variables {
+        variable.required = false;
+    }
+    crate::core::vars::rendered_values(&unused, vars)
 }
 
 /// The render context an apply uses: one clock, and `{id}` from the target's
@@ -763,7 +780,7 @@ pub fn apply(
     config: &Config,
 ) -> Result<()> {
     crate::util::paths::require_real_directory(target, "apply target")?;
-    let vars = crate::core::vars::rendered_values(template, vars)?;
+    let vars = apply_values(template, vars)?;
     // The same context the preview was built with, for the same reason.
     let ctx = apply_context(target, &config.date_format);
 

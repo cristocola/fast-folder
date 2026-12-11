@@ -117,6 +117,9 @@ pub struct TemplateInfo {
     pub name: String,
     pub naming_pattern: String,
     pub variables: Vec<VarInfo>,
+    /// Whether any `{token}` of the template's is filled in, in a name or a
+    /// file. An apply asks for no answer when none is.
+    pub interpolates_anything: bool,
 }
 
 /// One template variable, as a form field asks for it.

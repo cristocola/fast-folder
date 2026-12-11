@@ -99,6 +99,30 @@ fn a_real_apply_is_not_labelled_a_dry_run() {
     );
 }
 
+/// A template that fills in nothing needs no answer to be applied: the bundled
+/// `general` is folders only, and `fastf apply general <folder>` gives a plain
+/// folder those folders whether or not the `--name` a create asks for is given.
+#[test]
+fn a_template_that_fills_nothing_applies_without_an_answer() {
+    let sb = Sandbox::new();
+    for (folder, given) in [("given", Some("--name=Foo")), ("bare", None)] {
+        let target = sb.tmp.path().join(folder);
+        fs::create_dir_all(&target).unwrap();
+        let target_arg = target.display().to_string();
+        let mut args = vec!["apply", "general", target_arg.as_str(), "--yes"];
+        args.extend(given);
+        let out = sb.ok(&args);
+        assert!(
+            out.contains("Template applied"),
+            "apply general {given:?} should apply:\n{out}"
+        );
+        assert!(
+            target.join("00_Inbox").is_dir(),
+            "the template's folder should be there after apply general {given:?}"
+        );
+    }
+}
+
 /// `template from-folder --bundle-assets` confirms the total size, so without
 /// a terminal it refuses and names `--yes`, the answer a script gives.
 /// `--dry-run` reports the same scan without writing.

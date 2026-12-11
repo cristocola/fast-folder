@@ -831,3 +831,17 @@ fn show_aligns_every_row_on_the_longest_key() {
     );
     assert_eq!(column("Proj"), column("general"), "{shown}");
 }
+
+/// A key typed with a typo comes back as it was typed, in either spelling: the
+/// refusal is about what the person wrote, not what fastf made of it.
+#[test]
+fn an_unknown_config_key_is_named_as_it_was_typed() {
+    let sb = Sandbox::new();
+    for typed in ["confim-create", "confim_create", "Confim-Create"] {
+        let err = sb.fails(&["config", "set", typed, "false"]);
+        assert!(
+            err.contains(&format!("unknown config key '{typed}'")),
+            "{err}"
+        );
+    }
+}

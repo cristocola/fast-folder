@@ -6,6 +6,13 @@ use super::*;
 impl App {
     fn set_status(&mut self, level: StatusLevel, text: impl Into<String>) {
         let text = text.into();
+        self.set_status_shown(level, text.clone(), text);
+    }
+
+    /// `text` is what the activity screen and `messages.log` keep, `shown`
+    /// what the status line draws. Every reader of the kept text puts the
+    /// mark for its level in front of it, so the kept text carries none.
+    fn set_status_shown(&mut self, level: StatusLevel, text: String, shown: String) {
         self.log.push_back(LogEntry {
             at: (self.clock)(),
             level,
@@ -30,7 +37,7 @@ impl App {
             self.unseen_warnings += 1;
         }
         self.status = Status {
-            text,
+            text: shown,
             level,
             expires_at: Some(self.elapsed_ms + STATUS_MS),
             shown_at: Some(self.elapsed_ms),
@@ -145,8 +152,9 @@ impl App {
     /// `FASTF_ASCII=1`, where `Glyphs::ascii` spells it `+`. This is the one
     /// place every one of its messages passes through.
     pub(super) fn good(&mut self, text: impl Into<String>) {
-        let text = format!("{}  {}", self.theme.glyphs.check, text.into());
-        self.set_status(StatusLevel::Good, text);
+        let text = text.into();
+        let shown = format!("{}  {}", self.theme.glyphs.check, text);
+        self.set_status_shown(StatusLevel::Good, text, shown);
     }
 
     pub(super) fn warn(&mut self, text: impl Into<String>) {

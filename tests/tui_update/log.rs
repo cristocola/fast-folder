@@ -73,6 +73,34 @@ fn every_status_line_is_handed_over_to_be_kept() {
     assert!(kept.text.contains("disk is full"));
 }
 
+/// A success is kept without the tick the status line draws: every reader of
+/// it (`fastf messages`, the activity screen) puts the mark for its level in
+/// front of the text, so a tick kept in the text is drawn twice.
+#[test]
+fn a_success_is_kept_without_its_tick() {
+    use fastf::util::messages::Level;
+
+    let mut app = fixture(3, 120, 40);
+    if let Some(summary) = app.summary.as_mut() {
+        summary.attention.items.clear();
+    }
+    app.outbox.clear();
+    let _ = press(&mut app, Key::ch('!'));
+    let kept = app.outbox.last().expect("the success was handed over");
+    assert_eq!(kept.level, Level::Good);
+    assert_eq!(kept.text, "Nothing unfinished.");
+    assert_eq!(
+        app.log.back().map(|entry| entry.text.as_str()),
+        Some("Nothing unfinished.")
+    );
+    assert!(
+        app.status.text.ends_with("Nothing unfinished.")
+            && app.status.text != "Nothing unfinished.",
+        "the status line keeps its tick: {}",
+        app.status.text
+    );
+}
+
 /// Tab turns the activity screen's page, and each page keeps its own place;
 /// a read landing while it is open fills both pages in.
 #[test]

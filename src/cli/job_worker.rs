@@ -372,11 +372,18 @@ impl Job<'_> {
         // be cancelled: what is left is hidden and redundant, and a removal
         // stopped part of the way helps nobody.
         for (index, project, outcome, housekeeping) in pending {
-            self.begin_item(
-                index,
-                items.len(),
-                &format!("the old copy of {}", project.name),
-            );
+            let label = format!("the old copy of {}", project.name);
+            if items.len() > 1 {
+                self.begin_item(index, items.len(), &label);
+            } else {
+                // One project: its own steps carry on into the housekeeping,
+                // so a follower that did not see a quick step go by finds it
+                // among the finished ones, with the label said.
+                self.progress
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .item_label = label;
+            }
             let ticker = self.ticker();
             ticker.subject(format!(
                 "move {} {}: the old copy",

@@ -38,8 +38,13 @@ impl Printer {
     pub(crate) fn show(&mut self, snapshot: &Progress) {
         let item = (snapshot.item, snapshot.item_label.clone());
         if item != self.item {
+            // A new item starts its steps over. A move that is one item
+            // keeps the steps it finished when it turns to removing the old
+            // copy, and only its label changes: what was printed stays printed.
+            if item.0 != self.item.0 || snapshot.finished.len() < self.printed {
+                self.printed = 0;
+            }
             self.item = item;
-            self.printed = 0;
             if snapshot.items > 1 || !snapshot.item_label.is_empty() && snapshot.item > 0 {
                 self.clear();
                 println!(

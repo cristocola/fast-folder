@@ -783,3 +783,42 @@ fn a_reconcile_syncs_a_published_copy_before_it_retires_the_original() {
     );
     assert!(at("sync 2026-01-01_Shoot_ID0001") < at("retire"), "{lines}");
 }
+
+/// A move names every step it took, even the ones that finish between two
+/// looks at the job: the steps of a small project go by in a few milliseconds,
+/// and the transcript still holds them in order, each once.
+#[cfg(unix)]
+#[test]
+fn a_quick_move_prints_every_step_it_took() {
+    let sb = Sandbox::new();
+    let other = sb.with_bases(&["other"]).remove(0);
+    project(&sb, &sb.base, 3);
+    let out = sb
+        .command()
+        .args(["move", "ID0001", &other.display().to_string(), "--yes"])
+        .env("FASTF_FAULT", "move:force-staged")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+
+    let steps = [
+        "scanned",
+        "checked the original's base",
+        "copied",
+        "verified",
+        "published PROJECT_INFO.md",
+        "set the original aside",
+        "checked the old copy",
+        "removed the old copy",
+        "cleared the record",
+    ];
+    let mut at = 0;
+    for step in steps {
+        let found = said[at..]
+            .find(&format!("✓ {step}"))
+            .unwrap_or_else(|| panic!("`{step}` is missing or out of order:\n{said}"));
+        at += found + step.len();
+    }
+    assert_eq!(said.matches("✓ scanned").count(), 1, "each once:\n{said}");
+}

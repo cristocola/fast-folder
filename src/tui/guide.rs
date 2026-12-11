@@ -332,7 +332,7 @@ pub static PAGES: &[Page] = &[
             ),
             Block::Bullet("Default — offered as the answer, so Enter accepts it."),
             Block::Bullet("Required — a required question cannot be left empty."),
-            Block::Bullet("Transform — how the answer is reshaped before it lands in a name."),
+            Block::Bullet("Transform — how the answer is reshaped before fastf uses it anywhere."),
             Block::Blank,
             Block::Head("The transforms"),
             Block::Code(&[
@@ -343,8 +343,9 @@ pub static PAGES: &[Page] = &[
             ]),
             Block::Blank,
             Block::Para(
-                "A transform only changes what goes into names. The answer is recorded as you \
-                 typed it, and searching finds it either way.",
+                "The reshaped answer is the one fastf uses everywhere: in names, in the text of \
+                 the template's files and in the project's record. Characters a file name cannot \
+                 hold, such as : / ?, become _ in every answer, with or without a transform.",
             ),
             Block::Blank,
             Block::Aside(
@@ -733,7 +734,8 @@ fn static_body(section: Section) -> &'static [Block] {
             Block::Blank,
             Block::Para(
                 "text is typed in; select is picked from answers you write. A transform reshapes \
-                 the answer for the folder name — Ariana Grande becomes Ariana_Grande.",
+                 the answer wherever it is used — Ariana Grande becomes Ariana_Grande in the \
+                 folder name, in the files and in the record alike.",
             ),
         ],
         Section::Structure => &[
@@ -1021,7 +1023,7 @@ fn variable_field_body(key: &str) -> Option<(&'static str, &'static [Block])> {
         "transform" => (
             "Transform",
             &[
-                Block::Para("How the answer is reshaped before it lands in a folder name."),
+                Block::Para("How the answer is reshaped before fastf uses it anywhere."),
                 Block::Blank,
                 Block::Code(&[
                     "none               Ariana Grande",
@@ -1031,8 +1033,8 @@ fn variable_field_body(key: &str) -> Option<(&'static str, &'static [Block])> {
                 ]),
                 Block::Blank,
                 Block::Aside(
-                    "Only names are reshaped. The answer is recorded as you typed it, and search \
-                     finds it either way.",
+                    "Names, the text of the template's files and the project's record all get the \
+                     reshaped answer. Characters a file name cannot hold become _ even with none.",
                 ),
             ],
         ),

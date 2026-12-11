@@ -55,7 +55,7 @@ The long list. Every item is something you can do today, and each links to the g
 
 ### Finding
 
-* **Finds any project again.** Every project carries a unique ID, a creation date, tags and searchable metadata. `fastf open ID0047` opens the folder, and so does `fastf open 47` or `fastf open lullaby`. In the terminal app the list narrows as you type, matching a name, an ID, a template or a tag, and a typo still finds the project. Exact filters work in both places: `fastf search template=music-video tag:draft created>2026-01-01`. [docs/cli.md](docs/cli.md#search)
+* **Finds any project again.** Every project carries a unique ID, a creation date, tags and searchable metadata. `fastf open ID0047` opens the folder, and so does `fastf open 47` or `fastf open lullaby`. In the terminal app the list narrows as you type, matching a name, an ID, a template or a tag, and a word with a letter left out still finds the project. Exact filters work in both places: `fastf search template=music-video tag:draft created>2026-01-01`. [docs/cli.md](docs/cli.md#search)
 * **Sorts every way, in both directions.** Newest, oldest, name, id, template, base, size. Every order except the dates also runs reversed, so the smallest folder or the highest ID is one key away. You can filter by template, by base and by tag, mark rows for a batch, and use the bases panel to keep an archive out of the daily list and bring it back with one key.
 * **Opens projects in the tools you already use.** Reveal a folder in your file manager, open a terminal inside it (a new window, or in the app your shell right where the app is, until you type `exit`), put its path on the clipboard, or print the path on stdout for `cd "$(fastf path api)"`. Bind fast-folder to a hotkey on your desktop and it opens a terminal for itself when a question needs an answer. [docs/cli.md](docs/cli.md#browsing-projects)
 * **Tells you what a project is without opening it.** Each list shows the project's one line description. `fastf show` prints all fastf knows about a project. `fastf peek` prints the page to read first, with the next open todo and the work in progress at the top. Below them come the project's undated note and its newest decisions, lessons and notes. The page stays short however long the history grows, and `fastf peek .` is the page for the folder you are in. [docs/memory.md](docs/memory.md#the-page-to-read-first)
@@ -95,7 +95,7 @@ fast-folder is a tool for one person, working on ordinary files and directories 
 
 ## The terminal app
 
-Running `fastf` on its own opens the app: one full screen dashboard over the whole library, every base, every project, with folder sizes filling in as they arrive. Typing narrows the list and a typo still finds the project. Every verb has a key, `Enter` opens the action menu, `c` opens a command palette, and `?` lists every key that works where you are. The detail pane is an editor you step into with `→`: tags, a todo list, dated notes, what last moved and who is working in the folder, and template variables, all read from the project's file and folder as they are on disk. It sits beside the list, under it, or in its place, whichever the window has room for. Creating a project, adopting a folder and applying a template use the same form, preview and Enter, and templates have a tab of their own with a builder and a guide. It runs in any terminal of 40×12 or more, draws in Doom One wherever the terminal has true colour (or sixteen colours, or plain ASCII), never takes the mouse, and animates only to show what just changed. Every key and every screen is in [docs/app.md](docs/app.md).
+Running `fastf` on its own opens the app: one full screen dashboard over the whole library, every base, every project, with folder sizes filling in as they arrive. Typing narrows the list, and a word with a letter left out still finds the project. Every verb has a key, `Enter` opens the action menu, `c` opens a command palette, and `?` lists every key that works where you are. The detail pane is an editor you step into with `→`: tags, a todo list, dated notes, what last moved and who is working in the folder, and template variables, all read from the project's file and folder as they are on disk. It sits beside the list, under it, or in its place, whichever the window has room for. Creating a project, adopting a folder and applying a template use the same form, preview and Enter, and templates have a tab of their own with a builder and a guide. It runs in any terminal of 40×12 or more, draws in Doom One wherever the terminal has true colour (or sixteen colours, or plain ASCII), never takes the mouse, and animates only to show what just changed. Every key and every screen is in [docs/app.md](docs/app.md).
 
 ### The desk
 
@@ -212,7 +212,7 @@ Download the `.msi` installer from the [releases page](https://github.com/cristo
 
 ### Build from source
 
-Works on Linux, macOS and Windows. Install Rust with [rustup](https://rustup.rs), then:
+Every release is built and tested on Linux and Windows. The source also compiles for macOS, where it is not tested yet. Install Rust with [rustup](https://rustup.rs), then:
 
 ```bash
 git clone https://github.com/cristocola/fast-folder.git

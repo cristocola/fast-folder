@@ -258,9 +258,9 @@ A bare word matches **inside one thing** — the folder name, the ID, the
 template's slug or name, a tag, or a template variable's value — case and
 accents ignored, and the characters that matched are highlighted in the row.
 A word is matched as a substring first (`lulla`, `remix`, `248`, `acme`), and
-failing that as a fuzzy hit whose letters sit close together, so a dropped or
-doubled letter still finds the name (`lulaby` finds `Lullaby_Remix`) while
-letters picked from across it do not (`lrmx` finds nothing). Every word must
+failing that as a fuzzy hit whose letters sit close together, so a letter left
+out still finds the name (`lulaby` finds `Lullaby_Remix`) while a letter too
+many (`lulllaby`) or letters picked from across it (`lrmx`) find nothing. Every word must
 match on its own: `lulla remix` needs both. While the query has bare words the
 list is sorted by how well each row matched; `s` overrides that.
 

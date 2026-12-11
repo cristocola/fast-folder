@@ -28,19 +28,19 @@ Templates, config, and counters live in one data folder: next to the binary when
 a config.toml sits there (portable mode), otherwise in your user config\n\
 directory. See `fastf paths`.\n\
 \n\
-Getting started:\n\
-  fastf                        # the guided app: your whole library, on one screen\n\
-  fastf new                    # pick a template and fill in variables\n\
-  fastf open 47                # reveal a project's folder, by id or name\n\
-  fastf todo add 47 \"cut the first minute @claude\"   # a todo, with its owner\n\
-  fastf desk                   # every project's next todo, grouped by owner\n\
-  fastf hat sales              # the owner name for your own todos\n\
-  fastf agent 47               # run the configured agent in a project's folder\n\
-  fastf peek 47                # a short summary of one project\n\
-  fastf template list          # see available templates\n\
-  fastf template new           # create a new template interactively\n\
-  fastf paths                  # where fastf keeps its data\n\
-  fastf config show            # view current settings",
+Getting started:\n  \
+fastf                        # the guided app: your whole library, on one screen\n  \
+fastf new                    # pick a template and fill in variables\n  \
+fastf open 47                # reveal a project's folder, by id or name\n  \
+fastf todo add 47 \"cut the first minute @claude\"   # a todo, with its owner\n  \
+fastf desk                   # every project's next todo, grouped by owner\n  \
+fastf hat sales              # the owner name for your own todos\n  \
+fastf agent 47               # run the configured agent in a project's folder\n  \
+fastf peek 47                # a short summary of one project\n  \
+fastf template list          # see available templates\n  \
+fastf template new           # create a new template interactively\n  \
+fastf paths                  # where fastf keeps its data\n  \
+fastf config show            # view current settings",
     version,
     propagate_version = true
 )]
@@ -54,12 +54,12 @@ enum Commands {
     /// Create a new project from a template
     #[command(after_help = "Examples:\n  \
             fastf new                                    # interactive: pick template, fill vars\n  \
-            fastf new music-video                        # use named template, fill vars interactively\n  \
-            fastf new music-video --dry-run              # preview without creating anything\n  \
-            fastf new music-video --artist=\"Ariana Grande\" --title=Lullaby\n  \
-            fastf new music-video --base-dir=/mnt/projects/clients   # create in another base\n  \
-            fastf new music-video --yes --artist=\"Bad Bunny\"   # flags + vars in any order\n\n\
-            Variables must use = syntax: --artist=\"Bad Bunny\", not --artist \"Bad Bunny\".\n\
+            fastf new general                            # use named template, fill vars interactively\n  \
+            fastf new general --dry-run                  # preview without creating anything\n  \
+            fastf new client-project --client=\"Acme Studio\" --project=Rebrand\n  \
+            fastf new general --base-dir=/mnt/projects/clients   # create in another base\n  \
+            fastf new general --yes --name=\"Site Redesign\"   # flags + vars in any order\n\n\
+            Variables must use = syntax: --client=\"Acme Studio\", not --client \"Acme Studio\".\n\
             Every flag above works before OR after the template slug, and a --word that is\n\
             neither a declared flag nor a --key=value pair is refused, not ignored.")]
     New {
@@ -83,7 +83,8 @@ enum Commands {
         #[arg(long)]
         no_post: bool,
 
-        /// Skip the confirmation prompt (for scripts). Implies --no-preview is honored.
+        /// Create without asking for confirmation and without offering to open the folder
+        /// afterwards (for scripts). The preview is still printed; --no-preview hides it
         #[arg(short = 'y', long)]
         yes: bool,
 

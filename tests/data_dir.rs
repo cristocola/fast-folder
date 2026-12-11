@@ -158,6 +158,36 @@ fn mangen_writes_man_pages() {
     assert!(!tmp.path().join("config.toml").exists());
 }
 
+/// The man page fills its paragraphs, so "Getting started" has to be written so
+/// that every example starts its own line: a line that begins with a space ends
+/// the line before it. Without that the whole block runs together as one
+/// paragraph (`man fastf`), which the terminal's `--help` never showed.
+#[test]
+fn the_getting_started_block_keeps_one_example_to_a_line_in_the_man_page() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let out = common::fastf_command()
+        .arg("mangen")
+        .arg(tmp.path())
+        .env("FASTF_INSTALL_DIR", tmp.path())
+        .output()
+        .expect("spawn fastf mangen");
+    assert!(out.status.success(), "mangen failed: {out:?}");
+    let page = fs::read_to_string(tmp.path().join("fastf.1")).unwrap();
+    let block: Vec<&str> = page
+        .lines()
+        .skip_while(|line| !line.starts_with("Getting started:"))
+        .skip(1)
+        .take_while(|line| !line.starts_with('.'))
+        .collect();
+    assert!(block.len() > 5, "the block was not found:\n{page}");
+    for line in block {
+        assert!(
+            line.starts_with(' '),
+            "a line of the block starts flush left, so roff joins it to the one before: {line:?}"
+        );
+    }
+}
+
 #[test]
 fn init_base_dir_shared_onboarding_core() {
     sandboxed(|install| {

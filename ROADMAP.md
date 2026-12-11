@@ -62,7 +62,27 @@ what it cannot say is whether a real terminal, desktop or drive agrees.
   it, an editor with it open, a user unit naming it — refused with each named,
   *Move anyway* / `--force` going past and saying what it went past.
 
-Last reviewed: 2026-11-14.
+Last reviewed: 2026-12-11, against 3.22.0 and on Linux and Windows 11. These
+passes were made then and found sound:
+
+- the two window sizes and the 40×12 corner;
+- the hand-edited `PROJECT_INFO.md` trailers;
+- the desk over a library;
+- a real move between mounted bases, with a cancel and a closed window;
+- a project something really uses;
+- the legacy Windows console, Ctrl-Z and `kill -INT`;
+- Reveal and `fastf term` on Windows;
+- a template built by the guide's walkthrough;
+- a register of a folder that already holds a `PROJECT_INFO.md`.
+
+These were not made, because tmux and ssh send key codes and nobody sat at a
+desktop:
+
+- F2 with Fn on a laptop, `+` with Shift, `<` and `>` on a German layout, and
+  a list pasted from a browser;
+- a launcher-started `fastf`, `fastf agent` from the app and the `$EDITOR`
+  note flow;
+- an rclone base on the desk, and a marked batch over the real library.
 
 ## Backlog
 

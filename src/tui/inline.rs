@@ -192,10 +192,23 @@ impl Inline {
 
     /// One keystroke, normalised the way the app normalises them. Anything that
     /// is not a key press — a resize, a paste — is skipped.
+    ///
+    /// **Ctrl-C is answered here, for every prompt.** Raw mode turns it into a
+    /// key and sends no signal, so unless the prompt raises the flag itself it
+    /// is typed into the field and nothing stops: the flag and the error are
+    /// what make `main` say `aborted.` and exit 130, as the signal would. The
+    /// rows are given back by `Drop` on the way out.
     fn key(&self) -> Result<Key> {
         loop {
             match event::read()? {
-                Event::Key(key) if key.kind != KeyEventKind::Release => return Ok(key.into()),
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    let key: Key = key.into();
+                    if key == Key::ctrl('c') {
+                        crate::util::interrupt::raise();
+                        return Err(crate::util::interrupt::interrupted_error());
+                    }
+                    return Ok(key);
+                }
                 _ => continue,
             }
         }

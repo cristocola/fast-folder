@@ -63,7 +63,8 @@ fn face_height(builder: &Builder) -> u16 {
 }
 
 fn block<'a>(app: &App, title: String) -> Block<'a> {
-    app.theme.block(Borders::ALL)
+    app.theme
+        .block(Borders::ALL)
         .title(Span::styled(title, app.theme.accent()))
         .border_style(app.theme.border(true))
 }
@@ -313,7 +314,9 @@ fn render_builder_footer(
 /// written.
 fn render_panel(app: &App, builder: &Builder, frame: &mut Frame, area: Rect) {
     let theme = &app.theme;
-    let block = app.theme.block(Borders::LEFT)
+    let block = app
+        .theme
+        .block(Borders::LEFT)
         .border_style(theme.border(false));
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -411,13 +414,11 @@ fn render_sections(
                         theme.warn(),
                     )
                 }
-                Row::Section(section) => {
-                    (
-                        section.label(),
-                        builder.summary(*section, g, next_id),
-                        theme.dim(),
-                    )
-                }
+                Row::Section(section) => (
+                    section.label(),
+                    builder.summary(*section, g, next_id),
+                    theme.dim(),
+                ),
                 // The row counts what is still worth a look, so the coach
                 // works with the panel closed too. It is **advice and never a
                 // refusal** — `Template::validate` and `operations` keep all of

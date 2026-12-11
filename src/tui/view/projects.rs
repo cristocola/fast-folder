@@ -243,7 +243,9 @@ fn table_block(app: &App, frame: &mut Frame, area: Rect, focused: bool) -> Rect 
     let theme = &app.theme;
     let g = theme.glyphs;
     let title = " projects ".to_string();
-    let mut block = app.theme.block(Borders::ALL)
+    let mut block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(title, title_style(app, focused)))
         .border_style(border_style(app, focused));
     // Where the pane is out of sight, the list's border says what it would
@@ -602,7 +604,9 @@ pub fn detail(app: &App, frame: &mut Frame, area: Rect) -> Option<Position> {
 
 fn nothing_selected(app: &App, frame: &mut Frame, area: Rect, focused: bool) {
     let theme = &app.theme;
-    let block = app.theme.block(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(" detail ", title_style(app, focused)))
         .border_style(border_style(app, focused));
     let inner = block.inner(area);
@@ -621,7 +625,9 @@ fn pane_block(
     project: &library::Project,
     focused: bool,
 ) -> Rect {
-    let block = app.theme.block(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(
             format!(" {} ", project.id),
             title_style(app, focused),

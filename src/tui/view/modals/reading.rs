@@ -193,7 +193,9 @@ pub(super) fn render_message(
         MessageLevel::Warn => theme.warn(),
         MessageLevel::Error => theme.bad(),
     };
-    let block = app.theme.block(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(format!(" {title} "), style))
         .border_style(style);
     let inner = block.inner(area);
@@ -265,7 +267,9 @@ pub(super) fn render_notes(
             ),
         ]
     };
-    let block = app.theme.block(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(title, theme.accent()))
         .title_bottom(crate::tui::view::builder::key_line(
             theme,
@@ -330,7 +334,9 @@ pub(super) fn render_activity(
     let theme = &app.theme;
     let box_ = crate::tui::layout::message_box(area);
     super::clear(frame, box_, &app.theme);
-    let block = app.theme.block(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(" activity ", theme.accent()))
         .border_style(theme.accent());
     let inner = block.inner(box_);

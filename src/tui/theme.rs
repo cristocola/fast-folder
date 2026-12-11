@@ -1010,7 +1010,10 @@ mod tests {
         assert_eq!(Glyphs::unicode().border_set().top_left, "┌");
         let asked = Glyphs::ascii().with_plain_box();
         let set = asked.border_set();
-        assert_eq!((set.top_left, set.vertical_left, set.horizontal_top), ("+", "|", "-"));
+        assert_eq!(
+            (set.top_left, set.vertical_left, set.horizontal_top),
+            ("+", "|", "-")
+        );
         assert_eq!(asked.bar(), "|");
         assert_eq!(Glyphs::ascii().bar(), "│");
         for word in ["1", "true", "yes", "on", "ON"] {

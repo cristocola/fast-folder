@@ -37,7 +37,9 @@ pub fn table(app: &App, frame: &mut Frame, area: Rect) {
     let g = theme.glyphs;
     let focused = app.focus == Focus::Projects && app.modals.is_empty() && !app.search.editing;
 
-    let block = app.theme.block(Borders::ALL)
+    let block = app
+        .theme
+        .block(Borders::ALL)
         .title(Span::styled(
             " desk ",
             crate::tui::view::projects::title_style(app, focused),

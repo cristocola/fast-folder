@@ -66,7 +66,7 @@ Unblock-File .\completions\_fastf.ps1
 . .\completions\_fastf.ps1
 ```
 
-Extracting with Explorer's **Extract All** passes the mark on to every file, while `Expand-Archive` does not. The profile line above needs no file and no unblocking.
+Extracting with Explorer's **Extract All** passes the mark on to every file. The profile line above needs no file and no unblocking.
 
 ## Where your data lives
 

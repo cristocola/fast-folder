@@ -715,6 +715,66 @@ fn new_help_shows_examples_a_fresh_install_can_run() {
     assert!(shown.contains("Acme_Studio"), "{shown}");
 }
 
+/// What only `classify_extra` can refuse, because `trailing_var_arg` hides it
+/// from clap, ends as clap's own refusals do: exit 2, "a command line fastf
+/// could not read" (`docs/cli.md`, *Exit codes*). A script tells a typo from a
+/// failed command by the code. An undeclared `--key=value` is still a variable.
+#[test]
+fn a_command_line_fastf_cannot_read_exits_2_on_every_command_that_takes_variables() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+    let folder = sb.base.join("legacy");
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.display().to_string();
+    let target = sb.tmp.path().join("existing");
+    fs::create_dir_all(&target).unwrap();
+    let target = target.display().to_string();
+
+    let cases: [&[&str]; 7] = [
+        &["new", "race", "--name=x", "--bogus", "--yes"],
+        &["new", "race", "--name=x", "stray", "--yes"],
+        &["new", "race", "--name", "x", "--yes"],
+        &["new", "race", "--name=x", "--base-dir"],
+        &["new", "race", "--name=x", "-z"],
+        &["register", &path, "--bogus"],
+        &["apply", "race", &target, "--name=x", "--bogus", "--yes"],
+    ];
+    for args in cases {
+        let out = sb.run(args);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "fastf {args:?}: {stderr}");
+        assert!(stderr.starts_with("error:"), "fastf {args:?}: {stderr}");
+    }
+    assert!(common::project_dirs(&sb.base).is_empty());
+
+    // A variable, a declared flag after it, and a refusal that is not about
+    // the line's shape (an error of the command itself) keep their codes.
+    let out = sb.run(&["new", "race", "--name=x", "--yes", "--no-preview"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let out = sb.run(&[
+        "apply",
+        "race",
+        "/nonexistent-folder-for-fastf",
+        "--name=x",
+        "--yes",
+    ]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+}
+
+/// The hint for a variable written in space form shows what to type, which
+/// for a value with a space means its quotes: typed without them the shell
+/// splits it and the next error is about `y`.
+#[test]
+fn the_hint_for_a_value_with_a_space_shows_it_quoted() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+
+    let err = sb.fails(&["new", "race", "--name", "x y", "--yes"]);
+    assert!(err.contains("`--name=\"x y\"`"), "{err}");
+    let err = sb.fails(&["new", "race", "--name", "xy", "--yes"]);
+    assert!(err.contains("`--name=xy`"), "{err}");
+}
+
 /// One case of every exit code `docs/cli.md` promises: 0 done, 1 an error
 /// with its sentence on standard error, 2 a command line fastf could not
 /// read, 130 interrupted. (`fastf agent`, the one command that passes a

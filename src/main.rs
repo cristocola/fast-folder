@@ -1313,7 +1313,12 @@ fn main() {
             }
         }
         pause_before_the_window_closes();
-        std::process::exit(1);
+        // 2 is "a command line fastf could not read" (`docs/cli.md`, *Exit
+        // codes*), whichever layer, clap or `classify_extra`, found it out.
+        let unreadable = e
+            .chain()
+            .any(|cause| cause.downcast_ref::<cli::extra::UsageError>().is_some());
+        std::process::exit(if unreadable { 2 } else { 1 });
     }
 
     pause_before_the_window_closes();

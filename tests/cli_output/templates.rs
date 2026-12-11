@@ -417,3 +417,44 @@ fn apply_renders_the_id_of_the_folder_it_is_applied_to() {
         "project {id}\n"
     );
 }
+
+/// A folder the manifest declares under `structure:` and the template's own
+/// `files/` tree also holds (the bundled `rust-project` has `src` and `tests`
+/// both ways) is one folder: listed once, counted once, in the plan an apply
+/// shows and in the summary under it.
+#[test]
+fn apply_lists_a_folder_once_when_structure_and_files_both_hold_it() {
+    let sb = Sandbox::new();
+    let tmpl = sb.install.join("templates").join("crate");
+    fs::create_dir_all(tmpl.join("files/src")).unwrap();
+    fs::write(
+        tmpl.join("template.yaml"),
+        "name: Crate\nslug: crate\nnaming_pattern: \"{id}\"\n\
+         id:\n  prefix: C\n  digits: 3\nvariables: []\n\
+         structure:\n  - name: src\n  - name: benches\n",
+    )
+    .unwrap();
+    fs::write(tmpl.join("files/src/lib.rs"), "// lib\n").unwrap();
+    let target = sb.tmp.path().join("crate-old");
+    fs::create_dir_all(&target).unwrap();
+    let target = target.display().to_string();
+
+    let planned = sb.ok(&["apply", "crate", &target, "--dry-run"]);
+    let listed = |what: &str, text: &str| {
+        text.lines()
+            .filter(|line| line.trim_end().ends_with(what))
+            .count()
+    };
+    // As the platform prints it: `crate-old\src` on Windows.
+    let src = format!("crate-old{}src", std::path::MAIN_SEPARATOR);
+    assert_eq!(listed(&src, &planned), 1, "{planned}");
+    assert!(planned.contains("Summary: 3 to create"), "{planned}");
+
+    sb.ok(&["apply", "crate", &target, "--yes"]);
+    let again = sb.ok(&["apply", "crate", &target, "--dry-run"]);
+    assert_eq!(listed(&src, &again), 1, "{again}");
+    assert!(
+        again.contains("0 to create") && again.contains("3 already present"),
+        "{again}"
+    );
+}

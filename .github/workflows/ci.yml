@@ -270,6 +270,24 @@ jobs:
           ! grep -qiE 'put [^ ]+ on your PATH' <<<"$second" \
             || fail "a second run must not tell anyone to fix PATH by hand"
 
+          # A release tag is v3.22.0; FASTF_VERSION=3.22.0 means the same one.
+          ver=$("$home/.local/bin/fastf" --version | cut -d' ' -f2)
+          home=$(mktemp -d)
+          install_into "$home" FASTF_INSTALL=user FASTF_VERSION="$ver" >/dev/null \
+            || fail "FASTF_VERSION without the v should find the release"
+
+          # zsh reads neither .profile nor .bashrc: with no .zshrc the line
+          # goes in .zshenv, which every zsh reads.
+          home=$(mktemp -d)
+          install_into "$home" FASTF_INSTALL=user SHELL=/usr/bin/zsh >/dev/null
+          grep -qxF "export PATH=\"$home/.local/bin:\$PATH\"" "$home/.zshenv" \
+            || fail "a zsh user with no .zshrc should get the PATH line in ~/.zshenv"
+
+          # A PREFIX nobody can write to is named before anything downloads.
+          home=$(mktemp -d)
+          if out=$(install_into "$home" PREFIX=/proc/fastf 2>&1); then fail "an unwritable PREFIX should stop the install"; fi
+          grep -qF "not a folder you can write to" <<<"$out" || fail "the unwritable PREFIX should be named: $out"
+
           # With nobody to ask, the default is ~/.local, whatever sudo allows.
           home=$(mktemp -d)
           install_into "$home" >/dev/null

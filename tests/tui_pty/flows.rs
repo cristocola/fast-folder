@@ -941,10 +941,25 @@ fn a_command_line_confirm_answers_a_bare_y() {
         .key("n") // "Open project folder?" — likewise
         .pause(900)
         .build();
-    let (out, code) = run_cli(&sb, &["new", "race"], script);
+    // A display is what makes "Open project folder?" a question worth asking.
+    let (out, code) = pty::run(
+        common::FASTF,
+        &["new", "race"],
+        &[
+            ("FASTF_INSTALL_DIR", sb.install.as_path()),
+            ("HOME", sb.tmp.path()),
+            ("DISPLAY", std::path::Path::new(":99")),
+        ],
+        &script,
+        DEADLINE,
+    );
     let text = pty::plain(&out);
 
     assert_eq!(code, 0, "the create should have finished:\n{text}");
+    assert!(
+        text.contains("Open project folder?"),
+        "with a display the folder is offered:\n{text}"
+    );
     let created = common::project_dirs(&sb.base);
     assert_eq!(created.len(), 1, "exactly one project:\n{text}");
     assert!(
@@ -954,6 +969,32 @@ fn a_command_line_confirm_answers_a_bare_y() {
             .to_string_lossy()
             .contains("Lullaby"),
         "the answer should be in the folder name:\n{text}"
+    );
+}
+
+/// With no display there is no file manager to open the folder in, so the
+/// create does not ask "Open project folder?" only to say it cannot.
+#[test]
+fn a_create_with_no_display_does_not_offer_to_open_the_folder() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+
+    let script = pty::Script::new()
+        .pause(500)
+        .key("Lullaby")
+        .enter()
+        .pause(900)
+        .key("y") // "Create this project?"
+        .pause(1500)
+        .build();
+    let (out, code) = run_cli(&sb, &["new", "race"], script);
+    let text = pty::plain(&out);
+
+    assert_eq!(code, 0, "the create should have finished:\n{text}");
+    assert_eq!(common::project_dirs(&sb.base).len(), 1, "{text}");
+    assert!(
+        !text.contains("Open project folder?") && !text.contains("could not open folder"),
+        "no question and no apology without a display:\n{text}"
     );
 }
 

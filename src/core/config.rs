@@ -448,6 +448,17 @@ impl Config {
         (!hat.is_empty()).then(|| hat.to_string())
     }
 
+    /// What a sentence calls the variable the editor comes from when the
+    /// `editor` key is empty: `$EDITOR` is shell syntax a Windows user does
+    /// not type, so there it is named in words.
+    pub fn editor_variable(windows: bool) -> &'static str {
+        if windows {
+            "the EDITOR variable"
+        } else {
+            "$EDITOR"
+        }
+    }
+
     /// The editor to start: the `editor` key, else `$EDITOR`, else a fallback.
     pub fn resolve_editor(&self) -> String {
         if !self.editor.is_empty() {

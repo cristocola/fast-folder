@@ -456,6 +456,22 @@ fn heading(label: &'static str) -> Row {
     }
 }
 
+/// The editor row's placeholder and hint: where an empty setting gets its
+/// editor. `$EDITOR` is shell syntax, so Windows says it in words.
+fn editor_row_words(windows: bool) -> (&'static str, &'static str) {
+    if windows {
+        (
+            "(the EDITOR variable)",
+            "the command a journal note opens in; empty uses the EDITOR variable",
+        )
+    } else {
+        (
+            "($EDITOR)",
+            "the command a journal note opens in; empty uses $EDITOR",
+        )
+    }
+}
+
 fn text(label: &'static str, key: &'static str, value: String, hint: &'static str) -> Row {
     Row {
         label,
@@ -526,8 +542,8 @@ fn project_basics(s: &Settings) -> Vec<Row> {
         text(
             "Editor",
             "editor",
-            or(&s.editor, "($EDITOR)"),
-            "the command a journal note opens in; empty uses $EDITOR",
+            or(&s.editor, editor_row_words(cfg!(windows)).0),
+            editor_row_words(cfg!(windows)).1,
         ),
         text(
             "Terminal",
@@ -906,6 +922,19 @@ mod tests {
             data_dir: "/home/user/.config/fastf".to_string(),
             ..Settings::default()
         }
+    }
+
+    /// `$EDITOR` is shell syntax a Windows user does not type there.
+    #[test]
+    fn the_editor_row_is_worded_for_the_platform() {
+        let (placeholder, hint) = editor_row_words(false);
+        assert!(placeholder.contains("$EDITOR") && hint.contains("$EDITOR"));
+        let (placeholder, hint) = editor_row_words(true);
+        assert!(
+            !placeholder.contains('$') && !hint.contains('$'),
+            "{placeholder} {hint}"
+        );
+        assert!(placeholder.contains("EDITOR") && hint.contains("EDITOR"));
     }
 
     #[test]

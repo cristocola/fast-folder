@@ -521,9 +521,9 @@ The single-project actions draw **over** the dashboard as dialogs. `Enter` or
 `a` opens the action menu, and a verb's own key (`A`, `r`, `D`, `M`, …) runs
 straight to its dialog — from the list, and from inside the menu, which lists
 every key beside its verb. A tag you pick where the library already knows some,
-or type where it does not: a name typed into the picker's filter that matches no
-tag, then Enter, adds that name, and the rules for a tag refuse it under the line
-if it breaks them. Remove-tags lists every tag on the project with a
+or type where it does not. A name typed into the picker's filter that matches no
+tag is added when you press Enter. A name the rules for a tag refuse stays on its
+line with the reason under it. Remove-tags lists every tag on the project with a
 space to mark each; delete names the folder and asks you to type the word
 `delete` — a typo keeps your text and says why it was refused; `y` or `n`
 answers a yes/no without Enter.

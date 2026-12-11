@@ -415,7 +415,7 @@ they work. A command with no key is in the command palette.
 - **Keep the query** — `Enter` — leave the search bar with what is typed still filtering the list (search bar)
 - **Clear, then leave** — `Esc` — the first Esc clears the query, the second leaves the bar (search bar)
 - **Search** — `/` — type a query: words match a name, id, template or tag; tag:x template=y created>date match exactly (project list, detail pane, desk, templates tab)
-- **Clear the search** — palette — show every project again (project list, detail pane, desk, templates tab)
+- **Clear the search** — palette — show every project again; Esc does it too, as one of its steps back (project list, detail pane, desk, templates tab)
 - **Sort: next order** — `s` — in turn: newest, oldest, name, id, template, base, size (project list, detail pane)
 - **Sort: pick an order** — `S` — pick the order from a list (project list, detail pane)
 - **Filter by this project's template** — `f` — show only projects made from the same template (project list, detail pane)

@@ -510,7 +510,7 @@ pub static COMMANDS: &[Command] = &[
     cmd!(
         ClearSearch,
         "Clear the search",
-        "show every project again",
+        "show every project again; Esc does it too, as one of its steps back",
         TABS,
         [],
         Search,

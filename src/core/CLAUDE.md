@@ -724,12 +724,18 @@ with every name written into it and a mode-555 folder would refuse its own
 files; the project folder keeps the target's defaults. It
 asks the target once whether it ignores case (`target_ignores_case`, a probe
 pair in staging) and, if so, reads the record for names that differ only in case
-(`case_clashes`) before copying. Making every file empty first and filling it
+(`case_clashes`) before copying. **Every kind of refusal is one message**
+(`Refusals`): the case pairs, the names a FAT or an exFAT volume cannot keep and
+a file FAT cannot hold (`refused_by_format`, from `util::fs_kind::format_of`, the
+mount's type on Linux and the volume's file system name on Windows;
+`fs:as-fat` and `fs:as-exfat` are the decision points), and what making the
+folders and links found (`make_names`, which is not asked about a name already
+said). **Each name is quoted**, since a space at the end is the fault. Making every file empty first and filling it
 in a second pass uploads each file twice on a cloud mount, the second write
 cancelling the first, and with rclone's `--vfs-cache-mode off` the second open
 is refused outright. A file name the
-target will not take is found when the file is reached (`name_refusal`),
-still before anything is published. **Each file is copied as it is when it is
+target will not take for a reason fastf has no rule for is found when the file
+is reached (`name_refusal`), still before anything is published. **Each file is copied as it is when it is
 reached**, and recorded as copied — its time from the handle it was read
 through, its size the bytes that arrived — and then **the copy is settled**
 (`transactions::settle_copy`): the original is walked again and compared

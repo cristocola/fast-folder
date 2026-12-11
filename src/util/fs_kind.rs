@@ -34,6 +34,51 @@ impl FsKind {
     }
 }
 
+/// A volume format whose limits on names and sizes fastf knows by heart: the
+/// formats of the sticks and cards people carry a project on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// FAT12, FAT16 and FAT32 alike: no file holds 4 GiB or more.
+    Fat,
+    /// exFAT: no size limit a project meets.
+    ExFat,
+}
+
+impl Format {
+    /// The most bytes one file may hold there, where the format has a limit:
+    /// 4 GiB minus one byte on FAT.
+    pub fn max_file_bytes(self) -> Option<u64> {
+        match self {
+            Format::Fat => Some(u64::from(u32::MAX)),
+            Format::ExFat => None,
+        }
+    }
+}
+
+/// The format `path` is on, when it is one of [`Format`]'s. Asked of the
+/// folder a copy is written into, and never remembered: a stick can be
+/// replaced by another at the same place.
+pub fn format_of(path: &Path) -> Option<Format> {
+    // A decision, like `fs:as-rclone`: the suites reach the rules of a stick
+    // on a disk that would take every name.
+    if crate::util::faults::is_armed("fs:as-fat") {
+        return Some(Format::Fat);
+    }
+    if crate::util::faults::is_armed("fs:as-exfat") {
+        return Some(Format::ExFat);
+    }
+    imp::format_of(path)
+}
+
+/// The format a mount's type name stands for (`vfat`, `exfat`, …).
+pub fn format_from_type_name(name: &str) -> Option<Format> {
+    match name {
+        "vfat" | "msdos" | "umsdos" => Some(Format::Fat),
+        "exfat" => Some(Format::ExFat),
+        _ => None,
+    }
+}
+
 /// The kind of filesystem `path` is on. Memoised by mount: bases are few, and
 /// a move asks about them several times.
 pub fn of(path: &Path) -> FsKind {
@@ -208,7 +253,7 @@ fn unescape(field: &str) -> String {
 
 #[cfg(target_os = "linux")]
 mod imp {
-    use super::FsKind;
+    use super::{Format, FsKind};
     use std::path::{Path, PathBuf};
 
     pub(super) fn mounts_inside(path: &Path) -> Option<Vec<PathBuf>> {
@@ -234,11 +279,17 @@ mod imp {
             None => FsKind::Unknown,
         }
     }
+
+    pub(super) fn format_of(path: &Path) -> Option<Format> {
+        let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+        let (_, kind) = super::mount_of(&mountinfo, path)?;
+        super::format_from_type_name(&kind)
+    }
 }
 
 #[cfg(windows)]
 mod imp {
-    use super::FsKind;
+    use super::{Format, FsKind};
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
 
@@ -290,6 +341,25 @@ mod imp {
                 Some(classify(&name, remote))
             })
             .unwrap_or(FsKind::Unknown)
+    }
+
+    /// The format of the volume `path` is on, from the name it gives its file
+    /// system (`FAT32`, `exFAT`), asked the way [`of`] asks.
+    pub(super) fn format_of(path: &Path) -> Option<Format> {
+        [volume_root(path), drive_root(path)]
+            .into_iter()
+            .flatten()
+            .find_map(|root| file_system_name(&root))
+            .and_then(|name| format_named(&name))
+    }
+
+    /// The format a volume's own name for its file system stands for.
+    pub(super) fn format_named(name: &str) -> Option<Format> {
+        match name.to_ascii_lowercase().as_str() {
+            "fat" | "fat32" => Some(Format::Fat),
+            "exfat" => Some(Format::ExFat),
+            _ => None,
+        }
     }
 
     /// WinFsp's FUSE layer names itself (`FUSE-rclone`, `FUSE-sshfs`).
@@ -364,8 +434,12 @@ mod imp {
 
 #[cfg(not(any(target_os = "linux", windows)))]
 mod imp {
-    use super::FsKind;
+    use super::{Format, FsKind};
     use std::path::{Path, PathBuf};
+
+    pub(super) fn format_of(_path: &Path) -> Option<Format> {
+        None
+    }
 
     pub(super) fn of(_path: &Path) -> FsKind {
         FsKind::Unknown
@@ -402,6 +476,42 @@ mod tests {
         assert_eq!(kind("/home/user/Projects"), Some(FsKind::Local));
         // A sibling whose name only starts the same is not inside the mount.
         assert_eq!(kind("/mnt/cloudy"), Some(FsKind::Local));
+    }
+
+    /// A stick's format is read from its mount's type; anything else, and a
+    /// FUSE mount whose real format is behind it, has none.
+    #[test]
+    fn a_mounts_type_names_the_format_of_a_stick() {
+        let mountinfo = "22 1 0:21 / / rw - btrfs /dev/x rw\n\
+             40 22 8:17 / /run/media/me/STICK rw - vfat /dev/sdb1 rw\n\
+             41 22 8:33 / /run/media/me/CARD rw - exfat /dev/sdc1 rw\n\
+             42 22 8:49 / /run/media/me/DRIVE rw - fuseblk /dev/sdd1 rw\n";
+        let format = |path: &str| {
+            mount_of(mountinfo, Path::new(path)).and_then(|(_, kind)| format_from_type_name(&kind))
+        };
+        assert_eq!(format("/run/media/me/STICK/base"), Some(Format::Fat));
+        assert_eq!(format("/run/media/me/CARD"), Some(Format::ExFat));
+        assert_eq!(format("/run/media/me/DRIVE"), None);
+        assert_eq!(format("/home/me"), None);
+        assert_eq!(format_from_type_name("msdos"), Some(Format::Fat));
+        assert_eq!(
+            Format::Fat.max_file_bytes(),
+            Some(4 * 1024 * 1024 * 1024 - 1)
+        );
+        assert_eq!(Format::ExFat.max_file_bytes(), None);
+    }
+
+    /// The decision points answer for any folder.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_decision_points_make_any_folder_a_stick() {
+        let here = Path::new("/");
+        crate::util::faults::with_thread_fault("fs:as-fat", || {
+            assert_eq!(format_of(here), Some(Format::Fat));
+        });
+        crate::util::faults::with_thread_fault("fs:as-exfat", || {
+            assert_eq!(format_of(here), Some(Format::ExFat));
+        });
     }
 
     /// Two mounts at one point: the later hides the earlier.

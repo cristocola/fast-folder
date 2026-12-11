@@ -822,3 +822,50 @@ fn a_quick_move_prints_every_step_it_took() {
     }
     assert_eq!(said.matches("✓ scanned").count(), 1, "each once:\n{said}");
 }
+
+/// A move record killed before its journal was finished holds nothing, and
+/// `reconcile` removes it by itself: `--list` files it with what fastf
+/// finishes, not under what needs you, and the report counts it as a leftover
+/// removed rather than as nothing.
+#[test]
+fn an_empty_move_record_is_listed_as_fastf_finishing_it() {
+    let sb = Sandbox::new();
+    let record = sb.base.join(".fastf-transactions/0123abcd-4567");
+    fs::create_dir_all(&record).unwrap();
+
+    let listed = sb.ok(&["reconcile", "--list"]);
+    assert!(
+        listed.contains("fastf finishes") && !listed.contains("needs you"),
+        "{listed}"
+    );
+    let report = sb.ok(&["reconcile"]);
+    assert!(
+        report.contains("1 leftover folder of moves and deletes removed"),
+        "{report}"
+    );
+    assert!(!record.exists(), "{report}");
+}
+
+/// A copy killed after it was written in place is removed by `reconcile`, and
+/// the report says so: it did not say "Nothing to reconcile" about a copy it
+/// had just discarded.
+#[test]
+fn reconcile_counts_the_interrupted_copy_it_removes() {
+    let sb = Sandbox::new();
+    let outside = sb.tmp.path().join("elsewhere");
+    fs::create_dir_all(&outside).unwrap();
+    project(&sb, &sb.base, 3);
+    let out = sb
+        .command()
+        .args(["copy-to", "ID0001", &outside.display().to_string(), "--yes"])
+        .env("FASTF_FAULT", "copy:after-staging:abort")
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{out:?}");
+
+    let report = sb.ok(&["reconcile"]);
+    assert!(
+        report.contains("rolled back") && !report.contains("Nothing to reconcile"),
+        "{report}"
+    );
+}

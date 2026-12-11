@@ -65,7 +65,7 @@ pub(crate) fn follow(id: &str) -> Result<Followed> {
             bail!("there is no job {id}");
         };
         if let Some(state) = &job.state {
-            printer.show(&state.progress);
+            printer.show(state.kind, &state.progress);
         }
         let ended = job
             .state

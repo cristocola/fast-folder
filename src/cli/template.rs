@@ -53,6 +53,7 @@ pub fn describe(t: &Template) -> Vec<String> {
     describe_globs(t, &mut lines);
     describe_todos(t, &mut lines);
     describe_tags(t, &mut lines);
+    describe_post_create(t, &mut lines);
     lines
 }
 
@@ -188,6 +189,34 @@ fn describe_tags(t: &Template, lines: &mut Vec<String>) {
                 .map(|slug| format!("  • {slug}/<value of {slug}>")),
         );
     }
+}
+
+/// The template's own `post_create` block, which a create runs **instead of**
+/// the one in `config.toml`: said by the manifest's keys, so it reads back as
+/// what to write there.
+fn describe_post_create(t: &Template, lines: &mut Vec<String>) {
+    let Some(post) = &t.post_create else {
+        return;
+    };
+    lines.push(String::new());
+    lines.push("Post-create (used instead of config.toml's):".to_string());
+    if post.is_empty() {
+        lines.push("  • nothing".to_string());
+        return;
+    }
+    let switches = [
+        (post.git_init, "git_init"),
+        (post.reveal, "reveal"),
+        (post.open_in_editor, "open_in_editor"),
+        (post.print_path, "print_path"),
+    ];
+    lines.extend(
+        switches
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, key)| format!("  • {key}")),
+    );
+    lines.extend(post.commands.iter().map(|c| format!("  • command: {c}")));
 }
 
 /// The files under `files/` that reach a project as bytes: everything the text

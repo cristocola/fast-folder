@@ -78,6 +78,21 @@ pub fn local_offset_seconds() -> i32 {
     chrono::Local::now().offset().local_minus_utc()
 }
 
+/// The zone a local time is read in, for a line that says so: `local time,
+/// UTC+02:00`, or `local time, UTC` at no offset.
+pub fn zone_label(offset_seconds: i32) -> String {
+    if offset_seconds == 0 {
+        return "local time, UTC".to_string();
+    }
+    let sign = if offset_seconds < 0 { '-' } else { '+' };
+    let minutes = offset_seconds.unsigned_abs() / 60;
+    format!(
+        "local time, UTC{sign}{:02}:{:02}",
+        minutes / 60,
+        minutes % 60
+    )
+}
+
 /// The local wall-clock time as `HH:MM:SS` — what a message log stamps a
 /// line with, for a person reading it back a minute later.
 pub fn now_hms() -> String {
@@ -109,7 +124,15 @@ pub fn local_date(format: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::now_iso8601;
+    use super::{now_iso8601, zone_label};
+
+    #[test]
+    fn a_zone_is_named_by_its_offset_from_utc() {
+        assert_eq!(zone_label(0), "local time, UTC");
+        assert_eq!(zone_label(3600), "local time, UTC+01:00");
+        assert_eq!(zone_label(19_800), "local time, UTC+05:30");
+        assert_eq!(zone_label(-12_600), "local time, UTC-03:30");
+    }
 
     #[test]
     fn the_stamp_is_fixed_width_utc_and_sorts_as_text() {

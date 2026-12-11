@@ -220,6 +220,11 @@ fn should_prompt_open(args: &NewArgs, tmpl: &Template, config: &Config) -> bool 
     if !tty::prompt_available() {
         return false;
     }
+    // Asked only where a file manager could open: over ssh with no display the
+    // answer could only be "cannot".
+    if !tty::has_display() {
+        return false;
+    }
     // If reveal will already run as a post-create action, don't double-open.
     !project::resolve_post_create(tmpl, config).reveal
 }

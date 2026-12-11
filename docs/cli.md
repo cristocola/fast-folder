@@ -608,8 +608,10 @@ fastf journal --base archive --json
 notes of all projects on one timeline.
 [docs/memory.md](memory.md#reading-across-projects) explains which questions
 each one answers. The journal lists the newest entries first. Each entry starts
-with the day and the time and then the project's ID. The note's first line
-follows on the same line, and its further lines go under it.
+with the day and the time and then the project's ID. The times are your local
+time, where `peek` and `show` print UTC, and the line under the list names
+the zone. The note's first line follows on the same line, and its further
+lines go under it.
 
 - `--template`, `--tag` and `--base` choose the projects as they do for
   `recent`. An unknown template or base is an error that lists the known ones.
@@ -1309,7 +1311,9 @@ fastf template from-folder ./delivery-kit client-kit --force     # replace an ex
 its builder, so there is one template editor rather than two that drift. See
 [templates.md](templates.md#the-builder) for what it holds.
 
-`from-folder` reproduces every text file up to 64 KB and skips binary and larger files unless `--bundle-assets` is given, which confirms the total size first — pass `--yes` to accept it without asking. `--dry-run` prints the same scan (folders, files, assets with sizes) and writes nothing. `--force` replaces an existing template's whole `files/` tree rather than merging into it.
+`template show` prints a template's variables, folder structure, files, tags, starter todos and `post_create` block, each when it has one.
+
+`from-folder` names its projects `{date}_{name}_{id}`, like every other default pattern. It reproduces every text file up to 64 KB and skips binary and larger files unless `--bundle-assets` is given, which confirms the total size first — pass `--yes` to accept it without asking. `--dry-run` prints the same scan (folders, files, assets with sizes) and writes nothing. `--force` replaces an existing template's whole `files/` tree rather than merging into it.
 
 Common noise directories are skipped without being mentioned: `.git`, `.DS_Store`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `dist`, `build`, `.next`, `.idea` and `.vscode`. `fastf template from-folder --help` prints the same list, read from the same place.
 

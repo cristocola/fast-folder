@@ -159,7 +159,7 @@ Force a full rescan of every base and rewrite its .fastf-index.json cache
 
 ### `fastf reconcile`
 
-Recover scoped v2 operations and report obsolete pre-v2 markers
+Finish what moves, copies, deletes and creates left
 
 - `--detach` — Start the reconcile and return at once; `fastf jobs` follows it
 - `--list` — List what is unfinished — what fastf finishes, what waits for a base, what needs you — and change nothing

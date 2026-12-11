@@ -519,9 +519,9 @@ pub fn apply(config: &mut Config, key: &str, value: &str) -> Result<String> {
                 config.post_create.print_path
             )
         }
-        other => bail!(
+        _ => bail!(
             "unknown config key '{}'. Valid keys: {}",
-            other,
+            key,
             KEYS.iter()
                 .map(|(key, _)| *key)
                 .collect::<Vec<_>>()

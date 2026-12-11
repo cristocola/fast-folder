@@ -9,6 +9,7 @@ use colored::Colorize;
 use std::io::{IsTerminal, Write};
 
 use crate::core::assets::{FinishedStep, JobPhase, Progress, count_text};
+use crate::core::jobs::JobKind;
 
 /// What the command line shows of a job's progress: a line of record for
 /// every step as it finishes, and a live line for the one under way — which
@@ -35,7 +36,7 @@ impl Printer {
         }
     }
 
-    pub(crate) fn show(&mut self, snapshot: &Progress) {
+    pub(crate) fn show(&mut self, kind: Option<JobKind>, snapshot: &Progress) {
         let item = (snapshot.item, snapshot.item_label.clone());
         if item != self.item {
             // A new item starts its steps over. A move that is one item
@@ -57,7 +58,7 @@ impl Printer {
         if snapshot.finished.len() > self.printed {
             self.clear();
             for step in &snapshot.finished[self.printed..] {
-                println!("  {} {}", "✓".green(), finished_line(step));
+                println!("  {} {}", "✓".green(), finished_line(kind, step));
             }
             self.printed = snapshot.finished.len();
         }
@@ -65,7 +66,7 @@ impl Printer {
             && !matches!(snapshot.phase, JobPhase::Starting | JobPhase::Done)
             && snapshot.status == crate::core::assets::JobStatus::Running
         {
-            draw(snapshot);
+            draw(kind, snapshot);
             self.drew = true;
         } else if !self.live {
             // No live line to put it on: a stall is a line of record, once.
@@ -99,13 +100,26 @@ fn clear_line(drew: bool) {
     }
 }
 
+/// What a step is called in this job. A delete removes the project's own
+/// folder, so "the old copy", which a move leaves behind, is not what it
+/// removes.
+fn phase_text(kind: Option<JobKind>, phase: JobPhase, past: bool) -> &'static str {
+    match (kind, phase, past) {
+        (Some(JobKind::Delete), JobPhase::Removing, true) => "removed the folder",
+        (Some(JobKind::Delete), JobPhase::Removing, false) => "removing the folder",
+        (_, _, true) => phase.past(),
+        (_, _, false) => phase.as_str(),
+    }
+}
+
 /// `scanned 1473 entries`.
-pub(crate) fn finished_line(step: &FinishedStep) -> String {
+pub(crate) fn finished_line(kind: Option<JobKind>, step: &FinishedStep) -> String {
     let count = count_text(step.phase, step.count, 0);
+    let said = phase_text(kind, step.phase, true);
     if count.is_empty() {
-        step.phase.past().to_string()
+        said.to_string()
     } else {
-        format!("{} {count}", step.phase.past())
+        format!("{said} {count}")
     }
 }
 
@@ -116,15 +130,15 @@ pub(crate) fn finished_line(step: &FinishedStep) -> String {
 /// wrapped rows and leaves ghosted characters behind when a redraw spans more
 /// than one — and never wider than `tui::rows::print_columns`, which keeps
 /// clear of the last column for the same console.
-pub(crate) fn draw(p: &Progress) {
-    let line = format!("  {}", live_line(p));
+pub(crate) fn draw(kind: Option<JobKind>, p: &Progress) {
+    let line = format!("  {}", live_line(kind, p));
     let clamped = crate::tui::view::fit(&line, crate::tui::rows::print_columns(), "…");
     print!("\r{clamped}\x1b[K");
     let _ = std::io::stdout().flush();
 }
 
 /// What the live line says, without its indent.
-pub(crate) fn live_line(p: &Progress) -> String {
+pub(crate) fn live_line(kind: Option<JobKind>, p: &Progress) -> String {
     let mut line = String::new();
     let item = p.item_text();
     if !item.is_empty() {
@@ -134,7 +148,7 @@ pub(crate) fn live_line(p: &Progress) -> String {
         }
         line.push_str(": ");
     }
-    line.push_str(p.phase.as_str());
+    line.push_str(phase_text(kind, p.phase, false));
     let count = p.count_text();
     if !count.is_empty() {
         line.push_str(&format!("  {count}"));
@@ -162,12 +176,15 @@ mod tests {
         p.phase = JobPhase::Removing;
         p.step_done = 312;
         p.step_total = 1473;
-        assert_eq!(live_line(&p), "removing the old copy  312 of 1473 entries");
+        assert_eq!(
+            live_line(Some(JobKind::Move), &p),
+            "removing the old copy  312 of 1473 entries"
+        );
         p.item = 1;
         p.items = 2;
         p.item_label = "Lullaby".to_string();
         assert_eq!(
-            live_line(&p),
+            live_line(Some(JobKind::Move), &p),
             "1 of 2 Lullaby: removing the old copy  312 of 1473 entries"
         );
     }
@@ -175,18 +192,50 @@ mod tests {
     #[test]
     fn a_finished_step_says_what_it_did() {
         assert_eq!(
-            finished_line(&FinishedStep {
-                phase: JobPhase::Scanning,
-                count: 1473
-            }),
+            finished_line(
+                Some(JobKind::Move),
+                &FinishedStep {
+                    phase: JobPhase::Scanning,
+                    count: 1473
+                }
+            ),
             "scanned 1473 entries"
         );
         assert_eq!(
-            finished_line(&FinishedStep {
-                phase: JobPhase::Publishing,
-                count: 1
-            }),
+            finished_line(
+                None,
+                &FinishedStep {
+                    phase: JobPhase::Publishing,
+                    count: 1
+                }
+            ),
             "published PROJECT_INFO.md"
+        );
+    }
+
+    /// A delete removes the folder itself: "the old copy" is what a move
+    /// leaves behind, and what a reconcile clears.
+    #[test]
+    fn a_delete_does_not_say_it_removed_an_old_copy() {
+        let step = FinishedStep {
+            phase: JobPhase::Removing,
+            count: 4,
+        };
+        assert_eq!(
+            finished_line(Some(JobKind::Delete), &step),
+            "removed the folder 4 entries"
+        );
+        assert_eq!(
+            finished_line(Some(JobKind::Move), &step),
+            "removed the old copy 4 entries"
+        );
+        let mut p = Progress::new(&[]);
+        p.phase = JobPhase::Removing;
+        p.step_done = 1;
+        p.step_total = 4;
+        assert_eq!(
+            live_line(Some(JobKind::Delete), &p),
+            "removing the folder  1 of 4 entries"
         );
     }
 }

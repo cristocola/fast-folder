@@ -458,3 +458,62 @@ fn apply_lists_a_folder_once_when_structure_and_files_both_hold_it() {
         "{again}"
     );
 }
+
+/// The pattern `from-folder` writes is the order every other default uses:
+/// the date, the name, then the ID.
+#[test]
+fn from_folder_names_projects_date_name_id() {
+    let sb = Sandbox::new();
+    let src = sb.tmp.path().join("src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("one.txt"), "one").unwrap();
+    sb.ok(&["template", "from-folder", &src.display().to_string(), "gen"]);
+
+    let manifest = fs::read_to_string(sb.install.join("templates/gen/template.yaml")).unwrap();
+    assert!(manifest.contains("{date}_{name}_{id}"), "{manifest}");
+}
+
+/// `template show` prints the `post_create` block a template carries, since a
+/// create runs it in place of the one in `config.toml`.
+#[test]
+fn template_show_prints_the_post_create_block() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+    let manifest = sb.install.join("templates/race/template.yaml");
+    let mut text = fs::read_to_string(&manifest).unwrap();
+    text.push_str("post_create:\n  git_init: true\n  commands:\n    - touch .gitkeep\n");
+    fs::write(&manifest, text).unwrap();
+
+    let shown = sb.ok(&["template", "show", "race"]);
+    assert!(
+        shown.contains("Post-create") && shown.contains("• git_init"),
+        "{shown}"
+    );
+    assert!(shown.contains("• command: touch .gitkeep"), "{shown}");
+    assert!(
+        !shown.contains("• reveal"),
+        "only what is switched on: {shown}"
+    );
+}
+
+/// A templates folder whose name is not a slug is refused by that name: the
+/// manifest's own `slug:` was fine, and the old message blamed neither.
+#[test]
+fn a_template_folder_that_is_not_a_slug_is_named_in_the_refusal() {
+    let sb = Sandbox::new();
+    sb.write_template("race");
+    let bad = sb.install.join("templates/bad name");
+    fs::create_dir_all(&bad).unwrap();
+    fs::copy(
+        sb.install.join("templates/race/template.yaml"),
+        bad.join("template.yaml"),
+    )
+    .unwrap();
+
+    let out = sb.run(&["template", "list"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("'bad name'") && stderr.contains("folder"),
+        "the refusal names the folder:\n{stderr}"
+    );
+}

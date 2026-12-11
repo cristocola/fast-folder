@@ -1203,6 +1203,43 @@ mod flows {
         snap("wizard_preview", render_to_string(&app, 100, 30));
     }
 
+    /// A destination wider than the box ends in `…` where it is cut, so the
+    /// reader knows the name goes on.
+    #[test]
+    fn wizard_preview_with_a_destination_wider_than_the_box() {
+        let mut app = fixture(12, 70, 24);
+        press(&mut app, Key::ch('n'));
+        land_template(&mut app, "general", &[("artist", "Artist", true)]);
+        press(&mut app, Key::plain(KeyCode::Tab));
+        typed(&mut app, "Aria");
+        press(&mut app, Key::plain(KeyCode::Enter));
+        let _ = update(
+            &mut app,
+            Msg::Previewed(Box::new(Preview::Create(Box::new(DryRunReport {
+                folder_name: "2026-09-03_Aria_ID0249".to_string(),
+                root_path: PathBuf::from(
+                    "/mnt/projects/clients/a_long_base_folder/2026-09-03_Aria_ID0249",
+                ),
+                structure: Vec::new(),
+                files: vec!["BRIEF.md".to_string()],
+                values: vec![ResolvedValue {
+                    slug: "artist".to_string(),
+                    value: "Aria".to_string(),
+                    transform: None,
+                }],
+                id: "ID0249".to_string(),
+                counter: (248, 249),
+                date: "2026-09-03".to_string(),
+                date_parts: ("2026".to_string(), "09".to_string(), "03".to_string()),
+                previews: Vec::new(),
+            })))),
+        );
+        snap(
+            "wizard_preview_long_destination",
+            render_to_string(&app, 70, 24),
+        );
+    }
+
     #[test]
     fn register_form() {
         let mut app = fixture(12, 100, 30);

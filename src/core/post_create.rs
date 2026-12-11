@@ -122,7 +122,7 @@ pub fn run(actions: &PostCreate, project_path: &Path, config: &Config) -> Vec<No
             .status()
         {
             Ok(s) if s.success() => notes.push(Note::Done("git init".to_string())),
-            Ok(s) => notes.push(Note::Warning(format!("git init exited with status {s}"))),
+            Ok(s) => notes.push(Note::Warning(format!("git init did not succeed ({s})"))),
             Err(e) => notes.push(Note::Warning(format!(
                 "could not run git: {e} (is git installed and on PATH?)"
             ))),
@@ -154,7 +154,7 @@ pub fn run(actions: &PostCreate, project_path: &Path, config: &Config) -> Vec<No
         match run_shell(&cmd, project_path) {
             Ok(status) if status.success() => notes.push(Note::Done(raw.clone())),
             Ok(status) => notes.push(Note::Warning(format!(
-                "command exited with status {status}: {raw}"
+                "command did not succeed ({status}): {raw}"
             ))),
             Err(e) => notes.push(Note::Warning(format!("command failed: {raw} ({e})"))),
         }
@@ -328,6 +328,27 @@ fn run_shell(cmd: &str, cwd: &Path) -> std::io::Result<std::process::ExitStatus>
 #[cfg(test)]
 mod tests {
     use super::{PROJECT_PATH_VAR, rewrite_path_token};
+
+    /// A command that fails says how once: the status already reads `exit
+    /// status: 3`, so a sentence that adds "exited with status" says it twice.
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_command_says_its_exit_status_once() {
+        let project = tempfile::tempdir().unwrap();
+        let actions = super::PostCreate {
+            commands: vec!["exit 3".to_string()],
+            ..Default::default()
+        };
+        let notes = super::run(
+            &actions,
+            project.path(),
+            &crate::core::config::Config::default(),
+        );
+        let [super::Note::Warning(said)] = notes.as_slice() else {
+            panic!("one warning expected: {notes:?}");
+        };
+        assert_eq!(said, "command did not succeed (exit status: 3): exit 3");
+    }
 
     /// What the token expands to on this platform, built from the same constant
     /// the code uses so a rename cannot make the test agree with itself.

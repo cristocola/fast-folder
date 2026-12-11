@@ -70,7 +70,16 @@ pub fn run(args: ShowArgs) -> Result<()> {
         println!("    {description}");
     }
     println!();
-    let field = |label: &str, value: String| println!("  {:<10} {value}", label.dimmed());
+    // One column for every row: as wide as the longest key, which a template
+    // variable (`client_type`) can make wider than the fixed labels.
+    let key_width = variables
+        .keys()
+        .map(|slug| slug.chars().count())
+        .fold(10, usize::max);
+    let field = |label: &str, value: String| {
+        let padding = " ".repeat(key_width.saturating_sub(label.chars().count()));
+        println!("  {}{padding} {value}", label.dimmed());
+    };
     field("template", project.template.clone());
     field("base", library::base_label(&project.base));
     field("created", project.created.clone());

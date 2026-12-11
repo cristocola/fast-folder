@@ -187,8 +187,11 @@ pub fn list(args: ListArgs) -> Result<()> {
     if args.show == ListShow::Open && shown.is_empty() {
         println!("  {}", "(everything is done)".dimmed());
     }
-    println!();
-    println!("  {}", format!("{done}/{} done", todos.len()).dimmed());
+    // `--open` is the open tasks and nothing else, no counts.
+    if args.show != ListShow::Open {
+        println!();
+        println!("  {}", format!("{done}/{} done", todos.len()).dimmed());
+    }
     Ok(())
 }
 

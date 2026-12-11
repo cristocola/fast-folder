@@ -68,6 +68,40 @@ fn the_journal_is_every_projects_notes_newest_first() {
     assert!(err.contains("--limit must be at least 1"), "{err}");
 }
 
+/// The journal's times are local, where `peek` and `show` print UTC: the page
+/// says which clock it is on, in the offset it reads them in, and `--json`
+/// keeps the stamp as written. Unix only: the zone is the `TZ` variable's.
+#[cfg(unix)]
+#[test]
+fn the_journal_says_which_clock_its_times_are_on() {
+    let sb = Sandbox::new();
+    sb.plant_project(&sb.base, "alpha", "ID0001");
+    plant_note(
+        &sb.base.join("alpha"),
+        "2026-10-01T10:00:00Z",
+        "alpha began",
+    );
+    let journal = |args: &[&str]| {
+        let out = sb
+            .command()
+            .args(args)
+            .env("TZ", "Asia/Kolkata")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+
+    let plain = journal(&["journal"]);
+    assert!(plain.contains("2026-10-01 15:30"), "local time: {plain}");
+    assert!(
+        plain.contains("1 note · times are local time, UTC+05:30"),
+        "the zone is named once, under the list: {plain}"
+    );
+    let json = journal(&["journal", "--json"]);
+    assert!(json.contains("2026-10-01T10:00:00Z"), "{json}");
+}
+
 /// `--since` is the note's date, not the project's: a new note on an old
 /// project is in this month's journal. `--grep` is a case-insensitive
 /// substring, which is how a `lesson:` is read again.

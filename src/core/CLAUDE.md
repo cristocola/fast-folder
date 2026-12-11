@@ -264,7 +264,12 @@ and register's root is an existing canonical path. Its ID is an `ID####` token i
 the folder name (`naming::parse_id_token`, the *only* place a folder name affects
 identity) or fresh from the floor; a recovered low ID never lowers the counter.
 Without `--template` it uses the `(registered)` stub. `PinfoConflict` (Abort /
-Skip / Overwrite) is what "already a project" means. `--recursive` covers every
+Skip / Overwrite) is what "already a project" means. **Neither surface registers
+over a project**: its `PROJECT_INFO.md` is its only record (notes, todos, tags,
+and its ID when the name holds none), so `fastf register` and the app refuse one
+before anything is asked, `--yes` included, and the engine is handed `Abort`;
+a bulk register is handed `Skip`. `Overwrite` stays for a caller that has
+removed the record on purpose. `--recursive` covers every
 metadata-less direct child; `--dry-run` writes nothing; `--apply` needs
 `--template`; `--rename` falls back to `cfg.register_naming_pattern`, which
 `config set` refuses without `{id}`, or same-named folders would rename onto each

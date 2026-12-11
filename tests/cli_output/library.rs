@@ -375,48 +375,67 @@ fn a_recursive_register_that_onboards_nothing_fails() {
     );
 }
 
-/// **A register that wrote nothing does not say it registered.** Without a
-/// terminal and without `--yes`, a folder that already is a project is left
-/// as it is; the command says that, and names what it did not do.
+/// **A folder that already is a project is never registered again.** Its
+/// `PROJECT_INFO.md` is the project's only record: its ID, tags, notes and
+/// todos. `fastf register` refuses it with or without `--yes`, before any
+/// question a template would ask, writes nothing, and names `fastf
+/// unregister` as the deliberate way to start over. A record fastf cannot
+/// read is refused too, and the way through is to move it aside by hand.
 #[test]
-fn a_register_that_left_the_folder_alone_says_so() {
+fn a_register_of_a_folder_that_is_a_project_is_refused() {
     let sb = Sandbox::new();
     let project = sb.plant_project(&sb.base, "2026-01-01_Alpha_ID0001", "ID0001");
     let file = project.join("PROJECT_INFO.md");
     let before = fs::read(&file).unwrap();
+    let path = project.display().to_string();
+    let attempts: [&[&str]; 4] = [
+        &[],
+        &["--yes"],
+        &["--template", "general"],
+        &[
+            "--template",
+            "general",
+            "--name=Alpha",
+            "--apply",
+            "--rename",
+            "--yes",
+        ],
+    ];
+    for extra in attempts {
+        let mut args = vec!["register", path.as_str()];
+        args.extend_from_slice(extra);
+        let out = sb.run(&args);
+        let warned = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{extra:?}: {out:?}");
+        assert!(
+            warned.contains("already a project") && warned.contains("fastf unregister"),
+            "{extra:?}: the refusal names the way to start over:\n{warned}"
+        );
+        assert_eq!(
+            fs::read(&file).unwrap(),
+            before,
+            "{extra:?}: nothing was written"
+        );
+        assert!(project.is_dir(), "{extra:?}: nothing was renamed");
+        assert_eq!(
+            fs::read_dir(&project).unwrap().count(),
+            1,
+            "{extra:?}: the template's folders were not made"
+        );
+    }
 
-    let out = sb.run(&[
-        "register",
-        &project.display().to_string(),
-        "--template",
-        "general",
-        "--name=Alpha",
-        "--apply",
-    ]);
-    let said = String::from_utf8_lossy(&out.stdout);
+    fs::write(&file, "not a record\n").unwrap();
+    let out = sb.run(&["register", path.as_str(), "--yes"]);
     let warned = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(fs::read(&file).unwrap(), before, "nothing was written");
-    assert!(project.is_dir(), "and nothing was renamed");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(
-        warned.contains("pass --yes"),
-        "the way through is named:\n{warned}"
+        warned.contains("cannot read") && warned.contains("by hand"),
+        "an unreadable record is refused too, and the way through named:\n{warned}"
     );
-    assert!(
-        !said.contains("Project registered"),
-        "nothing was registered, so it is not said:\n{said}"
-    );
-    assert!(
-        said.contains("nothing was written") && said.contains("ID0001"),
-        "what happened instead is said:\n{said}"
-    );
-    assert!(
-        said.contains("--apply"),
-        "and so is what was asked for and not done:\n{said}"
-    );
-    assert!(
-        fs::read_dir(&project).unwrap().count() == 1,
-        "the template's folders were not made"
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        b"not a record\n",
+        "and kept as it is"
     );
 }
 

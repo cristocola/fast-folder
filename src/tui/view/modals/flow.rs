@@ -168,7 +168,7 @@ fn preview_height(app: &App, flow: &Flow) -> u16 {
             report.structure.len() + report.files.len() + report.values.len() + 10
         }
         Preview::Apply(apply) => apply.rows.len() + 5,
-        Preview::Register(register) => 6 + usize::from(register.pinfo_exists) * 2,
+        Preview::Register(_) => 6,
         Preview::Recursive(recursive) => recursive.rows.len() + 5,
         Preview::FromFolder(scan) => {
             scan.structure.len() + scan.files.len() + scan.assets.len() + 8
@@ -359,16 +359,6 @@ fn register_preview_lines<'a>(
             "fill in",
             "the template's missing folders",
         ));
-    }
-    if register.pinfo_exists {
-        lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(
-            format!(
-                " {} PROJECT_INFO.md already exists — it will be overwritten",
-                g.warn
-            ),
-            theme.warn(),
-        )));
     }
 }
 

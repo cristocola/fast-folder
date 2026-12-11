@@ -814,6 +814,8 @@ fastf register ~/Projects --recursive                            # onboard every
 
 `--dry-run` belongs to `--recursive`, where there is a list of folders worth previewing; registering a single folder writes its `PROJECT_INFO.md` and nothing else. For the same reason `--recursive` does not accept `--rename`, `--apply`, `--created` or `--yes` — bulk onboarding never prompts and never renames, and a flag that cannot be honoured is refused rather than ignored.
 
+A folder that already holds a `PROJECT_INFO.md` is already a project, and `register` refuses it with or without `--yes`. That file is the project's only record of its notes, todos and tags. To start a project's record over on purpose, run `fastf unregister` on it first and then `register` again.
+
 The ID is recovered from an `ID####` token in the folder name when present (a folder named `..._ID0030` keeps ID 30). Otherwise a fresh ID is minted from the self-healing counter. The `created` timestamp defaults to the folder's filesystem creation time, falling back to mtime on filesystems without birth time.
 
 `--rename` renders the template's `naming_pattern` when a template is given, or `config.register_naming_pattern` (default `{date}_{name}_{id}`) without one. It confirms before moving anything on disk unless `--yes` is set.

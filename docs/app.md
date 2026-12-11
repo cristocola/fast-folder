@@ -377,8 +377,8 @@ variable, the ID with the counter move it implies and the full path; an apply
 shows every item it would create and every one already there; a register shows
 the ID (and whether it was recovered from an `ID####` in the folder name), the
 date (the folder's own, today, or one you type — `--created` on the command
-line), the rename it would perform, and a warning when a `PROJECT_INFO.md` is
-about to be overwritten. Enter commits. Esc goes back to the answers — all of
+line) and the rename it would perform. A folder that already is a project is
+refused where its path was typed. Enter commits. Esc goes back to the answers — all of
 them still there — and Esc again abandons the flow.
 
 Nothing is thrown away by a refusal. A folder that does not exist, a required

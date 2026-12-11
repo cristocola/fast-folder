@@ -16,7 +16,7 @@
 //! [`register_core`] is a compatibility adapter over `core::operations`. The
 //! CLI [`run`] is a thin
 //! shell that gathers the interactive confirmations
-//! (rename preview, PROJECT_INFO.md overwrite) and then delegates to
+//! (the rename preview) and then delegates to
 //! `register_core`, finally printing the success summary.
 
 use anyhow::{Context, Result, bail};
@@ -190,8 +190,7 @@ pub struct RegisterOutcome {
 /// The ID is **recovered from the folder name** (`ID####` token, any digit
 /// count) when present — the only place folder names still influence identity —
 /// otherwise minted fresh from the self-healed counter floor. On a
-/// `PinfoConflict::Abort` collision nothing is committed so callers can re-invoke
-/// after confirming an overwrite.
+/// `PinfoConflict::Abort` collision nothing is committed.
 pub fn register_core(opts: RegisterOptions) -> Result<RegisterOutcome> {
     let outcome = crate::core::operations::register(crate::core::operations::RegisterOptions {
         path: opts.path,
@@ -347,6 +346,7 @@ pub fn run(args: RegisterArgs) -> Result<()> {
             crate::util::paths::display_path(&args.path)
         )
     })?;
+    refuse_a_project(&canonical)?;
 
     let cfg = Config::load()?;
 
@@ -370,13 +370,10 @@ pub fn run(args: RegisterArgs) -> Result<()> {
 
     let rename = decide_rename(&args, &canonical, &tmpl, &collected_vars, &cfg)?;
 
-    let on_pinfo_conflict = pinfo_conflict_policy(&args, &canonical)?;
-
     if args.apply_structure {
         println!();
     }
 
-    let asked = (args.rename, args.apply_structure);
     let description = args.description;
     let outcome = register_core(RegisterOptions {
         path: args.path,
@@ -387,15 +384,10 @@ pub fn run(args: RegisterArgs) -> Result<()> {
         rename,
         use_today: args.use_today,
         created_override: args.created_override,
-        on_pinfo_conflict,
+        on_pinfo_conflict: PinfoConflict::Abort,
     })?;
 
-    if outcome.pinfo_written {
-        print_registered(&outcome.project);
-    } else {
-        print_left_alone(&outcome.project, asked);
-    }
-
+    print_registered(&outcome.project);
     Ok(())
 }
 
@@ -447,65 +439,29 @@ fn decide_rename(
     Ok(rename)
 }
 
-/// Decide PROJECT_INFO.md conflict policy.
-fn pinfo_conflict_policy(args: &RegisterArgs, canonical: &Path) -> Result<PinfoConflict> {
-    let pinfo_path = project_info::pinfo_path(canonical);
-    Ok(if pinfo_path.exists() {
-        if args.yes {
-            PinfoConflict::Overwrite
-        } else if tty::prompt_available() {
-            println!();
-            let overwrite = crate::tui::prompt::confirm(
-                &format!(
-                    "{} already exists — overwrite?",
-                    crate::util::paths::display_path(&pinfo_path)
-                ),
-                false,
-            )?
-            .unwrap_or(false);
-            if overwrite {
-                PinfoConflict::Overwrite
-            } else {
-                PinfoConflict::Skip
-            }
-        } else {
-            eprintln!(
-                "{} {} already exists; pass --yes to overwrite or remove the file first",
-                "warning:".yellow().bold(),
-                crate::util::paths::display_path(&pinfo_path)
-            );
-            PinfoConflict::Skip
-        }
-    } else {
-        PinfoConflict::Overwrite
-    })
-}
-
-/// The folder already is a project and was not to be overwritten: what it is,
-/// and what was asked for and not done.
-fn print_left_alone(project: &Project, (rename, apply): (bool, bool)) {
-    println!(
-        "\n{}  {}",
-        "–".dimmed(),
-        "Already a project — nothing was written".bold()
-    );
-    println!("  {} {}", "ID:".dimmed(), project.id);
-    println!(
-        "  {} {}",
-        "→".cyan().bold(),
-        crate::util::paths::display_path(&project.path)
-    );
-    let not_done: Vec<&str> = [(rename, "--rename"), (apply, "--apply")]
-        .into_iter()
-        .filter_map(|(asked, flag)| asked.then_some(flag))
-        .collect();
-    if !not_done.is_empty() {
-        println!(
-            "  {} {} {} not carried out",
-            "note:".dimmed(),
-            not_done.join(" and "),
-            crate::util::plural::of(not_done.len(), "was", "were")
-        );
+/// A folder that already holds a `PROJECT_INFO.md` is a project, and that file
+/// is its only record. Registering over it would replace the notes, the
+/// todos and the tags, and the ID too when the folder's name holds none, so
+/// it is refused before any question, with `--yes` as without, and the
+/// deliberate way to start over is named. The engine refuses it again at the
+/// write (`PinfoConflict::Abort`), for a file that appears in between.
+fn refuse_a_project(canonical: &Path) -> Result<()> {
+    let pinfo = project_info::pinfo_path(canonical);
+    // A path that is no folder is the engine's to refuse, by that name.
+    if !canonical.is_dir() || !crate::core::assets::entry_exists(&pinfo)? {
+        return Ok(());
+    }
+    let shown = crate::util::paths::display_path(canonical);
+    match project_info::read_metadata(canonical) {
+        Ok(Some(meta)) => bail!(
+            "{shown} is already a project ({id}), and nothing was written. To register it \
+             again on purpose, run `fastf unregister {id}` first",
+            id = meta.id
+        ),
+        _ => bail!(
+            "{shown} holds a PROJECT_INFO.md fastf cannot read, and nothing was written. To \
+             register the folder again, move that file aside by hand first"
+        ),
     }
 }
 

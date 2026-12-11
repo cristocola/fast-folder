@@ -289,7 +289,8 @@ fn existing_registration(
     if pinfo_exists {
         match conflict {
             PinfoConflict::Abort => bail!(
-                "{} already exists — this folder is already a project (confirm overwrite to re-register)",
+                "{} already exists — this folder is already a project; `fastf unregister` it \
+                 first to register it again",
                 crate::util::paths::display_path(&pinfo)
             ),
             PinfoConflict::Skip => {

@@ -99,12 +99,13 @@ pub(super) fn run_action(action: Action, g: &crate::tui::theme::Glyphs) -> Resul
         Action::TemplateFromFolder(request) => template_from_folder(&request),
         Action::SetConfig { key, value } => set_config(key, value),
         Action::InitBaseDir(raw) => {
-            let resolved = crate::core::config::init_base_dir(&raw)?;
-            Ok(ActionOutcome::new(
-                ListChange::Reload,
-                format!("Projects base set to {}", display_path(&resolved)),
-            )
-            .session(format!("base set to {}", display_path(&resolved))))
+            let chosen = crate::core::config::init_base_dir(&raw)?;
+            let mut said = format!("Projects base set to {}", display_path(&chosen.path));
+            if let Some(kept) = &chosen.kept {
+                said = format!("{said}. {}", crate::cli::config::kept_sentence(kept));
+            }
+            Ok(ActionOutcome::new(ListChange::Reload, said)
+                .session(format!("base set to {}", display_path(&chosen.path))))
         }
         Action::RaiseCounter(value) => {
             let outcome = crate::core::operations::set_counter(value)?;

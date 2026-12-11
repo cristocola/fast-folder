@@ -142,6 +142,7 @@ impl App {
                 self.modals.pop();
                 if skipped {
                     self.info(validators::ONBOARDING_SKIPPED);
+                    return self.scan_after_onboarding();
                 }
                 Vec::new()
             }

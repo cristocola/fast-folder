@@ -466,3 +466,36 @@ fn f2_opens_a_value_and_leaves_a_toggle_to_enter() {
     );
     assert!(state(&app).editing.is_none());
 }
+
+/// **The first scan waits for the first-run answer.** While the question is
+/// up no base is set, and a scan would read the home folder and write its
+/// index there. Answered, the reload scans the chosen base; skipped, the
+/// scan runs then, on the home folder that stays the base until one is set.
+#[test]
+fn the_first_scan_waits_for_the_first_run_question() {
+    let mut app = App::new(Entry::Menu, Theme::mono(), (120, 40));
+    app.request_onboarding("/home/user/Projects".to_string());
+    let effects = app.start();
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Discover { .. })),
+        "no scan behind the question: {effects:?}"
+    );
+
+    let skipped = press(&mut app, Key::plain(KeyCode::Esc));
+    assert!(app.modals.is_empty());
+    assert!(
+        skipped.iter().any(|e| matches!(e, Effect::Discover { .. })),
+        "a skip scans: {skipped:?}"
+    );
+
+    // Enter on an empty line skips the same way.
+    let mut app = App::new(Entry::Menu, Theme::mono(), (120, 40));
+    app.request_onboarding(String::new());
+    app.start();
+    let emptied = press(&mut app, Key::plain(KeyCode::Enter));
+    assert!(app.modals.is_empty());
+    assert!(
+        emptied.iter().any(|e| matches!(e, Effect::Discover { .. })),
+        "{emptied:?}"
+    );
+}

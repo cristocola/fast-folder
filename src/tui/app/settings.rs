@@ -865,6 +865,16 @@ impl App {
         Vec::new()
     }
 
+    /// The first scan, held while the first-run question was up
+    /// (`App::start`), once it is skipped: the home folder is the base until
+    /// one is chosen.
+    pub(super) fn scan_after_onboarding(&mut self) -> Vec<Effect> {
+        if self.library.loaded || self.asking_where_projects_live() {
+            return Vec::new();
+        }
+        vec![self.discover()]
+    }
+
     /// Enter on the first-run question.
     pub(super) fn submit_onboarding(&mut self) -> Vec<Effect> {
         let Some(Modal::Onboarding(state)) = self.modals.top_mut() else {
@@ -874,7 +884,7 @@ impl App {
         if answer.is_empty() {
             self.modals.pop();
             self.info(validators::ONBOARDING_SKIPPED);
-            return Vec::new();
+            return self.scan_after_onboarding();
         }
         // The dialog stays up until the folder exists: a path that cannot be
         // created is refused here, with the text still on the line, rather

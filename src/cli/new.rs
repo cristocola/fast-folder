@@ -145,6 +145,7 @@ pub fn run(mut args: NewArgs) -> Result<()> {
     let tmpl = created.template;
     let config = created.config;
     render::print_success(&plan, &tmpl);
+    say_where_it_went(&config);
 
     if !args.no_post {
         let root = crate::util::paths::canonical(&plan.root_path)
@@ -169,6 +170,22 @@ pub fn run(mut args: NewArgs) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// A create made before any base was set lands in the home folder
+/// (`Config::resolve_base_dir`), and nothing else on the screen says so. The
+/// first base chosen afterwards keeps the home folder listed
+/// (`config::choose_base_dir`), which the note says too.
+fn say_where_it_went(config: &Config) {
+    if !config.base_dir.is_empty() {
+        return;
+    }
+    eprintln!(
+        "{} no base is set yet, so this project was made in your home folder.\n  \
+         Choose one with `fastf config set base-dir <folder>` or by opening `fastf`; \
+         your home folder then stays in the list of bases while it holds projects.",
+        "note:".cyan().bold()
+    );
 }
 
 fn should_prompt_open(args: &NewArgs, tmpl: &Template, config: &Config) -> bool {

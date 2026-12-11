@@ -599,10 +599,21 @@ impl App {
             let template_reads = self.refresh_templates();
             effects.extend(template_reads);
             effects.extend(self.after_rows_changed());
-        } else {
+        } else if !self.asking_where_projects_live() {
+            // While the first-run question is up there is no base yet, and a
+            // scan would read the home folder and write its index there
+            // before the answer is given. Answered, the reload scans the
+            // base; skipped, `scan_after_onboarding` scans the home folder.
             effects.push(self.discover());
         }
         effects
+    }
+
+    /// The first-run question is on screen.
+    pub(crate) fn asking_where_projects_live(&self) -> bool {
+        self.modals
+            .iter()
+            .any(|modal| matches!(modal, Modal::Onboarding(_)))
     }
 }
 

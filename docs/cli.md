@@ -2,7 +2,7 @@
 
 Every action in the guided app has a command, and this page is the command surface. The app itself is in [app.md](app.md), the settings, environment variables and ID counter in [config.md](config.md), template authoring in [templates.md](templates.md) and the project model in [projects.md](projects.md).
 
-On the very first launch fastf asks where your projects should live and suggests `~/Projects` (`C:\Users\<you>\Projects` on Windows). The folder is created for you, and you can add more bases later under Settings > Library bases. Until a base is set, an unconfigured fastf falls back to your home directory.
+On the very first launch fastf asks where your projects should live and suggests `~/Projects` (`C:\Users\<you>\Projects` on Windows). The folder is created for you, and you can add more bases later under Settings > Library bases. Until a base is set, an unconfigured fastf falls back to your home directory, and a project made there says so. The first base you choose then keeps your home directory in `bases` while it holds projects, so they stay in the list.
 
 ## Command overview
 

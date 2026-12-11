@@ -518,11 +518,26 @@ pub fn apply(config: &mut Config, key: &str, value: &str) -> Result<String> {
 /// scatter projects wherever the command ran.
 fn set_base_dir(config: &mut Config, value: &str) -> Result<String> {
     let resolved = crate::core::config::resolve_base_dir_input(value)?;
-    config.base_dir = crate::util::paths::storable(&resolved, "the base directory")?;
-    Ok(format!(
+    let chosen = crate::core::config::choose_base_dir(config, &resolved)?;
+    let mut said = format!(
         "Set base_dir = {}",
-        crate::util::paths::display_path(&resolved)
-    ))
+        crate::util::paths::display_path(&chosen.path)
+    );
+    if let Some(kept) = &chosen.kept {
+        said.push('\n');
+        said.push_str(&kept_sentence(kept));
+    }
+    Ok(said)
+}
+
+/// What a first base says when it kept the home folder listed.
+pub fn kept_sentence(kept: &crate::core::config::KeptFallback) -> String {
+    format!(
+        "Kept {} in bases: it holds {} project{}, made before a base was set.",
+        crate::util::paths::display_path(&kept.path),
+        kept.projects,
+        crate::util::plural::s(kept.projects)
+    )
 }
 
 /// The hat is an owner's name, by the owner's rule; empty takes it off.

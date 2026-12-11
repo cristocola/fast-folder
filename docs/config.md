@@ -131,6 +131,10 @@ base directory is created if it is missing. The extra bases are not: an
 unmounted drive is an empty mount point, and creating a folder there would
 plant an empty base over the drive it stands for.
 
+Until a base is set, projects are made in your home directory. When the first
+`base-dir` is set and the home directory already holds projects, it joins
+`bases` and fastf says so. Take it out of `bases` once those projects have moved.
+
 Keys in `config.toml` that fastf does not recognise are read past, never
 refused, so a setting a newer fastf wrote does not stop an older one — but they
 are not kept: the next change this fastf writes leaves them out. Three retired keys — `show-banner`,

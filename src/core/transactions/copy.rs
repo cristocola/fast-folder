@@ -118,7 +118,7 @@ fn copy_file(
     }
     let mut writer = options.open(&destination_path).map_err(|error| {
         anyhow::anyhow!(
-            "{} cannot be made where the project is going: {}",
+            "'{}' cannot be made where the project is going: {}",
             crate::util::paths::display_path(&entry.path),
             name_refusal(&error)
         )

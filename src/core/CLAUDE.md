@@ -730,7 +730,8 @@ a file FAT cannot hold (`refused_by_format`, from `util::fs_kind::format_of`, th
 mount's type on Linux and the volume's file system name on Windows;
 `fs:as-fat` and `fs:as-exfat` are the decision points), and what making the
 folders and links found (`make_names`, which is not asked about a name already
-said). **Each name is quoted**, since a space at the end is the fault. Making every file empty first and filling it
+said). **Each name is quoted**, since a space at the end is the fault. The dot and
+the space at the end are refused on Linux only: Windows keeps both on a stick. Making every file empty first and filling it
 in a second pass uploads each file twice on a cloud mount, the second write
 cancelling the first, and with rclone's `--vfs-cache-mode off` the second open
 is refused outright. A file name the

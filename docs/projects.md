@@ -313,9 +313,9 @@ otherwise stop it at the end, and names every problem it finds at once:
   - a drive that ignores case is asked so, and the project's names are
     checked against each other;
   - on a FAT or an exFAT drive, the names it cannot keep are found in the
-    record. It refuses the characters Windows refuses in a name. It drops a
-    dot at the end, so the name would land as another one. A FAT drive also
-    refuses a space at the end;
+    record. It refuses the characters Windows refuses in a name. Under Linux
+    it also drops a dot at the end, so the name would land as another one, and
+    a FAT drive does not keep a space at the end;
   - on a FAT drive, a file of 4 GB or more, since FAT holds no more than 4 GB
     less one byte in a file;
   - every folder and link is made before any content is copied, so a drive

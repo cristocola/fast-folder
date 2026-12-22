@@ -790,10 +790,10 @@ fn recorded(path: &str, kind: ManifestKind, bytes: u64) -> ManifestEntry {
 }
 
 /// **A FAT or an exFAT volume's rules are asked of the record**, not found one
-/// run at a time: a character it refuses, a dot at the end (which both drop),
-/// on FAT a space at the end (which it refuses), and on FAT a file of 4 GiB
-/// or more. A folder's refusal covers what is in it, a link is
-/// the filesystem's own to answer, and a device name is not a FAT rule.
+/// run at a time: a character it refuses, on Linux a dot at the end (which
+/// both drop) and on FAT a space there, and on FAT a file of 4 GiB or more. A
+/// folder's refusal covers what is in it, a link is the filesystem's own to
+/// answer, and a device name is not a FAT rule.
 #[test]
 fn a_fat_volumes_rules_are_asked_of_the_record() {
     use crate::util::fs_kind::Format;
@@ -823,15 +823,15 @@ fn a_fat_volumes_rules_are_asked_of_the_record() {
         .iter()
         .map(|(path, _)| path.to_str().unwrap())
         .collect();
+    // Windows keeps a dot and a space at the end of a name on a stick.
+    let ends = |names: &[&'static str]| match cfg!(windows) {
+        true => Vec::new(),
+        false => names.to_vec(),
+    };
+    let expected = |names: &[&'static str]| [&[forbidden, "what?.txt"], &ends(names)[..]].concat();
     assert_eq!(
         named,
-        [
-            forbidden,
-            "what?.txt",
-            "notes.",
-            "trailing space ",
-            "Final cut."
-        ],
+        expected(&["notes.", "trailing space ", "Final cut."]),
         "every name at once; none inside a refused folder, no link, no device name"
     );
     let why = |name: &str| {
@@ -844,12 +844,14 @@ fn a_fat_volumes_rules_are_asked_of_the_record() {
     let char_said = if cfg!(windows) { "'|'" } else { "':'" };
     assert!(why(forbidden).contains(char_said), "{}", why(forbidden));
     assert!(why("what?.txt").contains("'?'"), "{}", why("what?.txt"));
-    assert!(why("notes.").contains("drops a dot"), "{}", why("notes."));
-    assert!(
-        why("trailing space ").contains("space"),
-        "{}",
-        why("trailing space ")
-    );
+    if !cfg!(windows) {
+        assert!(why("notes.").contains("drops a dot"), "{}", why("notes."));
+        assert!(
+            why("trailing space ").contains("space"),
+            "{}",
+            why("trailing space ")
+        );
+    }
     assert_eq!(
         too_big,
         vec![(PathBuf::from("bigger.mov"), u64::from(u32::MAX) + 1)],
@@ -864,7 +866,7 @@ fn a_fat_volumes_rules_are_asked_of_the_record() {
         .collect();
     assert_eq!(
         exfat_named,
-        [forbidden, "what?.txt", "notes.", "Final cut."],
+        expected(&["notes.", "Final cut."]),
         "exFAT refuses the same names, but keeps a space at the end"
     );
     assert!(exfat.too_big.is_empty(), "and holds the big file");

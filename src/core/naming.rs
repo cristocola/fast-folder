@@ -357,10 +357,11 @@ pub fn windows_refuses(name: &str) -> Option<String> {
 
 /// Why a FAT or an exFAT volume cannot keep `name` as it is, in words, or
 /// `None` when it can. Both refuse what Windows refuses in a name's
-/// characters (`illegal_on_windows`) and drop a dot at the end. FAT also
-/// refuses a space at the end, which exFAT's Linux driver keeps. A device name
-/// is not asked, since only Windows reserves one. `name` is one component,
-/// never a path.
+/// characters (`illegal_on_windows`). The end of a name is the driver's
+/// doing: Linux drops a dot there on both and a space on FAT, while Windows
+/// keeps both, written by the exact path fastf uses (tried on a real stick).
+/// A device name is not asked, since only Windows reserves one. `name` is one
+/// component, never a path.
 pub fn fat_refuses(name: &str, format: Format) -> Option<String> {
     if let Some(c) = name.chars().find(|&c| illegal_on_windows(c)) {
         return Some(if (c as u32) < 0x20 {
@@ -370,6 +371,7 @@ pub fn fat_refuses(name: &str, format: Format) -> Option<String> {
         });
     }
     match name.chars().last() {
+        _ if cfg!(windows) => None,
         Some('.') => Some(
             "the filesystem there drops a dot at the end of a name, so it would land as \
              another name"
@@ -651,9 +653,10 @@ mod tests {
         assert!(windows_refuses("notes.").unwrap().contains("ends in a dot"));
     }
 
-    /// A FAT or exFAT volume refuses the characters Windows does and drops a
-    /// dot at the end; FAT alone refuses a space at the end. A device name is
-    /// Windows's alone, and whatever `sanitize_name` leaves is never refused.
+    /// A FAT or exFAT volume refuses the characters Windows does. Under Linux
+    /// both drop a dot at the end and FAT a space, which Windows keeps. A
+    /// device name is Windows's alone, and whatever `sanitize_name` leaves is
+    /// never refused.
     #[test]
     fn fat_refuses_what_a_stick_cannot_keep() {
         for format in [Format::Fat, Format::ExFat] {
@@ -664,10 +667,9 @@ mod tests {
                     .unwrap()
                     .contains("control")
             );
-            assert!(
-                fat_refuses("notes.", format)
-                    .unwrap()
-                    .contains("drops a dot")
+            assert_eq!(
+                fat_refuses("notes.", format).is_some_and(|why| why.contains("drops a dot")),
+                !cfg!(windows)
             );
             for kept in [
                 "aux.md",
@@ -688,10 +690,9 @@ mod tests {
                 );
             }
         }
-        assert!(
-            fat_refuses("notes ", Format::Fat)
-                .unwrap()
-                .contains("space")
+        assert_eq!(
+            fat_refuses("notes ", Format::Fat).is_some_and(|why| why.contains("space")),
+            !cfg!(windows)
         );
         assert_eq!(fat_refuses("notes ", Format::ExFat), None);
     }

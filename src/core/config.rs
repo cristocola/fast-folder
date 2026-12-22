@@ -667,8 +667,12 @@ pub fn expand_base_path(raw: &str) -> Result<std::path::PathBuf> {
 /// drive it stands for — an absent base is meant to be skipped, not conjured.
 pub fn resolve_base_dir_input(raw: &str) -> Result<std::path::PathBuf> {
     let expanded = expand_base_path(raw)?;
-    fs::create_dir_all(&expanded)
-        .with_context(|| format!("creating {}", crate::util::paths::display_path(&expanded)))?;
+    // A drive that is away may still be set, and nothing is made at its empty
+    // mount point.
+    if paths::drive_away(&expanded).is_none() {
+        fs::create_dir_all(&expanded)
+            .with_context(|| format!("creating {}", paths::display_path(&expanded)))?;
+    }
     // Stored canonical, rendered readable at the display sites. Keeping the
     // verbatim form is what preserves long-path support when this base is later
     // used for filesystem work.

@@ -385,6 +385,12 @@ pub const ALL_FAULT_POINTS: &[&str] = &[
     // a stick refuses on a disk that would take them.
     "fs:as-fat",
     "fs:as-exfat",
+    // A decision: a folder holding `.fastf-test-away` reads as the empty
+    // mount point of a drive that is not there (`util::fs_kind::away`).
+    "fs:drive-away",
+    // A decision: a folder holding `.fastf-test-gone` reads as the mount point
+    // of a stick that was pulled (`util::fs_kind::device_gone`).
+    "fs:device-gone",
     // Every `util::paths::presence` look, failed the way a mount fails
     // (`presence:lstat:eio`): a path that does not answer.
     "presence:lstat",

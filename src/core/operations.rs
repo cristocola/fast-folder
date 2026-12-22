@@ -112,6 +112,7 @@ pub fn preview_apply(
     let config = Config::load()?;
     let template = template::find_by_slug(template_slug)?;
     crate::util::paths::require_answer(target)?;
+    crate::util::paths::require_drive(target)?;
     crate::util::paths::require_real_directory(target, "apply target")?;
     let actions = project::apply_plan(&template, target, variables, &config.date_format)?;
     Ok(ApplyOutcome { actions })
@@ -126,6 +127,7 @@ pub fn apply(
     let config = Config::load()?;
     let template = template::find_by_slug(template_slug)?;
     crate::util::paths::require_answer(target)?;
+    crate::util::paths::require_drive(target)?;
     crate::util::paths::require_real_directory(target, "apply target")?;
     // The authoritative occupancy plan is computed only after the lock is held.
     let actions = project::apply_plan(&template, target, variables, &config.date_format)?;
@@ -275,6 +277,7 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
 /// The folder a register is about, canonical: a real directory, not a link.
 fn registration_target(path: &Path) -> Result<PathBuf> {
     crate::util::paths::require_answer(path)?;
+    crate::util::paths::require_drive(path)?;
     let original_metadata = fs::symlink_metadata(path).with_context(|| {
         format!(
             "path does not exist or is not accessible: {}",

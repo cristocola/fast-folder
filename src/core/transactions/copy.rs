@@ -117,11 +117,20 @@ fn copy_file(
         options.custom_flags(libc::O_NOFOLLOW);
     }
     let mut writer = options.open(&destination_path).map_err(|error| {
-        anyhow::anyhow!(
+        let refusal = format!(
             "'{}' cannot be made where the project is going: {}",
             crate::util::paths::display_path(&entry.path),
             name_refusal(&error)
-        )
+        );
+        // A mount that dropped keeps its error, which is what the retry and
+        // the pause read; a name the target will not take is only the words.
+        if crate::util::fs_retry::classify(&error)
+            == crate::util::fs_retry::ErrorClass::NotConnected
+        {
+            anyhow::Error::new(error).context(refusal)
+        } else {
+            anyhow::anyhow!(refusal)
+        }
     })?;
     // Small files are most files: a buffer the size of the file, up to the
     // usual megabyte.

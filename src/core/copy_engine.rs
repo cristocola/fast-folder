@@ -94,6 +94,10 @@ pub const COPY_STEPS: &[JobPhase] = &[
 /// Returns the canonical destination *folder* — `destination/<the project's
 /// folder name>` — which is what gets published.
 pub fn resolve_destination(cfg: &Config, project: &Project, destination: &Path) -> Result<PathBuf> {
+    // Before it is looked up: a folder on a drive that is away usually does
+    // not exist, and "no such folder" would not say why.
+    crate::util::paths::require_answer(destination)?;
+    crate::util::paths::require_drive(destination)?;
     let root = crate::util::paths::canonical_in_time(destination).with_context(|| {
         format!(
             "resolving the copy destination {}",
@@ -292,6 +296,13 @@ fn copy_unlocked(
     // removed, and a copy removes no source. An unpublished copy goes with it
     // (`MoveTransaction::remove`); a published one is at `Copying` in the
     // record but holds its `PROJECT_INFO.md`, which `remove` sees.
+    let staged =
+        staged.map_err(
+            |error| match crate::util::paths::drive_went_away(&project.path, &root) {
+                Some(why) if !cancel.load(Ordering::Relaxed) => error.context(why),
+                _ => error,
+            },
+        );
     ticker.phase(JobPhase::Clearing, 0);
     let removal = transaction.remove();
     let (copied, links, link_notes) = staged?;

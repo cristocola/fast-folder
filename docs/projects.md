@@ -553,12 +553,12 @@ twice is still the same highest ID.
 fastf reconcile
 ```
 
-Version-2 journals authorize only paths fastf can derive and validate. For
+A journal authorizes only paths fastf can derive and validate. For
 deferred creates, the journal stores a template slug and source/destination
 paths relative to the template and new project. Reconciliation resumes missing
 deferred files only when identity, type, and byte-length checks pass, then clears
 the project's provisioning flag before removing the journal. A provisioning
-flag without a usable v2 journal is reported for manual inspection.
+flag without a usable journal is reported for manual inspection.
 
 **A move, a copy, a delete and a reconcile each run in a process of their own**
 — a *job* — started by the app or the command line and followed by it, but
@@ -579,10 +579,9 @@ Cross-filesystem moves use a private transaction beneath the target base:
   `PROJECT_INFO.md` is fastf's own unfinished copy, and goes with the record;
   one that already holds the project's `PROJECT_INFO.md` was published the
   instant before the crash, and the move is finished from there.
-- Records that fastf 3.12.0 wrote staged under the transaction and renamed the
-  copy into place. Reconcile finishes those the old way, and any file a cloud
-  mount uploaded into that old staging folder after the rename is moved into
-  place, never deleted.
+- A record from an older fastf that staged the copy inside the transaction
+  folder is finished too. Any file left in that folder is moved into place and
+  never deleted.
 - `CleanupPending`: the original is still at its path. Reconcile checks that
   it and the moved copy are both still this project, sets it aside, and merges
   it away as above.
@@ -593,21 +592,21 @@ Cross-filesystem moves use a private transaction beneath the target base:
   has since gone, the old copy may be the only one left, and reconcile says
   where it is and how to rename it back.
 
-A move left half-finished by fastf 3.11 or older may have deleted part of its
-original already, since those versions removed it in place. Reconcile finishes
-it when everything left is exactly what the move recorded, and otherwise lists
-what differs. A move another machine began is reported, never acted on: the
-source path it names means something else here. That includes a move fastf
-began under Windows on a drive Linux mounts too, and the other way round.
+A move that an older fastf left half done may have deleted part of its
+original already. Reconcile finishes it when what is left is exactly what the
+move recorded, and otherwise lists what differs. A move another machine began
+is reported, never acted on: the source path it names means something else
+here. That includes a move fastf began under Windows on a drive Linux mounts
+too, and the other way round.
 
 Hidden folders fastf leaves beside the projects are handled too. A set-aside
-original with no record left — fastf 3.13 could leave one — is
-finished by content: one holding nothing but empty folders is removed, and
-otherwise everything in it that the project it held (found by its ID) holds the
-same, byte for byte, is removed and the rest kept and named; when fastf cannot
-find that project it keeps all of it and says it may be the only copy. A
-deleted project's `.fastf-deleted-*` folder is removed (you confirmed the
-delete), and so is a move's `.fastf-probe-*` folder.
+original with no record left is finished by content: one holding nothing but
+empty folders is removed, and otherwise everything in it that the project it
+held (found by its ID) holds the same, byte for byte, is removed and the rest
+kept and named; when fastf cannot find that project it keeps all of it and
+says it may be the only copy. A deleted project's `.fastf-deleted-*` folder is
+removed (you confirmed the delete), and so is a move's `.fastf-probe-*`
+folder.
 
 **A delete on a cloud mount** empties the folder where it stands, like a move's
 original: a `.fastf-deleted-<operation-id>.json` beside it lists everything the
@@ -645,11 +644,9 @@ disk. Missing configured bases, identity mismatches, malformed journals, and
 unknown states are reported without mutation. Reconciliation is idempotent,
 and the next pass notices anything you settle yourself in the meantime.
 
-Create and move markers written before journal v2 are **obsolete and
-report-only**. They contain arbitrary absolute paths, so `reconcile` never
-parses or migrates them, follows their paths, or deletes anything they name. It
-lists each marker and leaves it plus all related paths untouched. Inspect both
-locations before manually removing any obsolete artifact.
+**Create and move markers from a much older fastf are only listed.**
+`reconcile` never parses one or deletes anything it names. Inspect both places
+it names before you remove it by hand.
 
 ## What fastf promises
 

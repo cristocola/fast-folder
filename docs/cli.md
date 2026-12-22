@@ -485,10 +485,8 @@ command line and in the pane alike. `--description` is refused with
 `--recursive`, since one line cannot describe every folder in a base.
 
 A template may declare a variable called `description`. On such a template
-`--description=…` fills that variable, as it did before projects had a line
-of their own — a script written then keeps working — and says so; the
-project's line is then set with `fastf desc`. In the app the two are separate
-fields.
+`--description=…` fills that variable and says so. The project's line is then
+set with `fastf desc`. In the app the two are separate fields.
 
 ## Tags
 
@@ -1054,18 +1052,16 @@ old copy whose project fastf cannot find (`put-back` or `discard`), a move
 another machine began, a record fastf cannot read. `discard` asks for the word
 unless `--yes`.
 
-Scoped v2 create journals let `reconcile` finish missing deferred copies after
-validating the template, project identity, relative paths, entry types, and byte
-lengths. Scoped move transactions are either discarded before publication or,
-after a matching destination has been published, finished: anything the moved
-copy is missing is put back from the original, then the original is set aside
-and removed, once everything in it is what the move recorded and is in the
-moved copy. Anything else is reported — the project, its transaction, and what
-differs — and nothing is removed. A move that fastf 3.11
-or older left half-deleted is finished the same way when what is left is
-provably a duplicate. Missing bases, mismatched identities, malformed journals,
-or unknown states are reported without mutation. Running the command repeatedly
-is safe.
+Scoped create journals let `reconcile` finish missing deferred copies after
+validating the template, project identity, relative paths, entry types, and
+byte lengths. Scoped move transactions are either discarded before publication
+or, after a matching destination has been published, finished: anything the
+moved copy is missing is put back from the original, then the original is set
+aside and removed, once everything in it is what the move recorded and is in
+the moved copy. Anything else is reported — the project, its transaction, and
+what differs — and nothing is removed. Missing bases, mismatched identities,
+malformed journals, or unknown states are reported without mutation. Running
+the command repeatedly is safe.
 
 It shows its progress as it goes: which item of how many (what the app's header
 counted as needing attention), and that item's step with its count — `1 of 1
@@ -1083,12 +1079,8 @@ middle — a power cut, a `kill -9` — the project is left under a hidden
 the name the rename was taking it to, and reports it as `restored`. If that name
 has since been taken by something else it says so and changes nothing.
 
-Markers written before recovery journal v2 contain arbitrary absolute paths.
-They remain obsolete: `reconcile` lists their own paths but never parses,
-migrates, resumes, rolls back, or deletes through them. It also never sweeps
-files merely because their names end in `.tmp` or `.part`. Inspect source and
-destination manually and remove an obsolete marker only after deciding which
-copy is authoritative.
+A marker from a much older fastf is only listed, never acted on. Inspect both
+places it names before you remove it by hand.
 
 ## Jobs
 

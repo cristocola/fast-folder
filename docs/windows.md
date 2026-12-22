@@ -212,10 +212,8 @@ the arrow keys and PageUp/PageDown.
 
 ## "VCRUNTIME140.dll was not found"
 
-A `fastf.exe` that asks for that DLL is from an old release that needed the
-Visual C++ Redistributable. Every current release carries its own C runtime:
-download a newer one and run the MSI over the old install, or replace the
-portable `fastf.exe`.
+A `fastf.exe` that asks for this DLL is an old download. Every current release
+carries its own C runtime, so download one and install it over the old copy.
 
 ## Building from source on Windows
 

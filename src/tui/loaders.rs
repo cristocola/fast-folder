@@ -344,6 +344,8 @@ fn preview_register(
     use crate::cli::register as reg;
 
     let canonical = existing_directory(&request.path, REGISTER_PATH)?;
+    crate::core::operations::require_listable(&canonical)
+        .map_err(|error| PreviewRefusal::on(REGISTER_PATH, format!("{error:#}")))?;
     // A project's `PROJECT_INFO.md` is its only record, so a folder that
     // already holds one is refused where its path was typed, as the command
     // line refuses it.
@@ -746,14 +748,17 @@ mod tests {
     #[test]
     fn a_register_of_a_project_is_refused_at_its_path() {
         let temp = tempfile::tempdir().unwrap();
+        // A temporary folder's own name starts with a dot, which register
+        // refuses first.
+        let folder = temp.path().join("Old_Shoot");
+        std::fs::create_dir(&folder).unwrap();
         std::fs::write(
-            temp.path()
-                .join(crate::core::project_info::RESERVED_FILENAME),
+            folder.join(crate::core::project_info::RESERVED_FILENAME),
             "---\nid: ID0001\ntemplate: general\n---\n",
         )
         .unwrap();
         let request = Request::Register(crate::tui::app::register::Request {
-            path: temp.path().to_path_buf(),
+            path: folder,
             template_slug: None,
             vars: Default::default(),
             apply_structure: false,

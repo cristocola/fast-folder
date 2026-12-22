@@ -289,7 +289,24 @@ fn registration_target(path: &Path) -> Result<PathBuf> {
             crate::util::paths::display_path(path)
         )
     })?;
+    require_listable(&canonical)?;
     Ok(canonical)
+}
+
+/// A folder discovery would never list is not registered: the record would
+/// be written and the project never seen.
+pub fn require_listable(canonical: &Path) -> Result<()> {
+    let hidden = canonical
+        .file_name()
+        .is_some_and(|name| library::is_hidden_name(&name.to_string_lossy()));
+    if hidden {
+        bail!(
+            "{} has a name that starts with a dot, so fastf would never list it. Rename it \
+             without the dot, then register it",
+            crate::util::paths::display_path(canonical)
+        );
+    }
+    Ok(())
 }
 
 /// A folder that already holds a `PROJECT_INFO.md`, as `conflict` says:

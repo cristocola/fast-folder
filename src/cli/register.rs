@@ -26,9 +26,11 @@ use std::path::{Path, PathBuf};
 use crate::cli::extra::Recognized;
 use crate::core::config::Config;
 use crate::core::counter::Counters;
-use crate::core::library::Project;
+use crate::core::library::{Project, is_hidden_name};
 use crate::core::naming::{interpolate_name, parse_id_token};
-use crate::core::operations::{PinfoConflict, RegisterOptions, register, registered_stub_template};
+use crate::core::operations::{
+    PinfoConflict, RegisterOptions, register, registered_stub_template, require_listable,
+};
 use crate::core::project_info;
 use crate::core::template::{self, IdConfig, Template};
 use crate::tui::vars::collect_vars;
@@ -203,13 +205,17 @@ pub fn plan_rename(
 }
 
 /// The direct children of `base` that have no `PROJECT_INFO.md`, sorted — the
-/// exact set `--recursive` would write into.
+/// exact set `--recursive` would write into. Dot folders are left out, as
+/// discovery leaves them out, and so are links, which register refuses.
 pub fn recursive_targets(base: &Path) -> Result<Vec<PathBuf>> {
     let mut targets: Vec<PathBuf> = fs::read_dir(base)
         .with_context(|| format!("reading {}", crate::util::paths::display_path(base)))?
         .flatten()
+        .filter(|e| !is_hidden_name(&e.file_name().to_string_lossy()))
+        // The entry's own type, so a link to a folder is not one.
+        .filter(|e| e.file_type().is_ok_and(|kind| kind.is_dir()))
         .map(|e| e.path())
-        .filter(|p| p.is_dir() && !project_info::pinfo_path(p).exists())
+        .filter(|p| !project_info::pinfo_path(p).exists())
         .collect();
     targets.sort();
     Ok(targets)
@@ -245,6 +251,8 @@ pub fn run(args: RegisterArgs) -> Result<()> {
             crate::util::paths::display_path(&args.path)
         )
     })?;
+    // Before any question, as for a folder that is already a project.
+    require_listable(&canonical)?;
     refuse_a_project(&canonical)?;
 
     let cfg = Config::load()?;

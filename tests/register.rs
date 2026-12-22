@@ -651,3 +651,53 @@ structure:
         );
     });
 }
+
+/// Discovery never lists a dot folder, and the engine refuses a link, so bulk
+/// registration passes over both.
+#[cfg(unix)]
+#[test]
+fn register_recursive_passes_over_dot_folders_and_links() {
+    sandboxed(|install| {
+        let base = install.join("bulk");
+        let elsewhere = install.join("elsewhere");
+        fs::create_dir_all(base.join(".hidden")).unwrap();
+        fs::create_dir_all(base.join("Plain")).unwrap();
+        fs::create_dir_all(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, base.join("linked")).unwrap();
+
+        let targets = fastf::cli::register::recursive_targets(&base).unwrap();
+        assert_eq!(targets, [base.join("Plain")]);
+    });
+}
+
+#[test]
+fn register_refuses_a_folder_whose_name_starts_with_a_dot() {
+    sandboxed(|install| {
+        let target = install.join(".hidden");
+        fs::create_dir_all(&target).unwrap();
+
+        let err = register_run(register_args(&target)).expect_err("never listed, so refused");
+        assert!(
+            err.to_string().contains("starts with a dot"),
+            "got: {err:#}"
+        );
+        assert!(!target.join("PROJECT_INFO.md").exists());
+
+        let err = fastf::core::operations::register(RegisterOptions {
+            path: target.clone(),
+            template_slug: None,
+            vars: HashMap::new(),
+            apply_structure: false,
+            rename: false,
+            use_today: false,
+            created_override: None,
+            description: String::new(),
+            on_pinfo_conflict: PinfoConflict::Abort,
+        })
+        .expect_err("the engine refuses it for the app too");
+        assert!(
+            err.to_string().contains("starts with a dot"),
+            "got: {err:#}"
+        );
+    });
+}

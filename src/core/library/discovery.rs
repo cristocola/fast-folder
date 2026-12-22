@@ -152,6 +152,13 @@ pub(crate) fn freshness(base: &Path, seen: Option<&Vec<String>>) -> Freshness {
     }
 }
 
+/// **A folder whose name starts with a dot is never listed**: it is fastf's
+/// own staging, or hidden on purpose. The scan, the index and register all
+/// ask this.
+pub(crate) fn is_hidden_name(name: &str) -> bool {
+    name.starts_with('.')
+}
+
 /// Every name in `base` but the dot-names, sorted: what [`Cache::seen`]
 /// records and [`freshness`] compares. An error part of the way is an error:
 /// half a listing cannot say what it did not list.
@@ -159,7 +166,7 @@ pub(crate) fn base_names(base: &Path) -> std::io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(base)? {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        if !name.starts_with('.') {
+        if !is_hidden_name(&name) {
             names.push(name);
         }
     }
@@ -254,7 +261,7 @@ pub(crate) fn scan_listing(base: &Path) -> Scanned {
         // staging may carry PROJECT_INFO.md. An in-flight move must never
         // surface as a phantom duplicate project.
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
+        if is_hidden_name(&name) {
             if let Some((folder, project_id)) = emptied_by(&entry.path(), &name) {
                 emptying.insert(folder, project_id);
             }

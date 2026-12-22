@@ -115,6 +115,44 @@ fn no_relaunch_env_and_terminal_none_both_suppress_it() {
     );
 }
 
+/// `>/dev/null 2>&1` in a script, or from an agent in a terminal, asks for
+/// silence: no window, no clipboard, no notification. A window manager that
+/// starts every program that way (Hyprland, niri) is still a launcher, and
+/// `TERM` is what tells the two apart.
+#[test]
+fn output_thrown_away_in_a_terminal_stays_silent_and_a_window_manager_still_gets_its_window() {
+    let (sb, rec) = sandbox_with_recorder();
+    sb.plant_project(&sb.base, "proj", "ID0001");
+    let bin = sb.programs().join("notify-bin");
+    let notify = recorder(&bin, "notify-send");
+    let discarded = |args: &[&str], term: Option<&str>| {
+        let mut cmd = sb.command();
+        cmd.args(args)
+            .env("DISPLAY", ":99")
+            .env("PATH", &bin)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        if let Some(term) = term {
+            cmd.env("TERM", term);
+        }
+        assert!(cmd.status().expect("running fastf").success(), "{args:?}");
+    };
+
+    for term in ["xterm-256color", "dumb"] {
+        discarded(&["search", "proj"], Some(term));
+        discarded(&["path", "ID0001"], Some(term));
+        assert!(!rec.was_called(), "TERM={term} must not open a window");
+        assert!(!notify.was_called(), "TERM={term} must not notify");
+    }
+
+    for term in [None, Some("linux")] {
+        discarded(&["search", "proj"], term);
+        assert!(rec.was_called(), "TERM={term:?} is a launcher's");
+        fs::remove_file(&rec.log).unwrap();
+    }
+}
+
 /// A remote session may have a forwarded display. Opening a window over X11
 /// forwarding for a command somebody piped is not a favour.
 #[test]

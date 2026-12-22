@@ -419,6 +419,13 @@ pub fn with_retry_judged<T>(
 /// a name refused) or a mount that stopped answering. The errno and the
 /// chain are for the report and the log; this is what comes first.
 pub fn explain(error: &anyhow::Error) -> Option<&'static str> {
+    // A lost drive is already said, by the one sentence that is true of it.
+    if error
+        .downcast_ref::<crate::util::paths::DriveLost>()
+        .is_some()
+    {
+        return None;
+    }
     sentence(class_of(error)?)
 }
 

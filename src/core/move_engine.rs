@@ -269,6 +269,10 @@ pub fn move_project_in_parts(
     let moved = (|| {
         let cfg = Config::load()?;
         let project = revalidate_project(&cfg, project)?;
+        // A base whose drive is away is left out of the answering ones; say
+        // that rather than that it is not configured.
+        crate::util::paths::require_answer(new_base)?;
+        crate::util::paths::require_drive(new_base)?;
         let wanted = crate::util::paths::canonical_in_time(new_base).with_context(|| {
             format!(
                 "resolving target base {}",
@@ -979,7 +983,31 @@ impl Staged<'_> {
             cancel,
             ..
         } = *self;
+        let gone = (!reached.published && !cancel.load(Ordering::Relaxed))
+            .then(|| crate::util::paths::drive_went_away(&project.path, new_base))
+            .flatten();
+        let target_lost = gone.is_some() && crate::util::paths::drive_lost(new_base).is_some();
+        // With the target still there, a source that stopped answering is what
+        // a pause is for.
+        let pausable = reached.claimed
+            && crate::util::fs_retry::class_of(&error)
+                == Some(crate::util::fs_retry::ErrorClass::NotConnected);
         match error {
+            // A drive under one side is lost. Nothing is cleared on a lost
+            // target: the record on it is what reconcile finds. A target that
+            // is there gives up its half-made copy as for any other failure,
+            // and reconcile finds what that leaves.
+            error if gone.is_some() && (target_lost || !pausable) => {
+                if !target_lost && let Err(cleanup) = transaction.remove() {
+                    crate::util::log::info(format!(
+                        "could not remove the owned transaction: {cleanup:#}"
+                    ));
+                }
+                Err(match gone {
+                    Some(why) => error.context(why),
+                    None => error,
+                })
+            }
             // A mount that stopped answering for longer than fastf waits, once
             // there is a copy to keep: paused, not thrown away.
             error

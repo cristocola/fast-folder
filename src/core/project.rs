@@ -488,6 +488,9 @@ fn parent_for_claim(plan: &ProjectPlan, config: &Config) -> Result<PathBuf> {
         );
     }
     let parent = parent.to_path_buf();
+    // Before the folder is made: a base under an empty mount point would be
+    // made on the disk above it.
+    crate::util::paths::require_drive(&parent)?;
     fs::create_dir_all(&parent)
         .with_context(|| format!("creating {}", crate::util::paths::display_path(&parent)))?;
     Ok(parent)

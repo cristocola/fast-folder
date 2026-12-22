@@ -149,6 +149,17 @@ count and makes the guard unreachable. The pooled walks (`transactions::Walk`,
 the only item made at 0. A template's `structure:` is bounded once,
 in `template::validate_structure`, which every load and save passes through.
 
+**An empty mount point is not its drive** (`fs_kind::away`, Linux only). A
+folder under a `/etc/fstab` point with nothing mounted there is on the disk
+above, so `probe_blocking` calls it `Absent` and every write that does not go
+through a probe asks `paths::require_drive` first: a create's `parent_for_claim`,
+`apply`, `register`, `copy-to`, a move's target. A new way to write into a
+folder somebody names asks it too. `away` compares the two tables' text and
+never looks at the mount, which can hang; a mount `fstab` does not name is
+invisible to it. A pulled stick stays mounted for a while, so the words about a
+failed move or copy also ask `fs_kind::device_gone` (`paths::drive_lost`); no
+write is refused on its answer.
+
 ## `PROJECT_INFO.md`
 
 **YAML frontmatter** is the typed `Metadata`: `id`, `template`, `template_name`,

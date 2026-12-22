@@ -228,6 +228,145 @@ pub fn mount_points_inside(mountinfo: &str, path: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The mount point of a drive that belongs above `path` and is not there, or
+/// `None`. `/etc/fstab` says where a drive belongs; its folder stays behind,
+/// empty, on the disk above, and a write into it lands on that disk and is
+/// hidden once the drive is mounted. Only Linux answers: a drive that is not
+/// there fails every call on Windows. A mount nothing in `fstab` names (by
+/// hand, by a desktop, an rclone or sshfs service) cannot be seen.
+///
+/// Read from the two tables and compared as written: a look at the mount
+/// itself can hang on one that stopped answering. `path` should be absolute
+/// with its links resolved (`util::paths::drive_away` does that).
+pub fn away(path: &Path) -> Option<PathBuf> {
+    // A decision, like `fs:as-rclone`: a folder holding the marker stands for
+    // the mount point of a drive that is not there, on any OS.
+    if crate::util::faults::is_armed("fs:drive-away") {
+        return path
+            .ancestors()
+            .find(|folder| folder.join(AWAY_MARKER).exists())
+            .map(Path::to_path_buf);
+    }
+    imp::away(path)
+}
+
+/// The file that marks a folder as a drive's empty mount point while
+/// `fs:drive-away` is armed.
+pub const AWAY_MARKER: &str = ".fastf-test-away";
+
+/// The mount point of `path`'s filesystem when the block device under it no
+/// longer exists: a stick that was pulled stays in the mount table for a
+/// while, mounted by `fstab`, by a desktop or by hand. Only Linux answers.
+///
+/// For the words about a failure: it reads the mount table and `/sys`, never
+/// the mount. `path` should be absolute with its links resolved.
+pub fn device_gone(path: &Path) -> Option<PathBuf> {
+    // A decision, like `fs:drive-away`: a folder holding the marker stands for
+    // the mount point of a stick that was pulled.
+    if crate::util::faults::is_armed("fs:device-gone") {
+        return path
+            .ancestors()
+            .find(|folder| folder.join(GONE_MARKER).exists())
+            .map(Path::to_path_buf);
+    }
+    imp::device_gone(path)
+}
+
+/// The file that marks a folder as a pulled stick's mount point while
+/// `fs:device-gone` is armed.
+pub const GONE_MARKER: &str = ".fastf-test-gone";
+
+/// [`device_gone`] over `mountinfo`'s text; `exists` says whether the block
+/// device `major:minor` is still there. Major 0 is no block device (a network
+/// or FUSE mount, btrfs, tmpfs).
+pub fn device_gone_in(
+    mountinfo: &str,
+    path: &Path,
+    exists: impl Fn(&str) -> bool,
+) -> Option<PathBuf> {
+    let table = mount_lines(mountinfo);
+    let (line, _) = covering(&table, path)?;
+    let block = !line.dev.starts_with("0:");
+    (block && !exists(&line.dev)).then(|| line.point.clone())
+}
+
+/// Filesystem types in `fstab` that no drive stands behind.
+const PSEUDO_TYPES: &[&str] = &[
+    "swap",
+    "proc",
+    "sysfs",
+    "devpts",
+    "devtmpfs",
+    "debugfs",
+    "tracefs",
+    "securityfs",
+    "configfs",
+    "efivarfs",
+    "cgroup",
+    "cgroup2",
+    "pstore",
+    "bpf",
+    "mqueue",
+    "hugetlbfs",
+    "fusectl",
+    "binfmt_misc",
+];
+
+/// The mount points `fstab`'s text declares: not `/`, not swap or a
+/// filesystem of the kernel's own.
+pub fn fstab_points(fstab: &str) -> Vec<PathBuf> {
+    fstab
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let spec = fields.next()?;
+            let point = fields.next()?;
+            let kind = fields.next().unwrap_or("");
+            if spec.starts_with('#') || PSEUDO_TYPES.contains(&kind) {
+                return None;
+            }
+            let point: PathBuf = Path::new(&unescape(point)).components().collect();
+            (point.is_absolute() && point != Path::new("/")).then_some(point)
+        })
+        .collect()
+}
+
+/// [`away`] over the two tables' text. `real` spells an unmounted point of
+/// `fstab` as `mountinfo` would (a link above it resolved). The longest point
+/// holding `path` decides; it is there when `path` is on a mount at that point
+/// or below it, an `autofs` one included, since that mounts on first use.
+pub fn away_in(
+    fstab: &str,
+    mountinfo: &str,
+    path: &Path,
+    real: impl Fn(&Path) -> PathBuf,
+) -> Option<PathBuf> {
+    let mounted: Vec<PathBuf> = mount_lines(mountinfo)
+        .into_iter()
+        .map(|line| line.point)
+        .collect();
+    let (written, point, inside) = fstab_points(fstab)
+        .into_iter()
+        .filter_map(|written| {
+            let point = if mounted.contains(&written) {
+                written.clone()
+            } else {
+                real(&written)
+            };
+            let rest = path
+                .strip_prefix(&written)
+                .or_else(|_| path.strip_prefix(&point))
+                .ok()?;
+            let inside = point.join(rest);
+            Some((written, point, inside))
+        })
+        .max_by_key(|(_, point, _)| point.components().count())?;
+    let there = mounted
+        .iter()
+        .any(|mount| mount.starts_with(&point) && inside.starts_with(mount));
+    (!there).then_some(written)
+}
+
 /// `mountinfo` writes a space, a tab, a newline and a backslash in a mount
 /// point as three octal digits (`\040`).
 fn unescape(field: &str) -> String {
@@ -268,6 +407,34 @@ mod imp {
             "{kind} {}",
             crate::util::paths::display_path(&point)
         ))
+    }
+
+    pub(super) fn away(path: &Path) -> Option<PathBuf> {
+        // A table that cannot be read says nothing is away.
+        let fstab = std::fs::read_to_string("/etc/fstab").ok()?;
+        let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+        super::away_in(&fstab, &mountinfo, path, |point| {
+            // The folder above is resolved, never the point itself: `mount`
+            // follows a link on the way and `mountinfo` says where it led.
+            match (point.parent(), point.file_name()) {
+                (Some(parent), Some(name)) => crate::util::paths::canonical(parent)
+                    .map(|parent| parent.join(name))
+                    .unwrap_or_else(|_| point.to_path_buf()),
+                _ => point.to_path_buf(),
+            }
+        })
+    }
+
+    pub(super) fn device_gone(path: &Path) -> Option<PathBuf> {
+        let devices = Path::new("/sys/dev/block");
+        // Without `/sys` every device would read as gone.
+        if !devices.is_dir() {
+            return None;
+        }
+        let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+        super::device_gone_in(&mountinfo, path, |dev| {
+            !matches!(devices.join(dev).try_exists(), Ok(false))
+        })
     }
 
     pub(super) fn of(path: &Path) -> FsKind {
@@ -319,6 +486,16 @@ mod imp {
             file_system: *mut u16,
             file_system_length: u32,
         ) -> i32;
+    }
+
+    /// A pulled drive takes its letter with it on Windows.
+    pub(super) fn device_gone(_path: &Path) -> Option<PathBuf> {
+        None
+    }
+
+    /// A drive that is not there leaves no folder behind on Windows.
+    pub(super) fn away(_path: &Path) -> Option<PathBuf> {
+        None
     }
 
     const DRIVE_REMOTE: u32 = 4;
@@ -445,6 +622,14 @@ mod imp {
         FsKind::Unknown
     }
 
+    pub(super) fn away(_path: &Path) -> Option<PathBuf> {
+        None
+    }
+
+    pub(super) fn device_gone(_path: &Path) -> Option<PathBuf> {
+        None
+    }
+
     pub(super) fn mounts_inside(_path: &Path) -> Option<Vec<PathBuf>> {
         None
     }
@@ -512,6 +697,101 @@ mod tests {
         crate::util::faults::with_thread_fault("fs:as-exfat", || {
             assert_eq!(format_of(here), Some(Format::ExFat));
         });
+    }
+
+    const FSTAB: &str = "\
+# /etc/fstab: a comment, then a blank line
+
+UUID=1111\t/\tbtrfs\tsubvol=@ 0 0
+UUID=2222 none swap defaults 0 0
+tmpfs /proc proc defaults 0 0
+UUID=3333 /mnt/backup/ exfat noauto 0 2
+LABEL=A /mnt/a ext4 defaults 0 2
+LABEL=B /mnt/a/b ext4 defaults 0 2
+UUID=4444 /mnt/my\\040disk vfat defaults 0 0
+/srv/data /mnt/bound none bind 0 0
+//nas/share /mnt/nas cifs x-systemd.automount 0 0
+/swapfile swap swap defaults 0 0
+";
+
+    fn away_at(mounted: &[&str], path: &str) -> Option<PathBuf> {
+        let mountinfo: String = std::iter::once("/")
+            .chain(mounted.iter().copied())
+            .enumerate()
+            .map(|(at, point)| {
+                let point = point.replace(' ', "\\040");
+                format!("{at} 1 8:{at} / {point} rw - ext4 /dev/x rw\n")
+            })
+            .collect();
+        away_in(FSTAB, &mountinfo, Path::new(path), Path::to_path_buf)
+    }
+
+    #[test]
+    fn a_drive_fstab_names_and_nothing_is_mounted_at_is_away() {
+        let gone = |point: &str| Some(PathBuf::from(point));
+        assert_eq!(away_at(&[], "/mnt/backup"), gone("/mnt/backup"));
+        assert_eq!(away_at(&[], "/mnt/backup/Projects/x"), gone("/mnt/backup"));
+        assert_eq!(away_at(&["/mnt/backup"], "/mnt/backup/Projects"), None);
+        // A sibling whose name only starts the same, and a folder no line
+        // names, are on the disk above and are what they look like.
+        assert_eq!(away_at(&[], "/mnt/backups"), None);
+        assert_eq!(away_at(&[], "/home/user/Projects"), None);
+        assert_eq!(away_at(&[], "/proc/x"), None);
+        assert_eq!(away_at(&[], "/mnt/my disk/x"), gone("/mnt/my disk"));
+        assert_eq!(away_at(&["/mnt/my disk"], "/mnt/my disk/x"), None);
+        assert_eq!(away_at(&[], "/mnt/bound"), gone("/mnt/bound"));
+        // systemd mounts it on first use.
+        assert_eq!(away_at(&["/mnt/nas"], "/mnt/nas/x"), None);
+    }
+
+    #[test]
+    fn a_mount_inside_a_mount_is_asked_by_the_longest_line() {
+        let gone = |point: &str| Some(PathBuf::from(point));
+        assert_eq!(away_at(&["/mnt/a"], "/mnt/a/b/x"), gone("/mnt/a/b"));
+        assert_eq!(away_at(&["/mnt/a"], "/mnt/a/c"), None);
+        assert_eq!(away_at(&[], "/mnt/a/c"), gone("/mnt/a"));
+        assert_eq!(away_at(&["/mnt/a", "/mnt/a/b"], "/mnt/a/b/x"), None);
+        // Something mounted by hand under a point that has no drive holds
+        // the path itself.
+        assert_eq!(away_at(&["/mnt/a/usb"], "/mnt/a/usb/x"), None);
+    }
+
+    #[test]
+    fn a_mount_whose_block_device_is_no_longer_there_is_gone() {
+        let mountinfo = "22 1 0:21 / / rw - btrfs /dev/x rw\n\
+             40 22 8:17 / /run/media/me/STICK rw - exfat /dev/sdb1 rw\n\
+             41 22 0:50 / /mnt/nas rw - cifs //nas/share rw\n";
+        let gone = |path: &str| device_gone_in(mountinfo, Path::new(path), |_| false);
+        assert_eq!(
+            gone("/run/media/me/STICK/Projects/x"),
+            Some(PathBuf::from("/run/media/me/STICK"))
+        );
+        // No block device under it: nothing to be gone.
+        assert_eq!(gone("/mnt/nas/x"), None);
+        assert_eq!(gone("/home/me"), None);
+        assert_eq!(
+            device_gone_in(mountinfo, Path::new("/run/media/me/STICK"), |dev| dev
+                == "8:17"),
+            None
+        );
+    }
+
+    /// `/mnt` is a link on some systems: `mountinfo` names where it leads.
+    #[test]
+    fn a_point_written_through_a_link_is_found_where_it_leads() {
+        let real = |point: &Path| match point.strip_prefix("/mnt") {
+            Ok(rest) => Path::new("/var/mnt").join(rest),
+            Err(_) => point.to_path_buf(),
+        };
+        let mounted = "1 0 8:1 / /var/mnt/backup rw - ext4 /dev/x rw\n";
+        let fstab = "UUID=1 /mnt/backup ext4 defaults 0 0\n";
+        for path in ["/mnt/backup/x", "/var/mnt/backup/x"] {
+            assert_eq!(away_in(fstab, mounted, Path::new(path), real), None);
+            assert_eq!(
+                away_in(fstab, "", Path::new(path), real),
+                Some(PathBuf::from("/mnt/backup"))
+            );
+        }
     }
 
     /// Two mounts at one point: the later hides the earlier.

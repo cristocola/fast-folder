@@ -129,7 +129,7 @@ fn reconcile_pass(cfg: &Config, pass: &mut Pass) -> ReconcileReport {
         // walk finds it; the index only keeps its settle.
         if entry.is_delete() {
             if crate::util::paths::presence(&entry.record).is_absent()
-                && crate::util::paths::presence(&entry.target_base).is_present()
+                && answers(&entry.target_base)
             {
                 crate::core::records::remove(&entry.operation);
             }
@@ -141,9 +141,7 @@ fn reconcile_pass(cfg: &Config, pass: &mut Pass) -> ReconcileReport {
                 reconcile_record(cfg, &entry.target_base, &entry.record, &mut report, pass);
             }
             // Gone, and the base it was in answers: the index outlived it.
-            crate::util::paths::Presence::Absent
-                if crate::util::paths::presence(&entry.target_base).is_present() =>
-            {
+            crate::util::paths::Presence::Absent if answers(&entry.target_base) => {
                 crate::core::records::remove(&entry.operation);
             }
             _ => {}
@@ -203,6 +201,15 @@ fn reconcile_pass(cfg: &Config, pass: &mut Pass) -> ReconcileReport {
         }
     }
     report
+}
+
+/// Whether the folder a record was in is there to be trusted: asked as a
+/// base is, under its deadline, so the empty mount point of a drive that is
+/// away does not count and the record waits for the drive.
+fn answers(folder: &Path) -> bool {
+    crate::util::paths::probe_dirs(&[folder.to_path_buf()], crate::util::paths::PROBE_TIMEOUT)
+        .iter()
+        .all(|(_, probe)| probe.usable())
 }
 
 /// Hold the coarse cross-process mutation lock for the whole pass and load the

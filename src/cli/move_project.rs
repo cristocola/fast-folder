@@ -49,6 +49,30 @@ pub fn run(args: MoveArgs) -> Result<()> {
         );
     }
     let candidates: Vec<PathBuf> = mounted.into_iter().filter(|b| *b != current).collect();
+    // A drive that is away is named before anything else is said about the
+    // target, which was left out of the candidates for it.
+    let unusable: Vec<PathBuf> = unusable.into_iter().map(|(path, _)| path).collect();
+    match &args.base {
+        Some(raw) => {
+            let typed = PathBuf::from(raw);
+            if typed.is_absolute() {
+                crate::util::paths::require_answer(&typed)?;
+                crate::util::paths::require_drive(&typed)?;
+            } else if matches!(
+                library::name_base(&candidates, raw),
+                library::NamedBase::Nothing
+            ) && let library::NamedBase::One(base) = library::name_base(&unusable, raw)
+            {
+                crate::util::paths::require_drive(&base)?;
+            }
+        }
+        None if candidates.is_empty() => {
+            for base in &unusable {
+                crate::util::paths::require_drive(base)?;
+            }
+        }
+        None => {}
+    }
 
     if candidates.is_empty() {
         anyhow::bail!(

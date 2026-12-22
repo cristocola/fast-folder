@@ -129,7 +129,9 @@ is set in the file rather than with `config set`; see
 `base-dir` and every entry in `bases` must be absolute; `~` is expanded. The
 base directory is created if it is missing. The extra bases are not: an
 unmounted drive is an empty mount point, and creating a folder there would
-plant an empty base over the drive it stands for.
+plant an empty base over the drive it stands for. On Linux the base directory is
+not created either while its drive is named in `/etc/fstab` and not mounted. The
+setting is still saved.
 
 Until a base is set, projects are made in your home directory. When the first
 `base-dir` is set and the home directory already holds projects, it joins

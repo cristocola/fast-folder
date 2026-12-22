@@ -781,11 +781,87 @@ pub fn probe_dirs(paths: &[PathBuf], timeout: std::time::Duration) -> Vec<(PathB
 /// deadline; everyone else asks [`probe_dirs`].
 pub fn probe_blocking(path: &Path) -> Probe {
     stall_if_marked(path);
+    // An empty mount point is not its drive.
+    if drive_away(path).is_some() {
+        return Probe::Absent;
+    }
     match std::fs::metadata(path) {
         Ok(metadata) if metadata.is_dir() => Probe::Mounted,
         Ok(_) => Probe::NotAFolder,
         Err(_) => Probe::Absent,
     }
+}
+
+/// The mount point of a drive that belongs above `path` and is not mounted
+/// (`fs_kind::away`), asking about `path` as written and then with its links
+/// resolved, as far as it exists.
+pub fn drive_away(path: &Path) -> Option<PathBuf> {
+    use crate::util::fs_kind::away;
+    away(path).or_else(|| {
+        let mut below = Vec::new();
+        let mut at = path;
+        loop {
+            if let Ok(found) = canonical(at) {
+                let real = below.iter().rev().fold(found, |real, name| real.join(name));
+                return (real != path).then(|| away(&real)).flatten();
+            }
+            below.push(at.file_name()?);
+            at = at.parent()?;
+        }
+    })
+}
+
+/// Refuse to write at or below `path` while the drive that belongs above it is
+/// not mounted: asked before anything is made there.
+pub fn require_drive(path: &Path) -> Result<()> {
+    if let Some(point) = drive_away(path) {
+        bail!(
+            "{} is in /etc/fstab but nothing is mounted there, so fastf wrote nothing. \
+             Mount the drive and try again. If you use this folder without the drive, \
+             remove its line from /etc/fstab or pick another folder.",
+            display_path(&point)
+        );
+    }
+    Ok(())
+}
+
+/// The mount point of a drive that `path` cannot be reached on any more: not
+/// mounted ([`drive_away`]), or still in the mount table with its device gone
+/// (`fs_kind::device_gone`). Asked after a failure, never before a write.
+pub fn drive_lost(path: &Path) -> Option<PathBuf> {
+    drive_away(path).or_else(|| crate::util::fs_kind::device_gone(path))
+}
+
+/// What a move or a copy that failed says when a drive under it is lost: a
+/// context of its own type, so `fs_retry::explain` adds no sentence about the
+/// error the lost drive gave.
+#[derive(Debug)]
+pub struct DriveLost {
+    point: PathBuf,
+    source: PathBuf,
+}
+
+impl std::fmt::Display for DriveLost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the drive at {} went away during the copy. The original at {} was left as it \
+             was. When the drive is back, run `fastf reconcile` to clear any half-made copy \
+             and try again",
+            display_path(&self.point),
+            display_path(&self.source)
+        )
+    }
+}
+
+/// [`DriveLost`] when the drive under `target` or under `source` is lost
+/// ([`drive_lost`]), or `None` when both are still there.
+pub fn drive_went_away(source: &Path, target: &Path) -> Option<DriveLost> {
+    let point = drive_lost(target).or_else(|| drive_lost(source))?;
+    Some(DriveLost {
+        point,
+        source: source.to_path_buf(),
+    })
 }
 
 /// **Ask about every path at once, and take what has answered by one

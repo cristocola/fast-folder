@@ -159,9 +159,17 @@ fastf config set bases "/mnt/projects/clients,/srv/archive"
 
 Discovery scans the direct children of each base and treats every folder holding a `PROJECT_INFO.md` as a project. A base that is not mounted is skipped quietly, which makes external drives and network shares practical.
 
-Make a base on an external drive a folder inside the drive, such as `/mnt/backup/Projects`, rather than the drive's mount point itself. A drive named in the system's mount table leaves its mount point behind as an empty folder when it is unplugged, and fastf cannot tell that empty folder from an empty base. A project moved there while the drive is away lands on the internal disk and is hidden once the drive is back. A folder inside the drive disappears with the drive, so fastf sees the base as not mounted and moves nothing into it.
+On Linux a drive named in `/etc/fstab` leaves its mount point behind as an empty folder when it is not mounted. That folder is on the disk above, and anything written there is hidden once the drive is back. fastf reads `/etc/fstab` and the table of what is mounted. When the drive that belongs above a folder is not there, a base under it counts as not mounted and fastf writes nothing there:
 
-A base that is mounted but does not *answer* — a network share whose host has gone away, an sshfs or rclone mount that stalled — is a different case, and fastf names it. Every base is asked at once, and one that has not answered within a second and a half is reported as `(unresponsive)` and left out of that session's move targets, instead of blocking the app or the command for however long the operating system takes to give up on it. The other bases do not wait for it: in the app their projects are listed as soon as each answers, and the silent base's appear when it does. `(not mounted)` means the ordinary thing: nothing is there.
+- its projects are not listed, and its index and counter are left alone;
+- `new`, `register`, `apply`, `move` and `copy-to` refuse, naming the mount point;
+- an unfinished move onto it stays recorded until the drive is back.
+
+A network share with a `x-systemd.automount` line counts as mounted, since it mounts on first use. If you use such a folder without its drive, remove the drive's line from `/etc/fstab` or pick another folder.
+
+**fastf cannot see a drive that no `/etc/fstab` line names.** That covers a drive you mount by hand or one your desktop mounts when you plug it in. It also covers an rclone or sshfs mount that a service starts. If such a mount leaves an empty folder behind, make the base a folder inside the drive, such as `/mnt/backup/Projects`, rather than the mount point itself. That folder disappears with the drive. On Windows a drive that is not there has no folder left to write into.
+
+A base that is mounted but does not *answer* — a network share whose host has gone away, an sshfs or rclone mount that stalled — is a different case, and fastf names it. Every base is asked at once, and one that has not answered within a second and a half is reported as `(unresponsive)` and left out of that session's move targets, instead of blocking the app or the command for however long the operating system takes to give up on it. The other bases do not wait for it: in the app their projects are listed as soon as each answers, and the silent base's appear when it does. `(not mounted)` means the ordinary thing: nothing is there, or only the empty mount point of an `/etc/fstab` drive.
 
 Each base carries a small `.fastf-index.json` cache at its root, next to the projects. The cache stores base-relative paths, so it stays valid when a drive is mounted at a different letter or path on another machine. It is a disposable accelerator, never an authority:
 
@@ -295,6 +303,11 @@ error and does not wait. The original is untouched. With the target
 unmounted, the half-made copy stays on the target until `fastf reconcile` rolls
 it back once the drive is back, and with the source unmounted nothing is left on
 the target. Move the project again when the drive is back.
+
+On Linux the error says which drive went away and that the original was left as
+it was. That works for a drive named in `/etc/fstab` that is no longer mounted. It
+also works for a pulled stick that is still listed as mounted, however it was
+mounted. A `copy-to` says the same.
 
 **Before a byte is copied**, a cross-filesystem move checks what would
 otherwise stop it at the end, and names every problem it finds at once:

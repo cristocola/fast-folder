@@ -508,7 +508,9 @@ relaunch: a descendant that misreads it opens no window, the safe direction.
 TTY; stdout *and* stderr are each a socket, character device or closed (`EBADF`) —
 never a file or FIFO, which somebody is keeping; a display is set;
 `SSH_CONNECTION` is unset; neither `FASTF_RELAUNCHED` (the loop guard) nor
-`FASTF_NO_RELAUNCH` is set. `INVOCATION_ID` and `JOURNAL_STREAM` discriminate
+`FASTF_NO_RELAUNCH` is set. Both streams on `/dev/null` is a launcher only where
+`TERM` is unset or `linux`: Hyprland and niri start programs that way, and with
+any other `TERM` it is a command line that asked for silence. `INVOCATION_ID` and `JOURNAL_STREAM` discriminate
 nothing on a systemd desktop. Two misfires are accepted — a systemd user service
 running an interactive command with the display imported, and cron with
 `>/dev/null 2>&1` plus an exported display — with three documented escape hatches

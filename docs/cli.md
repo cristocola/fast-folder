@@ -114,6 +114,8 @@ scripts out of it:
   regular file or a pipe, because those mean somebody is keeping the bytes;
 - `WAYLAND_DISPLAY` or `DISPLAY` is set;
 - `SSH_CONNECTION` is unset;
+- the output was not thrown away on purpose: `fastf search rust >/dev/null 2>&1`
+  in a script or a terminal stays silent;
 - `--plain` was not passed, and `terminal` is not `none`.
 
 A pipe, a redirect, `nohup`, cron, and CI therefore never open a window.

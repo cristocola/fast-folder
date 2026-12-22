@@ -140,6 +140,8 @@ const XDG_RESOLVER: &str = "xdg-terminal-exec";
 ///    forwarded, and opening a window over X11 forwarding for a command the
 ///    user piped is not a favour.
 /// 5. **Neither relaunch variable is set** — the loop guard and the off switch.
+/// 6. **The output was not thrown away on a command line**
+///    (`discarded_in_a_terminal`).
 ///
 /// `INVOCATION_ID` and `JOURNAL_STREAM` are *not* used: a systemd-managed
 /// desktop sets them for everything the session spawns, so they say nothing
@@ -149,7 +151,7 @@ const XDG_RESOLVER: &str = "xdg-terminal-exec";
 /// `FASTF_NO_RELAUNCH=1`, `terminal = "none"`): a systemd user service running
 /// an interactive fastf command with the session display imported, which is
 /// byte-for-byte the launcher environment; and cron with `>/dev/null 2>&1`
-/// *plus* an exported display.
+/// *plus* an exported display, which has no `TERM` either.
 pub fn headless_gui_session() -> bool {
     use std::io::IsTerminal;
 
@@ -171,7 +173,27 @@ pub fn headless_gui_session() -> bool {
     if std::env::var_os(RELAUNCHED_VAR).is_some() || std::env::var_os(NO_RELAUNCH_VAR).is_some() {
         return false;
     }
-    true
+    !discarded_in_a_terminal()
+}
+
+/// Did somebody's command line send both streams to `/dev/null`?
+///
+/// `fastf search x >/dev/null 2>&1` from a script, or from an agent working in
+/// a terminal, asks for silence. The descriptors alone cannot say so, because
+/// Hyprland and niri start every program with both on `/dev/null`. `TERM`
+/// tells the two apart: whatever a terminal window starts inherits it, and a
+/// desktop session has none, or `linux` when it was started from the console.
+fn discarded_in_a_terminal() -> bool {
+    std::env::var_os("TERM").is_some_and(|term| !term.is_empty() && term != "linux")
+        && is_dev_null(libc::STDOUT_FILENO)
+        && is_dev_null(libc::STDERR_FILENO)
+}
+
+fn is_dev_null(fd: i32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let null = std::fs::metadata("/dev/null").map(|meta| meta.rdev());
+    matches!((stat_of(fd), null), (Ok(st), Ok(null))
+        if st.st_mode & libc::S_IFMT == libc::S_IFCHR && st.st_rdev == null)
 }
 
 fn has_display() -> bool {
@@ -186,21 +208,26 @@ fn has_display() -> bool {
 /// point is that the bytes are kept. `true` for a socket (journald), a character
 /// device (`/dev/null`, `/dev/console`) or a descriptor that is closed outright.
 ///
-/// Raw `fstat` rather than anything from std: this asks about the *kind* of the
-/// open file, which `File::metadata` would answer only by taking ownership of a
-/// descriptor we do not own.
 fn stream_has_no_reader(fd: i32) -> bool {
+    match stat_of(fd) {
+        Ok(st) => matches!(st.st_mode & libc::S_IFMT, libc::S_IFSOCK | libc::S_IFCHR),
+        // EBADF: nothing is open there at all, so nothing can be reading it.
+        Err(error) => error.raw_os_error() == Some(libc::EBADF),
+    }
+}
+
+/// Raw `fstat` rather than anything from std: `File::metadata` would answer
+/// only by taking ownership of a descriptor we do not own.
+fn stat_of(fd: i32) -> std::io::Result<libc::stat> {
     // SAFETY: `stat` is a plain C struct of integers, for which all zeroes
     // is a valid value.
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
     // SAFETY: `fstat` writes into the caller's `stat` and reads nothing
     // else; a bad fd is reported as -1/EBADF rather than being dereferenced.
-    if unsafe { libc::fstat(fd, &mut st) } != 0 {
-        // EBADF: nothing is open there at all, so nothing can be reading it.
-        return std::io::Error::last_os_error().raw_os_error() == Some(libc::EBADF);
+    match unsafe { libc::fstat(fd, &mut st) } {
+        0 => Ok(st),
+        _ => Err(std::io::Error::last_os_error()),
     }
-    let kind = st.st_mode & libc::S_IFMT;
-    kind == libc::S_IFSOCK || kind == libc::S_IFCHR
 }
 
 /// Re-run this process inside a terminal emulator.

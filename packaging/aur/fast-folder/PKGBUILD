@@ -2,7 +2,7 @@
 pkgname=fast-folder
 pkgver=3.22.1
 pkgrel=1
-pkgdesc="Template-driven project folder generator with a guided TUI and CLI (fastf)"
+pkgdesc="A project folder manager and organizer for the terminal (fastf)"
 arch=(x86_64)
 url="https://github.com/cristocola/fast-folder"
 license=(MIT)

@@ -68,13 +68,12 @@ The guides name 3 kinds that are worth writing on purpose:
   does not reopen the question.
 - `lesson:` records something true of this kind of work in general. The next
   project of the same type can start with it.
-- `venture:` records a fact about something a business owns, such as an
-  account or a domain. Such a fact belongs in that business's own records, and
-  the kind marks the note to be copied there.
+- `risk:` records something that could still go wrong, such as a licence that
+  runs out. A later session can check whether it still applies.
 
-Any other word works as a kind too, for example `risk:` or `client:`. The exact
+Any other word works as a kind too, for example `question:` or `client:`. The exact
 rule is in [docs/cli.md](cli.md#notes). It also covers a kind with a qualifier
-such as `venture B01:`.
+such as `risk ID0047:`.
 
 ### How the memory is read
 
@@ -387,18 +386,18 @@ entries are their notes. In the app the same review is the journal page under
 
 ### Closing a project
 
-When a project ends, 2 edits close it. The first rewrites the description so it
+When a project ends, 2 steps close it. The first rewrites the description so it
 says how the project ended:
 
 ```bash
 fastf desc ID0047 "Music video for Lullaby, delivered on 12 December 2026"
 ```
 
-The second copies the `venture:` notes to the records they belong to, such as
-the file you keep about an account. The lessons need no copying. The journal
+The second reads its `risk:` notes with `fastf notes ID0047 --kind risk`, in
+case one still needs attention. The lessons need no copying. The journal
 already offers them to the next project of the same kind. The `touched` date in
 `fastf recent --plain` shows which projects have gone quiet and may still wait
-for these 2 edits.
+for these 2 steps.
 
 ### A script reading the memory
 
@@ -459,9 +458,7 @@ gh skill install cristocola/fast-folder fastf --agent claude-code --scope user
 ```
 
 `gh skill` takes the skill from the latest release of fastf, so its
-instructions match the released program. When it reports that the skill does
-not exist, the latest release came before the skill was added. Copy the folder
-from the repository in that case.
+instructions match the released program.
 
 ### Starting each session on the page
 

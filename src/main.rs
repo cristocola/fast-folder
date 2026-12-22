@@ -16,7 +16,7 @@ use clap::{Parser, Subcommand};
 #[derive(Parser)]
 #[command(
     name = "fastf",
-    about = "Fast Folder Creator — a full-screen app and a command line for template-driven project folders",
+    about = "fast-folder, a project folder manager and organizer for the terminal",
     long_about = "fastf creates structured project folders from YAML templates.\n\
 \n\
 Templates define a folder structure, placeholder files, and variables (text inputs\n\
@@ -25,8 +25,8 @@ that holds its description, tags, dated notes and todo list. A todo may end in\n
 @owner, a name you write for yourself to say who it is with (an agent, a client,\n\
 your own hat), and the desk lists every project's next todo by that owner.\n\
 Templates, config, and counters live in one data folder: next to the binary when\n\
-a config.toml sits there (portable mode), otherwise in your user config\n\
-directory. See `fastf paths`.\n\
+a config.toml or a templates folder sits there (portable mode), otherwise in your\n\
+user config directory. See `fastf paths`.\n\
 \n\
 Getting started:\n  \
 fastf                        # the guided app: your whole library, on one screen\n  \
@@ -629,7 +629,7 @@ enum Commands {
             fastf search tag:draft\n  \
             fastf search tag:client/*\n  \
             fastf search template=music-video tag:draft\n  \
-            fastf search artist=Aria* created>2026-01-01\n  \
+            fastf search artist=Aria* 'created>2026-01-01'\n  \
             fastf search ariana template=music-video  # mix free + explicit\n  \
             fastf search tag:draft --plain"
     )]
@@ -883,7 +883,7 @@ enum Commands {
         #[arg(long, value_name = "DATE")]
         until: Option<String>,
 
-        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, risk)
         #[arg(long, value_name = "WORD")]
         kind: Option<String>,
 
@@ -903,7 +903,7 @@ enum Commands {
         name = "notes",
         after_help = "The newest notes come last, as in the file; the footer says how many\n\
         there are in all. A note's kind is the word it starts with before a colon\n\
-        (`lesson: ...`, `decision: ...`, `venture B03: ...`).\n\n\
+        (`lesson: ...`, `decision: ...`, `risk ID0047: ...`).\n\n\
         Examples:\n  \
             fastf notes ID0047                         # the newest 30\n  \
             fastf notes ID0047 --all                   # every note\n  \
@@ -929,7 +929,7 @@ enum Commands {
         #[arg(long, value_name = "TEXT")]
         grep: Option<String>,
 
-        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, risk)
         #[arg(long, value_name = "WORD")]
         kind: Option<String>,
 

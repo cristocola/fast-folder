@@ -2,7 +2,7 @@
 
 ## What this project is
 
-`fastf` (Fast Folder Creator) is a Rust CLI for creating structured project
+`fastf` (fast-folder) is a Rust CLI for creating structured project
 folders from **folder templates** — code, research, finance, music video,
 photography, film. Config, templates and the counter live together in one data
 dir; projects live in one or more *bases*.
@@ -228,7 +228,7 @@ tell you.
   `inline.rs` (**the other module that may take the terminal** — rows at the
   cursor, never the alternate screen), `prompt.rs` (the contract over it),
   `pickers.rs`, `vars.rs`, `rows.rs`.
-- `docs/` — the user-facing reference, eight guides. **When behaviour changes,
+- `docs/` — the user-facing reference, one guide a subject. **When behaviour changes,
   update the matching `docs/` file, not the README.** `docs/features.md` is the
   one generated guide (`cli::features`, through the hidden `fastf feature-map`):
   `tests/feature_map.rs` fails when it differs from the code, and when a

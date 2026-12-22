@@ -340,7 +340,7 @@ Every dated note across every project, newest first
 - `--base <BASE>` — Only notes of projects in this base, by its label or its full path
 - `--grep <TEXT>` — Only notes whose text contains this, case-insensitively
 - `--until <DATE>` — Only notes written on or before this date; a prefix keeps all of it (2026-05 is the whole of May)
-- `--kind <WORD>` — Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+- `--kind <WORD>` — Only notes of this kind: the word a note starts with before a colon (lesson, decision, risk)
 - `--todos <WHICH>` — Also the todos' events, by their dates: `done` for every todo ticked, `all` for the ones added too
 - `--json` — Print the entries as JSON: an array, one object per entry, each with its `kind`
 
@@ -351,7 +351,7 @@ Show a project's notes: the newest 30, or the ones a filter asks for
 - `--since <DATE>` — Only notes written on or after this date (YYYY-MM-DD, or a prefix like 2026-05)
 - `--until <DATE>` — Only notes written on or before this date; a prefix keeps all of it (2026-05 is the whole of May)
 - `--grep <TEXT>` — Only notes whose text contains this, case-insensitively, on any of their lines
-- `--kind <WORD>` — Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+- `--kind <WORD>` — Only notes of this kind: the word a note starts with before a colon (lesson, decision, risk)
 - `-n`, `--limit <LIMIT>` — How many of the newest notes to show (default 30)
 - `--all` — Every note that matches, however many
 - `--json` — Print the notes as JSON: an array, one object per note, oldest first

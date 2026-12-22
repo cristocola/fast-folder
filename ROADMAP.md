@@ -62,21 +62,8 @@ what it cannot say is whether a real terminal, desktop or drive agrees.
   it, an editor with it open, a user unit naming it — refused with each named,
   *Move anyway* / `--force` going past and saying what it went past.
 
-Last reviewed: 2026-12-11, against 3.22.0 and on Linux and Windows 11. These
-passes were made then and found sound:
-
-- the two window sizes and the 40×12 corner;
-- the hand-edited `PROJECT_INFO.md` trailers;
-- the desk over a library;
-- a real move between mounted bases, with a cancel and a closed window;
-- a project something really uses;
-- the legacy Windows console, Ctrl-Z and `kill -INT`;
-- Reveal and `fastf term` on Windows;
-- a template built by the guide's walkthrough;
-- a register of a folder that already holds a `PROJECT_INFO.md`.
-
-These were not made, because tmux and ssh send key codes and nobody sat at a
-desktop:
+Last reviewed: 2026-12-11. These passes were not made then, because tmux and
+ssh send key codes and nobody sat at a desktop:
 
 - F2 with Fn on a laptop, `+` with Shift, `<` and `>` on a German layout, and
   a list pasted from a browser;
@@ -92,7 +79,6 @@ Unscheduled; nothing here is promised.
   round-trips untouched, but only `template.yaml` and an editor can change it.
 - A template pre-filling the description (`description: "{artist} — {title}"`
   interpolated at create): part of template upgrades.
-- Portable project packages.
 - Template upgrades.
 - Template diagnostics and language-server support.
 - Declarative post-create workflows.
@@ -137,27 +123,24 @@ place where the code is longer or looser than the rest.
 
 **What a person can meet.**
 
-1. `fastf register` on a folder that already is a project, without `--yes`,
-   writes nothing, says so, and exits 0. Whether a script should get a
-   non-zero exit there is undecided.
-2. The flow preview's box is its kind's estimate, topped up to the lines it
+1. The flow preview's box is its kind's estimate, topped up to the lines it
    draws. Sizing every preview to exactly its lines is simpler and changes
    three frames.
-3. `view::builder::registry_keys` takes a flat twelve columns for the movement
+2. `view::builder::registry_keys` takes a flat twelve columns for the movement
    pair instead of measuring it, as `view::dashboard`'s hints do.
 
 **Structure.**
 
-4. `src/main.rs` is about 2,000 lines, most of them the clap declarations
+3. `src/main.rs` is about 2,000 lines, most of them the clap declarations
    whose `///` lines are the help; `tests/tui_snapshots.rs` is one file of
    over eighty frames, and its snapshot files are named after its module
    path.
-5. Three flat dispatch tables run 150 to 280 lines, an arm a call:
+4. Three flat dispatch tables run 150 to 280 lines, an arm a call:
    `App::run`, `Runtime::perform`, `main::run`. Five steps of the engine run
    120 to 150: `move_engine::copy_and_publish`, `transactions::copy_file`,
    `copy_engine::copy_unlocked`, `provisioning::reconcile_pass` and
    `reconcile_base`.
-6. `cli::job_worker` has three batch loops with one skeleton. They differ in
+5. `cli::job_worker` has three batch loops with one skeleton. They differ in
    what a cancel, a pause and the housekeeping mean to each, which is why
    they are three.
 ### Smaller findings
@@ -173,8 +156,6 @@ place where the code is longer or looser than the rest.
 - Clipboard via OSC 52 for ssh sessions, where no clipboard tool exists: a new
   escape-sequence write to the terminal, left out on purpose until it is asked
   for. The "here is the path" dialog is the answer until then.
-- Delete to the system trash instead of permanently (a dependency and a core
-  change).
 - A `base=` search operator, and `fastf search --base`, for a library on
   several drives; the app's bases panel (`b`) covers it there.
 - "Open in `$EDITOR`" as a project verb; the journal's `--since` in the app;

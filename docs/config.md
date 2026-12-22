@@ -143,11 +143,11 @@ Until a base is set, projects are made in your home directory. When the first
 `bases` and fastf says so. Take it out of `bases` once those projects have moved.
 
 Keys in `config.toml` that fastf does not recognise are read past, never
-refused, so a setting a newer fastf wrote does not stop an older one — but they
-are not kept: the next change this fastf writes leaves them out. Three retired keys — `show-banner`,
-`show-frame` and `mouse` — are accepted by `config set` and reported as no
-longer used, so a script that sets one keeps working, and `recent-default-limit`
-still parses as `recent-limit`.
+refused, so a setting a newer fastf wrote does not stop an older one — but
+they are not kept: the next change this fastf writes leaves them out. The
+retired keys `show-banner`, `show-frame` and `mouse` are still accepted by
+`config set`, which says they do nothing. `recent-default-limit` is read as
+`recent-limit`.
 
 A `config.toml` that exists but cannot be parsed stops every command, including
 the guided app, and names the file. fastf will not fall back to defaults there:

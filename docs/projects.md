@@ -76,10 +76,11 @@ and **never filled in**: fastf does not know when it was written.
 
 **Only the end of the line is read for the owner.** fastf takes the run of
 `@name`, `added:` and `done:` tokens at the end of the line, in any order and
-any case, and treats everything before it as the text. A `@word` in the
-middle of the text stays text, so a todo like `- [ ] mail @acme the invoice`
-has no owner, and `- [ ] mail the invoice @acme` has the owner acme. When
-two `@names` end the line, the first is the owner. See
+any case, and treats everything before it as the text. A day alone, as in
+`added:2026-10-12`, is read as well as a full stamp. A `@word` in the middle
+of the text stays text, so a todo like `- [ ] mail @acme the invoice` has no
+owner, and `- [ ] mail the invoice @acme` has the owner acme. When two
+`@names` end the line, the first is the owner. See
 [docs/cli.md](cli.md#todos).
 
 The frontmatter `id` is authoritative. The folder name is cosmetic, so renaming a folder never breaks tracking. Only `id` and `template` are required to read the file; the rest is repaired from the folder when it is missing (see below).
@@ -221,13 +222,10 @@ the row is measured again when you return to the list.
 
 ## The ID counter self-heals
 
-The counter lives **inside each base**, as `.fastf-counter.toml` next to the projects it numbers. Your project drive is already mounted by every operating system you boot, so they all read the same number — nothing to symlink, nothing to keep in sync, and a base on an external drive carries its numbering with it.
-
-It cannot drift into collision with your projects. When planning a new one, fastf takes the highest of: every base's counter file, the highest ID actually present in your projects, and the record in fastf's own data folder. Delete the counter file and the next ID still clears every project you have. The commands are in [config.md](config.md#the-id-counter).
-
-**Every base converges on that number.** Add three folders as bases holding `ID0004`, `ID0082` and `ID0017` and each one's counter file comes out at 82, so the next project is `ID0083` wherever you create it. A base's file wins when it is *higher* than the projects in that folder — that is what carries the number to a machine which cannot see your other drives; when the projects are higher, the file is raised and the new value pushed to the rest. This happens on every create and every `fastf id show`; `fastf id sync` forces it after something changed outside fastf.
-
-Because nothing ever lowers it, there is no `fastf id reset`, and `fastf id set` accepts only values above the current floor — a lower one would hand out an ID that already exists.
+The counter lives inside each base, next to the projects it numbers. A new
+project gets the number after the highest ID recorded anywhere, so a lost
+counter file cannot cause a collision.
+[config.md](config.md#the-id-counter) explains it and lists the commands.
 
 ## Moving projects between bases
 
@@ -242,7 +240,10 @@ The app's `m` does the same, over every marked project when there are marks. The
 - Targets must be configured bases, so a moved project always stays discoverable.
 - On the same filesystem, a move is an instant atomic rename. fastf says so —
   `renamed on the same filesystem, nothing copied` — because an instant finish
-  on a large folder otherwise reads as a move that did nothing.
+  on a large folder otherwise reads as a move that did nothing. Only the
+  operating system's cross-device error starts a copy, and any other failure
+  of the rename is reported as it is. A copy ends with its counts, such as
+  `copied 412 files and 3 links, 199.5 GB, verified`.
 - Across filesystems (or to network storage), fastf writes a record of the
   move under `.fastf-transactions/<operation-id>/` in the target base, copies
   everything but `PROJECT_INFO.md` into the project's final folder there,
@@ -279,6 +280,24 @@ The app's `m` does the same, over every marked project when there are marks. The
   one behind for a while after a folder is removed, and it holds nothing to
   lose; anything else there refuses the move, and says when it is a folder
   fastf is still removing.
+
+A copy to another drive names each step as it happens and counts it. The live
+line says what it is doing and how far it has got, and each finished step
+leaves a line of its own:
+
+```
+  ✓ scanned 1473 entries
+  ✓ checked the original's base
+  ✓ copied 1301 files
+  ✓ verified 2945 entries
+  ✓ published PROJECT_INFO.md
+  ✓ set the original aside 2946 entries
+  ✓ checked the old copy 2946 entries
+  removing the old copy  312 of 1473 entries
+```
+
+Copying also shows the bytes. Removing the old copy takes longest on a cloud
+mount, where every entry is a request to the service.
 
 **Only what fastf cannot fix stops a move**, and it says what and what to do:
 no permission where it has to write or remove, **something using the project**
@@ -548,6 +567,18 @@ its `PROJECT_INFO.md` — and therefore its ID — unchanged. The destination mu
 be outside every configured base, so a copy can never make a duplicate inside
 one library.
 
+A copy is made the way a move to another drive is made, with a private
+`.fastf-transactions/` staging tree under the destination:
+
+- the room and name checks run first;
+- every path, type, size and link target is verified against a manifest;
+- the source must not have changed while it copied;
+- the copy is published in one step.
+
+A copy removes nothing, so it needs no write access to the original. A
+cancelled copy removes its own staging tree. A destination inside a base is
+refused, and the message names that base.
+
 Adding that folder as a base afterwards is the supported case, and it lists
 both rows. Discovery is a union over the bases and does not dedupe, which is
 what makes that work: the BASE column tells them apart, `s` sorts by base, and
@@ -566,12 +597,12 @@ twice is still the same highest ID.
 fastf reconcile
 ```
 
-Version-2 journals authorize only paths fastf can derive and validate. For
+A journal authorizes only paths fastf can derive and validate. For
 deferred creates, the journal stores a template slug and source/destination
 paths relative to the template and new project. Reconciliation resumes missing
 deferred files only when identity, type, and byte-length checks pass, then clears
 the project's provisioning flag before removing the journal. A provisioning
-flag without a usable v2 journal is reported for manual inspection.
+flag without a usable journal is reported for manual inspection.
 
 **A move, a copy, a delete and a reconcile each run in a process of their own**
 — a *job* — started by the app or the command line and followed by it, but
@@ -584,7 +615,11 @@ not count them as needing attention.
 
 A move holds the library's lock only until the original is set aside;
 removing the old copy — the slow part on a cloud mount, one request per entry
-— runs after, so a tag or a note added meanwhile lands at once.
+— runs after, so a tag or a note added meanwhile lands at once. A change made
+while the move still copies waits for it, and says which job it waits for.
+
+When nothing has moved for 5 seconds the job's line says so, as in `no
+answer from /mnt/cloud for 42 s; fastf waits for it`.
 
 Cross-filesystem moves use a private transaction beneath the target base:
 
@@ -592,10 +627,9 @@ Cross-filesystem moves use a private transaction beneath the target base:
   `PROJECT_INFO.md` is fastf's own unfinished copy, and goes with the record;
   one that already holds the project's `PROJECT_INFO.md` was published the
   instant before the crash, and the move is finished from there.
-- Records that fastf 3.12.0 wrote staged under the transaction and renamed the
-  copy into place. Reconcile finishes those the old way, and any file a cloud
-  mount uploaded into that old staging folder after the rename is moved into
-  place, never deleted.
+- A record from an older fastf that staged the copy inside the transaction
+  folder is finished too. Any file left in that folder is moved into place and
+  never deleted.
 - `CleanupPending`: the original is still at its path. Reconcile checks that
   it and the moved copy are both still this project, sets it aside, and merges
   it away as above.
@@ -606,21 +640,29 @@ Cross-filesystem moves use a private transaction beneath the target base:
   has since gone, the old copy may be the only one left, and reconcile says
   where it is and how to rename it back.
 
-A move left half-finished by fastf 3.11 or older may have deleted part of its
-original already, since those versions removed it in place. Reconcile finishes
-it when everything left is exactly what the move recorded, and otherwise lists
-what differs. A move another machine began is reported, never acted on: the
-source path it names means something else here. That includes a move fastf
-began under Windows on a drive Linux mounts too, and the other way round.
+A move that an older fastf left half done may have deleted part of its
+original already. Reconcile finishes it when what is left is exactly what the
+move recorded, and otherwise lists what differs. A move another machine began
+is reported, never acted on: the source path it names means something else
+here. That includes a move fastf began under Windows on a drive Linux mounts
+too, and the other way round.
+
+An interrupted **rename** is finished too. A change of capitals alone goes
+through a temporary `.<name>.fastf-case` folder, because a filesystem that
+ignores case would say the new name already exists. If fastf is killed in the
+middle, nothing lists that folder. `reconcile` gives it the name the rename was
+taking it to and reports it as `restored`. If something else has taken that
+name, it says so and changes nothing. `reconcile` never removes a file merely
+because its name ends in `.tmp` or `.part`.
 
 Hidden folders fastf leaves beside the projects are handled too. A set-aside
-original with no record left — fastf 3.13 could leave one — is
-finished by content: one holding nothing but empty folders is removed, and
-otherwise everything in it that the project it held (found by its ID) holds the
-same, byte for byte, is removed and the rest kept and named; when fastf cannot
-find that project it keeps all of it and says it may be the only copy. A
-deleted project's `.fastf-deleted-*` folder is removed (you confirmed the
-delete), and so is a move's `.fastf-probe-*` folder.
+original with no record left is finished by content: one holding nothing but
+empty folders is removed, and otherwise everything in it that the project it
+held (found by its ID) holds the same, byte for byte, is removed and the rest
+kept and named; when fastf cannot find that project it keeps all of it and
+says it may be the only copy. A deleted project's `.fastf-deleted-*` folder is
+removed (you confirmed the delete), and so is a move's `.fastf-probe-*`
+folder.
 
 **A delete on a cloud mount** empties the folder where it stands, like a move's
 original: a `.fastf-deleted-<operation-id>.json` beside it lists everything the
@@ -658,11 +700,9 @@ disk. Missing configured bases, identity mismatches, malformed journals, and
 unknown states are reported without mutation. Reconciliation is idempotent,
 and the next pass notices anything you settle yourself in the meantime.
 
-Create and move markers written before journal v2 are **obsolete and
-report-only**. They contain arbitrary absolute paths, so `reconcile` never
-parses or migrates them, follows their paths, or deletes anything they name. It
-lists each marker and leaves it plus all related paths untouched. Inspect both
-locations before manually removing any obsolete artifact.
+**Create and move markers from a much older fastf are only listed.**
+`reconcile` never parses one or deletes anything it names. Inspect both places
+it names before you remove it by hand.
 
 ## What fastf promises
 

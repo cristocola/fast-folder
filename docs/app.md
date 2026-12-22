@@ -423,15 +423,8 @@ beside each is how many projects use it.
 ## The desk
 
 `w` opens the **desk**: every project in view as one line, grouped by the
-owner of its next open todo. The next open todo is the project's first
-unticked todo in file order, and its owner is the `@name` at the end of that
-todo's line, a name you wrote there for yourself. The groups are `yours` for
-the hat, `@claude` for an agent, `@acme` for a client you are waiting on,
-`no owner` for a project whose next todo has no `@name`, and `no open todos` for a project with no unticked todo at
-all. The groups come in this order: `yours` first when a hat is set, then
-`no owner`, then the other owners, the one with the most projects first,
-then `no open todos`. Within a group, the project nothing has written in for
-the longest comes first.
+owner of its next open todo. [cli.md](cli.md#the-desk) says which todo that is
+and how the groups and the lines in them are ordered.
 
 ```
 ┌ desk ───────────────────────────────────────────────────────────────────────┐
@@ -488,11 +481,9 @@ order, a filter, the query, the hat or the bases' view changes, on F5, and
 when you come back to the desk. Moving into the pane and back does not let
 it go.
 
-`fastf desk` on a terminal opens the app on this tab, carrying its flags:
-`--mine`, `--owner`, `--no-owner` or `--no-open-todos` as the group shown
-alone, `--order`, `--as` as the hat for the run, `--random` as `z`. A bare
-`fastf` opens on the desk when it was quit there. [cli.md](cli.md#the-desk)
-has the command line's desk.
+A bare `fastf` opens on the desk when it was quit there.
+[cli.md](cli.md#the-desk) has the command line's desk and the flags it carries
+into this tab.
 
 ## Settings
 

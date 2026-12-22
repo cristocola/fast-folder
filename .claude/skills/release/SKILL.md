@@ -310,7 +310,7 @@ subcommand in that guard.**
 ## Docs
 
 The README is a summary that links out: hero, quick start, what it does,
-install, the docs table. The deep material is eight guides in `docs/`, one subject
+install, the docs table. The deep material is the guides in `docs/`, one subject
 each: `app.md` (the guided app), `cli.md` (the commands), `config.md` (settings,
 environment, data locations, the ID counter), `templates.md` (authoring),
 `projects.md` (the project model and what fastf promises), `memory.md` (the notes,

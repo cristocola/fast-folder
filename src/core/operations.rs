@@ -140,7 +140,6 @@ pub fn apply(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinfoConflict {
-    Overwrite,
     Skip,
     Abort,
 }
@@ -169,6 +168,23 @@ pub struct RegisterOutcome {
     /// failure or total success.
     pub rename_error: Option<String>,
     pub apply_error: Option<String>,
+}
+
+impl RegisterOutcome {
+    /// What failed after the record was written, in the words both surfaces
+    /// say it in.
+    pub fn warnings(&self) -> Vec<String> {
+        [
+            ("rename failed", &self.rename_error),
+            ("template apply was incomplete", &self.apply_error),
+        ]
+        .into_iter()
+        .filter_map(|(what, error)| {
+            let error = error.as_ref()?;
+            Some(format!("project registered, but {what}: {error}"))
+        })
+        .collect()
+    }
 }
 
 pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
@@ -277,8 +293,7 @@ fn registration_target(path: &Path) -> Result<PathBuf> {
 }
 
 /// A folder that already holds a `PROJECT_INFO.md`, as `conflict` says:
-/// `Abort` refuses, `Skip` answers with the project there, and `Overwrite`
-/// goes on over a real file only.
+/// `Abort` refuses and `Skip` answers with the project there.
 fn existing_registration(
     conflict: PinfoConflict,
     base: &Path,
@@ -311,17 +326,6 @@ fn existing_registration(
                     rename_error: None,
                     apply_error: None,
                 }));
-            }
-            PinfoConflict::Overwrite => {
-                let metadata = fs::symlink_metadata(&pinfo)?;
-                if crate::util::paths::names_another_path(&metadata.file_type())
-                    || !metadata.file_type().is_file()
-                {
-                    bail!(
-                        "{} is not a real PROJECT_INFO.md file",
-                        crate::util::paths::display_path(&pinfo)
-                    );
-                }
             }
         }
     }

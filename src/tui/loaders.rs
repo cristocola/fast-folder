@@ -365,7 +365,7 @@ fn preview_register(
             })?,
             true,
         ),
-        None => (reg::stub_template(), false),
+        None => (crate::core::operations::registered_stub_template(), false),
     };
     if has_template {
         crate::core::vars::validated_raw_values(&template, &request.vars)
@@ -373,7 +373,7 @@ fn preview_register(
     }
     let plan = reg::plan_rename(&canonical, &template, has_template, &request.vars, &cfg)
         .map_err(|error| PreviewRefusal::anywhere(format!("{error:#}")))?;
-    let created = reg::resolve_created(
+    let created = crate::core::operations::resolve_created(
         &canonical,
         request.use_today,
         request.created_override.as_deref(),

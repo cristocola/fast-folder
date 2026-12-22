@@ -25,10 +25,8 @@ fn sandboxed<R>(body: impl FnOnce(&Path) -> R) -> R {
 // `fastf register <path>` — onboard existing folders into the index.
 // ---------------------------------------------------------------------------
 
-use fastf::cli::register::{
-    PinfoConflict, RecursiveArgs, RegisterArgs, RegisterOptions, register_core,
-    run as register_run, run_recursive,
-};
+use fastf::cli::register::{RecursiveArgs, RegisterArgs, run as register_run, run_recursive};
+use fastf::core::operations::{PinfoConflict, RegisterOptions};
 
 fn register_args(path: &Path) -> RegisterArgs {
     RegisterArgs {
@@ -261,7 +259,7 @@ fn register_existing_metadata_aborts_under_abort_policy() {
 
         // A folder that already has metadata is already a project. The Abort
         // policy (the UI default) refuses to re-register before touching disk.
-        let err = register_core(RegisterOptions {
+        let err = fastf::core::operations::register(RegisterOptions {
             path: target.clone(),
             template_slug: None,
             vars: HashMap::new(),
@@ -491,7 +489,7 @@ fn register_rejects_nested_targets_outside_a_configured_base_child() {
         .save()
         .unwrap();
 
-        let err = register_core(RegisterOptions {
+        let err = fastf::core::operations::register(RegisterOptions {
             path: target.clone(),
             template_slug: None,
             vars: HashMap::new(),
@@ -532,7 +530,7 @@ fn register_refuses_options_that_exclude_each_other_before_it_skips() {
         fs::create_dir_all(&target).unwrap();
         register_run(register_args(&target)).unwrap();
 
-        let err = fastf::core::operations::register(fastf::core::operations::RegisterOptions {
+        let err = fastf::core::operations::register(RegisterOptions {
             path: target.clone(),
             template_slug: None,
             vars: HashMap::new(),
@@ -541,7 +539,7 @@ fn register_refuses_options_that_exclude_each_other_before_it_skips() {
             use_today: false,
             created_override: None,
             description: String::new(),
-            on_pinfo_conflict: fastf::core::operations::PinfoConflict::Skip,
+            on_pinfo_conflict: PinfoConflict::Skip,
         })
         .expect_err("--apply without a template is refused");
         assert!(err.to_string().contains("--apply requires --template"));
@@ -558,7 +556,7 @@ fn register_skip_is_an_immediate_no_op() {
         let before = fs::read(&pinfo).unwrap();
         let counter_before = Counters::load_base(install);
 
-        let outcome = fastf::core::operations::register(fastf::core::operations::RegisterOptions {
+        let outcome = fastf::core::operations::register(RegisterOptions {
             path: target.clone(),
             template_slug: None,
             vars: HashMap::new(),
@@ -567,7 +565,7 @@ fn register_skip_is_an_immediate_no_op() {
             use_today: false,
             created_override: None,
             description: String::new(),
-            on_pinfo_conflict: fastf::core::operations::PinfoConflict::Skip,
+            on_pinfo_conflict: PinfoConflict::Skip,
         })
         .unwrap();
         assert!(!outcome.pinfo_written);
@@ -587,7 +585,7 @@ fn register_reports_rename_failure_after_committing_registration() {
         let collision = install.join("T001_Hello");
         fs::create_dir_all(&target).unwrap();
         fs::create_dir_all(&collision).unwrap();
-        let outcome = fastf::core::operations::register(fastf::core::operations::RegisterOptions {
+        let outcome = fastf::core::operations::register(RegisterOptions {
             path: target.clone(),
             template_slug: Some("music".to_string()),
             vars: HashMap::from([("name".to_string(), "hello".to_string())]),
@@ -596,7 +594,7 @@ fn register_reports_rename_failure_after_committing_registration() {
             use_today: false,
             created_override: None,
             description: String::new(),
-            on_pinfo_conflict: fastf::core::operations::PinfoConflict::Abort,
+            on_pinfo_conflict: PinfoConflict::Abort,
         })
         .unwrap();
         assert!(outcome.pinfo_written);
@@ -631,7 +629,7 @@ structure:
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("blocked"), b"occupied by a file").unwrap();
 
-        let outcome = fastf::core::operations::register(fastf::core::operations::RegisterOptions {
+        let outcome = fastf::core::operations::register(RegisterOptions {
             path: target.clone(),
             template_slug: Some("blocked".to_string()),
             vars: HashMap::from([("name".to_string(), "legacy".to_string())]),
@@ -640,7 +638,7 @@ structure:
             use_today: false,
             created_override: None,
             description: String::new(),
-            on_pinfo_conflict: fastf::core::operations::PinfoConflict::Abort,
+            on_pinfo_conflict: PinfoConflict::Abort,
         })
         .unwrap();
         assert!(outcome.pinfo_written);

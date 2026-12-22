@@ -76,6 +76,7 @@ pub(super) fn run_action(action: Action, g: &crate::tui::theme::Glyphs) -> Resul
         Action::Register(request) if request.recursive => register_recursively(request),
         Action::Register(request) => {
             let outcome = register_one(&request, &request.path)?;
+            let warnings = outcome.warnings();
             let project = outcome.project;
             let path = project.path.clone();
             Ok(ActionOutcome::new(
@@ -83,7 +84,8 @@ pub(super) fn run_action(action: Action, g: &crate::tui::theme::Glyphs) -> Resul
                 format!("Registered {}  {}", project.id, project.name),
             )
             .session(format!("registered {}", project.id))
-            .select(path))
+            .select(path)
+            .warning((!warnings.is_empty()).then(|| warnings.join("; "))))
         }
         Action::SaveTemplate {
             template,
@@ -532,8 +534,9 @@ fn set_config(key: &'static str, value: String) -> Result<ActionOutcome> {
 fn register_one(
     request: &crate::tui::app::register::Request,
     path: &std::path::Path,
-) -> Result<crate::cli::register::RegisterOutcome> {
-    crate::cli::register::register_core(crate::cli::register::RegisterOptions {
+) -> Result<crate::core::operations::RegisterOutcome> {
+    use crate::core::operations::{PinfoConflict, RegisterOptions};
+    crate::core::operations::register(RegisterOptions {
         path: path.to_path_buf(),
         template_slug: request.template_slug.clone(),
         vars: request.vars.clone(),
@@ -543,9 +546,9 @@ fn register_one(
         created_override: request.created_override.clone(),
         description: request.description.clone(),
         on_pinfo_conflict: if request.recursive {
-            crate::cli::register::PinfoConflict::Skip
+            PinfoConflict::Skip
         } else {
-            crate::cli::register::PinfoConflict::Abort
+            PinfoConflict::Abort
         },
     })
 }
@@ -622,6 +625,51 @@ mod session_lines {
         assert_eq!(
             renamed_line("ID0047", "Lullaby_v2", &Glyphs::unicode()),
             "renamed ID0047 → Lullaby_v2"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A register whose rename cannot happen says so through the app's own
+    /// outcome, never by printing over its screen.
+    #[test]
+    fn a_register_the_rename_failed_for_carries_the_warning() {
+        let (_guard, sandbox) = crate::util::test_env::EnvGuard::sandbox();
+        let base = sandbox.path().join("projects");
+        std::fs::create_dir_all(base.join("legacy")).unwrap();
+        std::fs::create_dir_all(base.join("ID0001_legacy")).unwrap();
+        crate::core::config::Config {
+            base_dir: base.display().to_string(),
+            register_naming_pattern: "{id}_{name}".to_string(),
+            ..Default::default()
+        }
+        .save()
+        .unwrap();
+        let request = crate::tui::app::register::Request {
+            path: base.join("legacy"),
+            template_slug: None,
+            vars: Default::default(),
+            apply_structure: false,
+            rename: true,
+            use_today: false,
+            created_override: None,
+            recursive: false,
+            description: String::new(),
+        };
+
+        let outcome = run_action(
+            Action::Register(Box::new(request)),
+            &crate::tui::theme::Glyphs::unicode(),
+        )
+        .unwrap();
+
+        let warning = outcome.warning.expect("the failed rename is reported");
+        assert!(
+            warning.starts_with("project registered, but rename failed:"),
+            "{warning}"
         );
     }
 }

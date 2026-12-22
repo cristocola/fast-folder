@@ -469,7 +469,7 @@ fn recursive_preview_lines<'a>(
     lines.push(Line::from(""));
     if recursive.rows.is_empty() {
         lines.push(Line::from(Span::styled(
-            " every direct child already has a PROJECT_INFO.md — nothing to register",
+            " no folder here is left to register",
             theme.dim(),
         )));
         return;

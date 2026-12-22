@@ -432,7 +432,7 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
     if targets.is_empty() {
         println!(
             "{}",
-            "Every direct child already has a PROJECT_INFO.md — nothing to register.".dimmed()
+            "No folder here is left to register. Projects, hidden folders and links are passed over.".dimmed()
         );
         return Ok(());
     }

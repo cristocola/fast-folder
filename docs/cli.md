@@ -863,99 +863,29 @@ fastf move ID0047 archive            # target by base label
 fastf move my-crate /mnt/projects/archive
 fastf move ID0047 archive --yes      # skip the confirmation (for scripts)
 fastf move ID0047 archive --yes --force   # even while something uses it
+fastf move ID0047 archive --yes --detach  # start it and return at once
 ```
 
-Without `--yes`, `fastf move` confirms first and needs a terminal to do it; with no terminal it refuses rather than moving. Targets must be configured bases so the moved project stays discoverable. A base is named by its full path or by its label, the name of its folder. A label is read in any case, so `archive` finds `Archive`, while a spelling one folder has exactly names that folder. When two bases share a label, `fastf move` and the `--base` filters refuse and list their paths, and the full path names the one you mean. Same-filesystem moves are an instant rename. Only the operating system's cross-device error enables the copy fallback; permission, sharing, missing-path, and other rename failures are returned unchanged. A copy move copies every ordinary file—including legitimate `.tmp` and `.part` names—and every link into the new folder, checks relative paths, byte lengths and link targets, writes `PROJECT_INFO.md` last so the folder becomes a project in one step, and only then sets the original aside in one step and removes what is left of it, entry by entry. What changes in the project while it copies is copied too. [projects.md](projects.md#moving-projects-between-bases) has the whole of it.
+Without `--yes`, `fastf move` confirms first and needs a terminal to do it.
+With no terminal it refuses rather than moving. The target must be a
+configured base, so the moved project stays discoverable. A base is named by
+its full path or by its label, the name of its folder. A label is read in any
+case, so `archive` finds `Archive`, while a spelling one folder has exactly
+names that folder. When two bases share a label, `fastf move` and the `--base`
+filters refuse and list their paths. The full path names the one you mean.
 
-**A project something is using is not moved until you say so** — a program
-working in it or holding a file open, a container or sandbox mounting part of
-it, another filesystem mounted inside it, a systemd unit that names it.
-`fastf move` asks before its confirmation, on Linux: on a terminal it lists
-what uses the folder and asks `Move anyway?` (no by default) instead of `Move
-this project?`; with `--yes` alone it refuses, exits 1 and starts nothing:
+A project something is using is not moved until you say so. `--force` goes
+past what uses it and the result names it
+([what counts](projects.md#a-project-something-is-using)).
 
-```
-error: node (pid 4242) is working in src, so ID0047 was not moved; stop it, then move it again
-hint: --force moves it anyway, and the result names what used it: `fastf move ID0047 archive --yes --force`
-```
+The move runs as a [job](#jobs) of its own and the command follows it, naming
+each step with its count. Where the output is not a terminal, only the finished
+steps are printed. Ctrl-C cancels the move before it publishes the
+`PROJECT_INFO.md` of the new copy. After that it only stops following, and the
+move finishes without the terminal.
 
-`--force` moves it anyway; what it went past is a `note:` in the result and a
-line in `fastf.log`. A shell whose prompt is in the folder is only a note, and
-the shell or agent that ran the command never counts.
-[A project something is using](projects.md#a-project-something-is-using) has
-what counts and what does not. On Windows, Windows itself refuses to move a
-folder with anything in it open, and `--force` changes nothing there.
-
-**A move always says which kind it was**: `renamed on the same filesystem,
-nothing copied`, or `copied 412 files and 3 links, 199.5 GB, verified`. A same-filesystem
-move is an atomic rename and finishes instantly however large the folder is, so
-without that line an instant finish on a 200 GB project is indistinguishable
-from one that did nothing.
-
-A cross-filesystem move names every step as it happens and counts it: the
-live line says what it is doing and how far it has got, and each step that
-finishes leaves a line of its own, so the terminal keeps the whole run:
-
-```
-  ✓ scanned 1473 entries
-  ✓ checked the original's base
-  ✓ copied 1301 files
-  ✓ verified 2945 entries
-  ✓ published PROJECT_INFO.md
-  ✓ set the original aside 2946 entries
-  ✓ checked the old copy 2946 entries
-  removing the old copy  312 of 1473 entries
-```
-
-Copying also shows the bytes. Removing the old copy is the step that takes
-longest on a cloud mount, where every entry is a request to the service; it is
-counted like every other. Where the output is not a terminal, only the finished
-steps are printed, one line each.
-**Before anything is copied**, a cross-drive move checks that it could finish:
-that it can write in the source base (a move removes the original afterwards,
-so a read-only base is refused), that the base shows links as links, that the
-target has room, and that every name fits the target's filesystem. Every
-problem is named at once, and nothing has been copied:
-
-```
-error: /mnt/share/2026-07-26_Shoot_ID0047 holds 2 entries that cannot be copied to another drive:
-  cache/render.sock: a socket, pipe or device, which is not a file fastf can copy
-  media: a different filesystem inside the project (a mount, or a separate btrfs subvolume)
-```
-
-**The move runs as a job of its own** — see [Jobs](#jobs): the terminal only
-follows it. Closing the terminal, or killing `fastf move`, leaves the move to
-finish. `--detach` starts it and returns at once.
-
-**Ctrl-C cancels it safely before publication**: fastf removes only the private
-transaction owned by that operation and leaves the source untouched. Once
-`PROJECT_INFO.md` is being published, cancellation is too late: the moved copy
-is the project, and what is left — setting the original aside, removing it —
-carries on. Ctrl-C then stops following and says how to follow it again; the
-move finishes without the terminal. If the moved copy turns out to be
-missing anything, fastf copies it again from the original, which stays whole
-until the copy is complete. If the original cannot then be set aside — a
-program has a file in it open — the move says that the original is still there,
-whole, that nothing in it was removed, and why; `fastf reconcile` finishes the
-move once that is resolved, without copying again. The app runs that
-reconcile by itself; its `!` key lists what is unfinished.
-Same-filesystem moves finish instantly and print nothing extra.
-
-**Symlinks and junctions** travel as links, pointing exactly where they did, and
-are never followed: nothing behind one is copied, and removing the original
-never deletes through one. A link whose target is missing moves like any other.
-A link whose meaning may change at the new place is named:
-
-```
-note: vendor/shared points outside the project (../../shared); it is kept exactly, so from the new place it may point somewhere else
-```
-
-On Windows a symbolic link can only be made with Developer Mode on (junctions
-need nothing); without it, a move of a project holding one says so before
-copying anything. A network mount that resolves links itself (sshfs
-`follow_symlinks`) hides them from fastf, so a move from one is refused and
-names the option; sshfs's default `contain_symlinks` will not let fastf read a
-link that climbs with `..`, and the move names `-o no_contain_symlinks`.
+[projects.md](projects.md#moving-projects-between-bases) says what a move
+checks and what happens to the original.
 
 ## Copying a project out of the library
 
@@ -965,36 +895,13 @@ fastf copy-to lullaby ~/archive --yes     # for scripts
 fastf copy-to lullaby ~/archive --yes --detach   # start it and return at once
 ```
 
-**The copy keeps its ID.** It is the same project on another drive: its
-`PROJECT_INFO.md` is copied unchanged. Point a base at that folder later and
-both list, told apart by the BASE column — which is the whole reason the ID is
-kept. The original is never touched.
-
-The destination must exist and must be **outside** every configured base. Two
-projects with one ID inside one library is a library that cannot answer "which
-one", and it would be made by a keystroke; fastf refuses and says so, naming the
-base it would have landed in.
-
-Underneath it is the same machinery as a cross-drive move: a manifest of every
-file, a private `.fastf-transactions/` staging tree under the destination,
-exact path/type/size/link-target verification, a check that the source did not
-change while it copied, and an atomic publish. Links travel as links, exactly as
-in a move, and the room and name checks run before anything is copied; a copy
-removes nothing, so it needs no write access to the original. It reports its
-steps as a move does. Ctrl-C cancels before the copy's `PROJECT_INFO.md` is
-written and leaves nothing but the copy's own transaction, which it removes.
-
-`fastf copy` (no dash) is unrelated: it puts a project's path on the clipboard.
-In the guided app the verb is `C`, `Copy to…`, and it runs over every marked
-project when there are marks.
-
-Once two bases hold the same ID, a query that matches it says so:
-
-```
-error: 'ID0047' is in 2 bases — name the base, or open it from `fastf recent`:
-  ID0047  2026-07-10_Shoot_ID0047  in projects
-  ID0047  2026-07-10_Shoot_ID0047  in archive
-```
+The destination must exist and must be outside every configured base. The copy
+keeps its ID and the original is never touched. Ctrl-C cancels before the
+copy's `PROJECT_INFO.md` is written. `fastf copy` (no dash) is unrelated: it
+puts a project's path on the clipboard. In the guided app the verb is `C`,
+`Copy to…`, and it runs over every marked project when there are marks.
+[projects.md](projects.md#copies-and-two-bases-holding-one-id) says how the
+copy is made and how two bases that hold one ID behave.
 
 ## Renaming, forgetting and deleting projects
 
@@ -1052,35 +959,13 @@ old copy whose project fastf cannot find (`put-back` or `discard`), a move
 another machine began, a record fastf cannot read. `discard` asks for the word
 unless `--yes`.
 
-Scoped create journals let `reconcile` finish missing deferred copies after
-validating the template, project identity, relative paths, entry types, and
-byte lengths. Scoped move transactions are either discarded before publication
-or, after a matching destination has been published, finished: anything the
-moved copy is missing is put back from the original, then the original is set
-aside and removed, once everything in it is what the move recorded and is in
-the moved copy. Anything else is reported — the project, its transaction, and
-what differs — and nothing is removed. Missing bases, mismatched identities,
-malformed journals, or unknown states are reported without mutation. Running
-the command repeatedly is safe.
+A reconcile shows which item of how many it is on, with that item's step and
+its count. Ctrl-C stops it between items or part of the way through a removal.
+What it finished stays finished and the rest is as it was for the next run.
+Running it again is safe.
 
-It shows its progress as it goes: which item of how many (what the app's header
-counted as needing attention), and that item's step with its count — `1 of 1
-2026-07-26_Shoot_ID0047: removing the old copy  312 of 1473 entries`. Ctrl-C
-stops it between items, or part of the way through a removal; it says it
-stopped, what it finished is finished, and what it had not reached is as it was
-for the next run.
-
-It also finishes a **rename** that was interrupted. Renaming a folder to a
-different capitalisation of the same name has to go through a temporary name,
-because a case-insensitive filesystem answers "does `ALBUM` already exist?" with
-"yes, it is the folder you are renaming". If fastf is killed outright in the
-middle — a power cut, a `kill -9` — the project is left under a hidden
-`.<name>.fastf-case` folder, which nothing lists. `reconcile` puts it back under
-the name the rename was taking it to, and reports it as `restored`. If that name
-has since been taken by something else it says so and changes nothing.
-
-A marker from a much older fastf is only listed, never acted on. Inspect both
-places it names before you remove it by hand.
+[projects.md](projects.md#process-crash-recovery) says what becomes of each
+kind of interrupted operation.
 
 ## Jobs
 
@@ -1107,24 +992,9 @@ its folder leaves the library, and a Ctrl-C while the command line itself
 checks starts no job at all. A reconcile stops between items. A job whose process was killed shows as `stopped`;
 `fastf reconcile` finishes what it left, whole.
 
-**A job waits out a filesystem that stops answering.** When nothing has moved
-for five seconds its line says so — `no answer from /mnt/cloud for 42 s; fastf
-waits for it` — and it goes on once the mount answers: an error a mount gives
-while it restarts is asked again, and a mount that drops is waited for, up to
-two minutes at a time. A move whose mount is still gone after that, before its
-copy is published, is `paused`: what it copied is kept, and it goes on from
-there when you move the project again, or with `fastf reconcile` once the mount
-is back. Only what fastf cannot fix stops a job — no permission, something
-using the project (unless the job was started with `--force`), a full or
-read-only drive, a name the drive will not take — and then the first thing it
-says is what kind of problem it is and what to do. A job asks what uses each
-folder again under the library's lock, leaving out whoever started it: its
-request records that process, every one above it and what the command is
-piped to or from.
-
-While a move copies it holds the library's lock, so a change made elsewhere
-meanwhile — a tag, a note — waits, and says which job it waits for. Removing
-the old copy afterwards does not hold it.
+A job waits for a mount that stops answering rather than failing at once.
+[Moves](projects.md#moving-projects-between-bases) and
+[crash recovery](projects.md#process-crash-recovery) have the details.
 
 ## Messages and the log
 
@@ -1175,67 +1045,27 @@ fastf todo edit ID0047 3 "grade the colour"       # reword number 3
 fastf todo remove ID0047 3                        # take number 3 out (or `rm`)
 ```
 
-Todos live under a `## Todo` heading in the project's `PROJECT_INFO.md`, as
-`- [ ] text` and `- [x] text`, in any indent. The app's detail pane shows the
-same list and toggles it with Enter.
+Todos are `- [ ] text` and `- [x] text` lines under `## Todo`, at any indent.
+The app's detail pane shows the same list and toggles it with Enter. Each line
+may end in the todo's owner and its dates, and a `###` line starts a phase.
+[projects.md](projects.md#project_infomd) describes the format.
 
-**A todo's owner and its dates are at the end of its line**, after the task:
+To give a todo an owner, end the text you type with `@name`, pass `--owner`, or
+pass `--mine` for the hat (`fastf hat`). `fastf todo owner` prints an owner,
+changes it, or removes it with `--none`. An owner is one word, by the rule a tag
+keeps. `add` records when the todo was added and `done` records when it was
+ticked, which `--undo` removes. `edit` replaces the text and leaves all three
+where they were.
 
-```markdown
-- [ ] cut the first minute @claude added:2026-10-12T14:02:11Z
-- [x] shoot @sales added:2026-09-20T10:00:00Z done:2026-09-28T18:30:00Z
-```
+`list` shows the owner and the day (added, or done once it is) in two columns
+after the text, and leaves both out of a list that has neither. The columns are
+measured over the tasks the list shows. They never make a line wider than the
+terminal, or a hundred columns when the list is piped. A task too long for its
+column is printed whole, with its owner and day two spaces after it.
 
-`@claude` is the **owner**: a name you write on the todo for yourself, to
-say who it is with. An agent working in the folder (`@claude`), a client
-whose answer you are waiting for (`@acme`), or you under a role (`@sales`).
-fastf is a tool for one person: the names are your own notes, and nobody
-else has to run fastf for them to be useful. `add` writes `added:` with the
-time of the write; `done` writes `done:` and `--undo` removes it; `edit`
-replaces the text and leaves all three where they were. To give a todo an
-owner, end the text you type with `@name`, pass `--owner`, or pass `--mine`
-for the hat (`fastf hat`). A todo without any of these has no owner. `owner`
-prints a todo's owner, changes it, or removes it with `--none`. An owner is one word, by
-the rule a tag keeps. `list` shows the owner and the day (added, or done once
-it is) in two columns after the text, and leaves both out of a list that has
-neither. The columns are measured over the tasks the list shows and never
-make a line wider than the terminal, or a hundred columns when the list is
-piped; a task too long for its column is printed whole, with its owner and
-day two spaces after it.
-
-**The owner is read from the end of the line only.** fastf takes the run of
-`@name`, `added:` and `done:` tokens at the end of the line as the todo's
-record and everything before it as the text. A `@word` in the middle of the
-text stays text, so a todo that mentions an address or a handle does not
-get that owner. When two `@names` end the line, the first is the owner.
-
-A todo written by hand without any of these tokens has no owner and no
-dates, and stays that way: fastf never fills in what it does not know. The
-reader takes the tokens in any order and any case, and reads a day
-(`added:2026-10-12`) as well as a full stamp. An older fastf reads the tokens
-as the end of the text, which is the accepted cost.
-
-A `###` line inside the section is a **phase**: every task under it belongs to
-it, until the next one.
-
-```markdown
-## Todo
-
-- [x] read the order
-
-### Main Edit
-- [ ] cut the first minute
-- [ ] colour grade
-
-### Other
-```
-
-Write phases when a list grows long enough to want them and leave them out when
-it does not — a list with none behaves exactly as it always did. `--phase` adds
-a task to the end of that label's run, matching the name whatever its case, and
-opens the label when the list has none by that name: above an `### Other` if
-there is one, since that is where a list keeps what belongs to no phase, and at
-the end otherwise.
+`--phase` adds a task to the end of that phase, matching the name whatever its
+case. It opens the phase when the list has none by that name: above an
+`### Other` if there is one, and at the end otherwise.
 
 **`list` shows what is open first.** Each phase is its label, its open
 tasks, and one `✓ n done` line for the tasks ticked off, in the order the

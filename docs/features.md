@@ -204,6 +204,7 @@ Onboard an existing folder by writing its PROJECT_INFO.md (no folder is created)
 - `--created <YYYY-MM-DD>` — Explicit `created` date as YYYY-MM-DD (e.g. 2024-06-15)
 - `-y`, `--yes` — Skip the confirmation prompt for --rename
 - `--description <TEXT>` — One line saying what the project is, shown in every list (not with --recursive)
+- `--name-date <today|created>` — Which date the new name carries, with --rename. `today` is the default. `created` is the date the record claims: the folder's own, or what --created or --use-today says. The register-name-date setting changes the default
 
 ### `fastf apply`
 
@@ -534,6 +535,7 @@ same keys with `_` for `-`.
 - `confirm-create` — Ask 'Create this project?' in `fastf new` (default: true)
 - `recent-limit` — Default `fastf recent --limit` (default: 20)
 - `register-naming-pattern` — Pattern for `fastf register --rename` w/o a template (default: "{date}_{name}_{id}")
+- `register-name-date` — The date `fastf register --rename` writes in the new name: today or created (default: today)
 - `on-name-collision` — What to do when the folder name is taken: suffix (add _2, _3…) or error (default: suffix)
 - `post_create.git_init` — Run `git init` automatically (default: false)
 - `post_create.reveal` — Open folder in file manager automatically (default: false)

@@ -6,7 +6,7 @@
 //! disposable caches before returning.
 
 use anyhow::{Context, Result, anyhow, bail};
-use chrono::NaiveDate;
+use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeZone};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,10 +15,12 @@ use std::sync::atomic::AtomicBool;
 
 use crate::core::assets::{self, Progress};
 use crate::core::body;
-use crate::core::config::Config;
+use crate::core::config::{Config, NameDate};
 use crate::core::counter::Counters;
 use crate::core::library::{self, MoveOutcome, Project};
-use crate::core::naming::{interpolate_name, parse_id_token, sanitize_name};
+use crate::core::naming::{
+    RenderContext, check_register_pattern, interpolate_name_with, parse_id_token, sanitize_name,
+};
 use crate::core::project::{self, ApplyAction, ProjectPlan};
 use crate::core::project_info;
 use crate::core::template::{self, IdConfig, Template};
@@ -140,7 +142,6 @@ pub fn apply(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinfoConflict {
-    Overwrite,
     Skip,
     Abort,
 }
@@ -153,6 +154,8 @@ pub struct RegisterOptions {
     pub rename: bool,
     pub use_today: bool,
     pub created_override: Option<String>,
+    /// The day a rename writes into the new name; `None` is the setting.
+    pub name_date: Option<NameDate>,
     pub on_pinfo_conflict: PinfoConflict,
     /// The project's one line; empty for none.
     pub description: String,
@@ -169,6 +172,23 @@ pub struct RegisterOutcome {
     /// failure or total success.
     pub rename_error: Option<String>,
     pub apply_error: Option<String>,
+}
+
+impl RegisterOutcome {
+    /// What failed after the record was written, in the words both surfaces
+    /// say it in.
+    pub fn warnings(&self) -> Vec<String> {
+        [
+            ("rename failed", &self.rename_error),
+            ("template apply was incomplete", &self.apply_error),
+        ]
+        .into_iter()
+        .filter_map(|(what, error)| {
+            let error = error.as_ref()?;
+            Some(format!("project registered, but {what}: {error}"))
+        })
+        .collect()
+    }
 }
 
 pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
@@ -210,7 +230,7 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
             id_str: id.clone(),
             counter_value: id_value,
             description,
-            ctx: crate::core::naming::RenderContext::now(&config.date_format),
+            ctx: RenderContext::now(&config.date_format),
         };
         let created = resolve_created(
             &canonical,
@@ -218,6 +238,9 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
             options.created_override.as_deref(),
         )?;
         let tags = derived_tags(&template, &plan.vars);
+        // Before the write: a name that is refused must not leave a
+        // registered folder reported as a failure.
+        let desired = registration_rename(&options, &template, &plan, &config, &created)?;
         write_registration_metadata(&plan, &template, &tags, &created)?;
         if id_value > counters.get() {
             Counters::record(&config, &base, id_value);
@@ -238,7 +261,6 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
             exists: true,
         };
         library::cache_upsert(&project.base, &project);
-        let desired = registration_rename(&options, &template, &plan, &config)?;
         (project, template, desired)
     };
 
@@ -273,12 +295,28 @@ fn registration_target(path: &Path) -> Result<PathBuf> {
             crate::util::paths::display_path(path)
         )
     })?;
+    require_listable(&canonical)?;
     Ok(canonical)
 }
 
+/// A folder discovery would never list is not registered: the record would
+/// be written and the project never seen.
+pub fn require_listable(canonical: &Path) -> Result<()> {
+    let hidden = canonical
+        .file_name()
+        .is_some_and(|name| library::is_hidden_name(&name.to_string_lossy()));
+    if hidden {
+        bail!(
+            "{} has a name that starts with a dot, so fastf would never list it. Rename it \
+             without the dot, then register it",
+            crate::util::paths::display_path(canonical)
+        );
+    }
+    Ok(())
+}
+
 /// A folder that already holds a `PROJECT_INFO.md`, as `conflict` says:
-/// `Abort` refuses, `Skip` answers with the project there, and `Overwrite`
-/// goes on over a real file only.
+/// `Abort` refuses and `Skip` answers with the project there.
 fn existing_registration(
     conflict: PinfoConflict,
     base: &Path,
@@ -311,17 +349,6 @@ fn existing_registration(
                     rename_error: None,
                     apply_error: None,
                 }));
-            }
-            PinfoConflict::Overwrite => {
-                let metadata = fs::symlink_metadata(&pinfo)?;
-                if crate::util::paths::names_another_path(&metadata.file_type())
-                    || !metadata.file_type().is_file()
-                {
-                    bail!(
-                        "{} is not a real PROJECT_INFO.md file",
-                        crate::util::paths::display_path(&pinfo)
-                    );
-                }
             }
         }
     }
@@ -377,7 +404,7 @@ fn registration_id(
 
 /// The plan's variables: the template's rendered values — or, without one,
 /// the folder name as `{name}` — and the id.
-fn registration_vars(
+pub(crate) fn registration_vars(
     options: &RegisterOptions,
     template: &Template,
     raw_values: &HashMap<String, String>,
@@ -402,19 +429,69 @@ fn registration_rename(
     template: &Template,
     plan: &ProjectPlan,
     config: &Config,
+    created: &str,
 ) -> Result<Option<String>> {
-    let desired = if options.rename {
-        desired_registration_name(
-            template,
-            options.template_slug.is_some(),
-            &plan.vars,
-            config,
-        )?
-        .filter(|name| name != &plan.folder_name)
+    if !options.rename {
+        return Ok(None);
+    }
+    let desired = registration_name(options, template, &plan.vars, config, created)?;
+    Ok(Some(desired).filter(|name| name != &plan.folder_name))
+}
+
+/// What a rename calls a folder being registered: the template's
+/// `naming_pattern`, or `register_naming_pattern` without one. The preview
+/// asks this and so does the commit. `created` is the record's, whose day the
+/// date tokens take when `name_date` asks for it.
+pub fn registration_name(
+    options: &RegisterOptions,
+    template: &Template,
+    variables: &HashMap<String, String>,
+    config: &Config,
+    created: &str,
+) -> Result<String> {
+    let (pattern, source) = if options.template_slug.is_some() {
+        (template.naming_pattern.as_str(), "template naming_pattern")
     } else {
-        None
+        check_register_pattern(&config.register_naming_pattern)?;
+        (
+            config.register_naming_pattern.as_str(),
+            "register_naming_pattern",
+        )
     };
-    Ok(desired)
+    let ctx = match options.name_date.unwrap_or(config.register_name_date) {
+        NameDate::Today => RenderContext::now(&config.date_format),
+        NameDate::Created => RenderContext::at(
+            created_moment(created, options.created_override.as_deref())?,
+            &config.date_format,
+        ),
+    };
+    let rendered = interpolate_name_with(pattern, variables, &ctx);
+    Ok(crate::core::validated::ProjectFolderName::parse(&rendered)
+        .with_context(|| format!("{source} resolved to '{rendered}'"))?
+        .into_string())
+}
+
+/// The local moment a record's `created` stands for. A date that was typed is
+/// that day here, whatever the zone, though the record holds it as UTC
+/// midnight; a time fastf read is converted to local.
+fn created_moment(created: &str, typed: Option<&str>) -> Result<DateTime<Local>> {
+    let Some(typed) = typed else {
+        let at = DateTime::parse_from_rfc3339(created)
+            .with_context(|| format!("reading the date in '{created}'"))?;
+        return Ok(at.with_timezone(&Local));
+    };
+    let day = parse_created(typed)?;
+    // Some zones skip midnight when the clocks go forward; noon is there.
+    let noon = NaiveTime::from_hms_opt(12, 0, 0).unwrap_or_default();
+    [NaiveTime::MIN, noon]
+        .into_iter()
+        .find_map(|time| Local.from_local_datetime(&day.and_time(time)).earliest())
+        .with_context(|| format!("{day} is not a day in this time zone"))
+}
+
+fn parse_created(value: &str) -> Result<NaiveDate> {
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .with_context(|| format!("--created '{value}' is not a valid YYYY-MM-DD date"))
 }
 
 /// The rename and the apply, after the lock: each keeps its failure in the
@@ -485,27 +562,6 @@ fn derived_tags(template: &Template, variables: &HashMap<String, String>) -> Vec
     tags
 }
 
-fn desired_registration_name(
-    template: &Template,
-    has_template: bool,
-    variables: &HashMap<String, String>,
-    config: &Config,
-) -> Result<Option<String>> {
-    let (pattern, source) = if has_template {
-        (template.naming_pattern.as_str(), "template naming_pattern")
-    } else {
-        (
-            config.register_naming_pattern.as_str(),
-            "register_naming_pattern",
-        )
-    };
-    let rendered = interpolate_name(pattern, variables, &config.date_format);
-    let desired = crate::core::validated::ProjectFolderName::parse(&rendered)
-        .with_context(|| format!("{source} resolved to '{rendered}'"))?
-        .into_string();
-    Ok(Some(desired))
-}
-
 /// The template a register without one uses: the basics
 /// `Metadata::from_plan_at` and `project_info::render` need, and nothing else.
 pub fn registered_stub_template() -> Template {
@@ -538,8 +594,7 @@ pub fn resolve_created(
     override_date: Option<&str>,
 ) -> Result<String> {
     if let Some(value) = override_date {
-        let parsed = NaiveDate::parse_from_str(value, "%Y-%m-%d")
-            .with_context(|| format!("--created '{value}' is not a valid YYYY-MM-DD date"))?;
+        let parsed = parse_created(value)?;
         return Ok(format!("{parsed}T00:00:00Z"));
     }
     if use_today {

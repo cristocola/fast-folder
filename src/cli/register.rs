@@ -13,11 +13,9 @@
 //! `recent`, `search`, `tag`, and `note`.
 //!
 //! # Architecture
-//! [`register_core`] is a compatibility adapter over `core::operations`. The
-//! CLI [`run`] is a thin
-//! shell that gathers the interactive confirmations
-//! (the rename preview) and then delegates to
-//! `register_core`, finally printing the success summary.
+//! The registration itself is `core::operations::register`, which the app
+//! calls too. [`run`] gathers the interactive answers (the variables, the
+//! rename confirmation), calls it and prints what happened.
 
 use anyhow::{Context, Result, bail};
 use colored::Colorize;
@@ -26,11 +24,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cli::extra::Recognized;
-use crate::core::config::Config;
+use crate::core::config::{Config, NameDate};
 use crate::core::counter::Counters;
-use crate::core::library::Project;
-use crate::core::naming::{interpolate_name, parse_id_token};
-use crate::core::operations::registered_stub_template;
+use crate::core::library::{Project, is_hidden_name};
+use crate::core::naming::parse_id_token;
+use crate::core::operations::{
+    PinfoConflict, RegisterOptions, register, registered_stub_template, registration_name,
+    registration_vars, require_listable, resolve_created,
+};
 use crate::core::project_info;
 use crate::core::template::{self, IdConfig, Template};
 use crate::tui::vars::collect_vars;
@@ -40,19 +41,6 @@ use crate::util::tty;
 /// without a template. Surfaces clearly in `recent` listings so the user can
 /// tell "registered" projects apart from "created".
 pub const REGISTERED_SLUG: &str = crate::core::operations::REGISTERED_SLUG;
-
-/// What [`register_core`] should do when a `PROJECT_INFO.md` already exists in
-/// the target folder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PinfoConflict {
-    /// Overwrite the existing file with freshly-rendered metadata.
-    Overwrite,
-    /// Immediate no-op: keep the existing project and perform no follow-ups.
-    Skip,
-    /// Refuse to register at all — bail *before* any write so the caller can
-    /// confirm and retry cleanly.
-    Abort,
-}
 
 /// Every flag `fastf register` declares, merged from clap's own parse and from
 /// the trailing bucket, so a flag means the same thing wherever it was typed.
@@ -72,6 +60,7 @@ pub struct RegisterFlags {
     pub created: Option<String>,
     pub yes: bool,
     pub description: Option<String>,
+    pub name_date: Option<String>,
 }
 
 impl RegisterFlags {
@@ -89,6 +78,7 @@ impl RegisterFlags {
                 "created" => self.created = flag.value,
                 "yes" => self.yes = true,
                 "description" => self.description = flag.value,
+                "name-date" => self.name_date = flag.value,
                 other => bail!("flag `--{other}` is declared but not handled after the path"),
             }
         }
@@ -122,6 +112,7 @@ impl RegisterFlags {
                 (self.rename, "--rename"),
                 (self.apply, "--apply"),
                 (self.created.is_some(), "--created"),
+                (self.name_date.is_some(), "--name-date"),
             ] {
                 if set {
                     bail!(
@@ -130,6 +121,17 @@ impl RegisterFlags {
                          with --use-today)"
                     );
                 }
+            }
+        }
+        if let Some(word) = &self.name_date {
+            if !self.rename {
+                bail!(
+                    "--name-date only applies with --rename: it chooses the date written into \
+                     the new name"
+                );
+            }
+            if NameDate::parse(word).is_none() {
+                bail!("--name-date takes today or created; got '{word}'");
             }
         }
         Ok(())
@@ -145,88 +147,10 @@ pub struct RegisterArgs {
     pub rename: bool,
     pub use_today: bool,
     pub created_override: Option<String>,
+    /// The day a rename writes into the new name; `None` is the setting.
+    pub name_date: Option<NameDate>,
     pub yes: bool,
     pub description: String,
-}
-
-/// Compatibility options for [`register_core`]. New noninteractive callers use
-/// `core::operations::RegisterOptions`; the CLI builds this adapter after prompts.
-pub struct RegisterOptions {
-    pub path: PathBuf,
-    pub template_slug: Option<String>,
-    /// Raw variable values (pre-transform). Required variables must be present.
-    pub vars: HashMap<String, String>,
-    pub apply_structure: bool,
-    pub rename: bool,
-    pub use_today: bool,
-    pub created_override: Option<String>,
-    /// What to do if `PROJECT_INFO.md` already exists at the target.
-    pub on_pinfo_conflict: PinfoConflict,
-    /// The project's one line; empty for none.
-    pub description: String,
-}
-
-/// What actually happened during [`register_core`].
-#[derive(Debug)]
-pub struct RegisterOutcome {
-    /// The registered project (as it would be discovered from disk).
-    pub project: Project,
-    /// `Some(new_folder_name)` if the folder was renamed.
-    pub renamed_to: Option<String>,
-    /// Whether a fresh `PROJECT_INFO.md` was written.
-    pub pinfo_written: bool,
-    /// Whether `--apply` filled in missing template structure.
-    pub applied: bool,
-}
-
-// ---------------------------------------------------------------------------
-// Non-interactive engine
-// ---------------------------------------------------------------------------
-
-/// Onboard an existing folder by writing a `PROJECT_INFO.md` into it — fully
-/// non-interactive. This is register's whole job: the file makes the
-/// folder discoverable (filesystem-as-truth); there is no separate index.
-///
-/// The ID is **recovered from the folder name** (`ID####` token, any digit
-/// count) when present — the only place folder names still influence identity —
-/// otherwise minted fresh from the self-healed counter floor. On a
-/// `PinfoConflict::Abort` collision nothing is committed.
-pub fn register_core(opts: RegisterOptions) -> Result<RegisterOutcome> {
-    let outcome = crate::core::operations::register(crate::core::operations::RegisterOptions {
-        path: opts.path,
-        template_slug: opts.template_slug,
-        vars: opts.vars,
-        apply_structure: opts.apply_structure,
-        rename: opts.rename,
-        use_today: opts.use_today,
-        created_override: opts.created_override,
-        on_pinfo_conflict: match opts.on_pinfo_conflict {
-            PinfoConflict::Overwrite => crate::core::operations::PinfoConflict::Overwrite,
-            PinfoConflict::Skip => crate::core::operations::PinfoConflict::Skip,
-            PinfoConflict::Abort => crate::core::operations::PinfoConflict::Abort,
-        },
-        description: opts.description,
-    })?;
-    if let Some(error) = &outcome.rename_error {
-        eprintln!(
-            "{} project registered, but rename failed: {}",
-            "warning:".yellow().bold(),
-            error
-        );
-    }
-    if let Some(error) = &outcome.apply_error {
-        eprintln!(
-            "{} project registered, but template apply was incomplete: {}",
-            "warning:".yellow().bold(),
-            error
-        );
-    }
-    Ok(RegisterOutcome {
-        project: outcome.project,
-        renamed_to: outcome.renamed_to,
-        pinfo_written: outcome.pinfo_written,
-        applied: outcome.applied,
-    })
 }
 
 // ---------------------------------------------------------------------------
@@ -257,13 +181,13 @@ impl RenamePlan {
     }
 }
 
-/// Compute [`RenamePlan`] for `path`. `tmpl` is the attached template, or the
-/// registered stub when there is none (`has_template` says which).
+/// Compute [`RenamePlan`] for registering `path` as `options` ask. `tmpl` is
+/// the attached template, or the registered stub when there is none. Without
+/// a rename, `desired` is the folder's own name.
 pub fn plan_rename(
     path: &Path,
+    options: &RegisterOptions,
     tmpl: &Template,
-    has_template: bool,
-    collected_vars: &HashMap<String, String>,
     cfg: &Config,
 ) -> Result<RenamePlan> {
     let current_name = path
@@ -278,17 +202,18 @@ pub fn plan_rename(
         None => Counters::next_value(cfg, &counters)?,
     };
     let id = Counters::format_id(&tmpl.id.prefix, tmpl.id.digits, id_value);
-    let mut preview_vars = if has_template {
-        build_plan_vars(tmpl, collected_vars, &id)?
+    let desired = if options.rename {
+        let raw = match options.template_slug {
+            Some(_) => crate::core::vars::validated_raw_values(tmpl, &options.vars)?,
+            None => HashMap::new(),
+        };
+        let vars = registration_vars(options, tmpl, &raw, &id, &current_name)?;
+        let created =
+            resolve_created(path, options.use_today, options.created_override.as_deref())?;
+        registration_name(options, tmpl, &vars, cfg, &created)?
     } else {
-        HashMap::from([("id".to_string(), id.clone())])
+        current_name.clone()
     };
-    if !has_template {
-        preview_vars
-            .entry("name".to_string())
-            .or_insert_with(|| crate::core::operations::slugify_folder_name(&current_name));
-    }
-    let desired = desired_rename(tmpl, has_template, &preview_vars, cfg)?.unwrap_or_default();
     Ok(RenamePlan {
         id,
         recovered: recovered_value.is_some(),
@@ -298,13 +223,17 @@ pub fn plan_rename(
 }
 
 /// The direct children of `base` that have no `PROJECT_INFO.md`, sorted — the
-/// exact set `--recursive` would write into.
+/// exact set `--recursive` would write into. Dot folders are left out, as
+/// discovery leaves them out, and so are links, which register refuses.
 pub fn recursive_targets(base: &Path) -> Result<Vec<PathBuf>> {
     let mut targets: Vec<PathBuf> = fs::read_dir(base)
         .with_context(|| format!("reading {}", crate::util::paths::display_path(base)))?
         .flatten()
+        .filter(|e| !is_hidden_name(&e.file_name().to_string_lossy()))
+        // The entry's own type, so a link to a folder is not one.
+        .filter(|e| e.file_type().is_ok_and(|kind| kind.is_dir()))
         .map(|e| e.path())
-        .filter(|p| p.is_dir() && !project_info::pinfo_path(p).exists())
+        .filter(|p| !project_info::pinfo_path(p).exists())
         .collect();
     targets.sort();
     Ok(targets)
@@ -328,12 +257,6 @@ pub fn recursive_id(template_slug: Option<&str>) -> IdConfig {
         .unwrap_or_default()
 }
 
-/// The stub template a register without one uses. Public so the guided app can
-/// preview the same name the commit will produce.
-pub fn stub_template() -> Template {
-    registered_stub_template()
-}
-
 // ---------------------------------------------------------------------------
 // Interactive CLI shell
 // ---------------------------------------------------------------------------
@@ -346,6 +269,8 @@ pub fn run(args: RegisterArgs) -> Result<()> {
             crate::util::paths::display_path(&args.path)
         )
     })?;
+    // Before any question, as for a folder that is already a project.
+    require_listable(&canonical)?;
     refuse_a_project(&canonical)?;
 
     let cfg = Config::load()?;
@@ -358,7 +283,7 @@ pub fn run(args: RegisterArgs) -> Result<()> {
             let t = template::find_by_slug(slug)?;
             let flag = Some(std::mem::take(&mut args.description)).filter(|f| !f.is_empty());
             args.description = crate::cli::new::description_flag(&t, &mut args.vars, flag);
-            warn_unknown_vars(&t, &args);
+            crate::cli::new::warn_unknown_vars(&t, &args.vars);
             let Some(v) = collect_vars(&t, &args.vars)? else {
                 crate::tui::prompt::report_cancelled("nothing was registered");
                 return Ok(());
@@ -368,75 +293,56 @@ pub fn run(args: RegisterArgs) -> Result<()> {
         None => (registered_stub_template(), HashMap::new()),
     };
 
-    let rename = decide_rename(&args, &canonical, &tmpl, &collected_vars, &cfg)?;
-
-    if args.apply_structure {
-        println!();
-    }
-
-    let description = args.description;
-    let outcome = register_core(RegisterOptions {
+    let mut options = RegisterOptions {
         path: args.path,
         template_slug: args.template_slug,
         vars: collected_vars,
-        description,
+        description: args.description,
         apply_structure: args.apply_structure,
-        rename,
+        rename: args.rename,
         use_today: args.use_today,
         created_override: args.created_override,
+        name_date: args.name_date,
         on_pinfo_conflict: PinfoConflict::Abort,
-    })?;
+    };
+    if options.rename && !args.yes {
+        options.rename = confirm_rename(&canonical, &options, &tmpl, &cfg)?;
+    }
 
+    if options.apply_structure {
+        println!();
+    }
+
+    let outcome = register(options)?;
+
+    for warning in outcome.warnings() {
+        eprintln!("{} {warning}", "warning:".yellow().bold());
+    }
     print_registered(&outcome.project);
     Ok(())
 }
 
-fn warn_unknown_vars(t: &Template, args: &RegisterArgs) {
-    let known: std::collections::HashSet<&str> =
-        t.variables.iter().map(|v| v.slug.as_str()).collect();
-    for k in args.vars.keys() {
-        if !known.contains(k.as_str()) {
-            eprintln!(
-                "{} unknown variable '--{}' — not defined in template '{}'",
-                "warning:".yellow().bold(),
-                k,
-                t.slug
-            );
-        }
-    }
-}
-
-/// Decide whether to actually rename: preview the target and confirm.
-fn decide_rename(
-    args: &RegisterArgs,
+/// Show the new name and ask.
+fn confirm_rename(
     canonical: &Path,
+    options: &RegisterOptions,
     tmpl: &Template,
-    collected_vars: &HashMap<String, String>,
     cfg: &Config,
 ) -> Result<bool> {
-    let mut rename = args.rename;
-    if rename && !args.yes {
-        tty::require_tty(
-            "confirm the rename",
-            "pass --yes to rename without confirming",
-        )?;
-        let plan = plan_rename(
-            canonical,
-            tmpl,
-            args.template_slug.is_some(),
-            collected_vars,
-            cfg,
-        )?;
-        if plan.renames() {
-            println!();
-            rename = crate::tui::prompt::confirm(
-                &format!("Rename '{}' → '{}'?", plan.current_name, plan.desired),
-                true,
-            )?
-            .unwrap_or(false);
-        }
+    tty::require_tty(
+        "confirm the rename",
+        "pass --yes to rename without confirming",
+    )?;
+    let plan = plan_rename(canonical, options, tmpl, cfg)?;
+    if !plan.renames() {
+        return Ok(true);
     }
-    Ok(rename)
+    println!();
+    let answer = crate::tui::prompt::confirm(
+        &format!("Rename '{}' → '{}'?", plan.current_name, plan.desired),
+        true,
+    )?;
+    Ok(answer.unwrap_or(false))
 }
 
 /// A folder that already holds a `PROJECT_INFO.md` is a project, and that file
@@ -526,7 +432,7 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
     if targets.is_empty() {
         println!(
             "{}",
-            "Every direct child already has a PROJECT_INFO.md — nothing to register.".dimmed()
+            "No folder here is left to register. Projects, hidden folders and links are passed over.".dimmed()
         );
         return Ok(());
     }
@@ -561,7 +467,7 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
     let mut registered = 0usize;
     let mut skipped = 0usize;
     for path in targets {
-        match register_core(RegisterOptions {
+        match register(RegisterOptions {
             path: path.clone(),
             template_slug: args.template_slug.clone(),
             description: String::new(),
@@ -570,6 +476,7 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
             rename: false,
             use_today: args.use_today,
             created_override: None,
+            name_date: None,
             on_pinfo_conflict: PinfoConflict::Skip,
         }) {
             Ok(outcome) => {
@@ -618,67 +525,6 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
         );
     }
     Ok(())
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/// Apply each template variable's transform + sanitize to the raw values and
-/// inject the synthetic `{id}` token, matching `project::plan` so register and
-/// `new` produce identical names / frontmatter.
-fn build_plan_vars(
-    tmpl: &Template,
-    raw_vars: &HashMap<String, String>,
-    id_str: &str,
-) -> Result<HashMap<String, String>> {
-    let mut plan_vars = crate::core::vars::rendered_values(tmpl, raw_vars)?;
-    plan_vars.insert("id".to_string(), id_str.to_string());
-    Ok(plan_vars)
-}
-
-/// Render the rename target for a folder. Returns `Ok(Some(name))` with the
-/// rendered name, or `Err` if the configured pattern resolves to empty. The
-/// caller compares against the current folder name to decide whether to move.
-fn desired_rename(
-    tmpl: &Template,
-    has_template: bool,
-    plan_vars: &HashMap<String, String>,
-    cfg: &Config,
-) -> Result<Option<String>> {
-    let (pattern, pattern_source) = if has_template {
-        (tmpl.naming_pattern.as_str(), "template naming_pattern")
-    } else {
-        (
-            cfg.register_naming_pattern.as_str(),
-            "register_naming_pattern",
-        )
-    };
-    let desired = interpolate_name(pattern, plan_vars, &cfg.date_format);
-    if desired.is_empty() {
-        bail!(
-            "{} resolved to an empty name — cannot rename",
-            pattern_source
-        );
-    }
-    Ok(Some(desired))
-}
-
-/// Resolve the `created` timestamp for a registered folder.
-///
-/// Precedence:
-/// 1. `override_date` ("YYYY-MM-DD") → `YYYY-MM-DDT00:00:00Z`.
-/// 2. `use_today` → `util::time::now_iso8601()`.
-/// 3. fs `created()` → fallback to `modified()` → fallback to `now`.
-///
-/// Pure function (no Counters/Config dependency) so tests can exercise every
-/// branch without touching the install dir.
-pub fn resolve_created(
-    path: &Path,
-    use_today: bool,
-    override_date: Option<&str>,
-) -> Result<String> {
-    crate::core::operations::resolve_created(path, use_today, override_date)
 }
 
 #[cfg(test)]
@@ -738,11 +584,22 @@ mod tests {
         let folder = sandbox.path().join("Old Project");
         fs::create_dir(&folder).unwrap();
 
+        let options = RegisterOptions {
+            path: folder.clone(),
+            template_slug: None,
+            vars: HashMap::new(),
+            apply_structure: false,
+            rename: true,
+            use_today: false,
+            created_override: None,
+            name_date: None,
+            on_pinfo_conflict: PinfoConflict::Abort,
+            description: String::new(),
+        };
         let refused = plan_rename(
             &folder,
+            &options,
             &registered_stub_template(),
-            false,
-            &HashMap::new(),
             &Config::default(),
         )
         .map(|plan| plan.id)

@@ -67,19 +67,7 @@ pub fn run(args: ApplyArgs) -> Result<()> {
         );
     }
 
-    // Warn on unknown --vars
-    let known_slugs: std::collections::HashSet<&str> =
-        tmpl.variables.iter().map(|v| v.slug.as_str()).collect();
-    for key in args.vars.keys() {
-        if !known_slugs.contains(key.as_str()) {
-            eprintln!(
-                "{} unknown variable '--{}' — not defined in template '{}'",
-                "warning:".yellow().bold(),
-                key,
-                tmpl.slug
-            );
-        }
-    }
+    crate::cli::new::warn_unknown_vars(&tmpl, &args.vars);
 
     let Some(raw_vars) = collect_if_needed(&tmpl, &args.vars)? else {
         crate::tui::prompt::report_cancelled("nothing was applied");

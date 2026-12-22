@@ -264,17 +264,22 @@ and register's root is an existing canonical path. Its ID is an `ID####` token i
 the folder name (`naming::parse_id_token`, the *only* place a folder name affects
 identity) or fresh from the floor; a recovered low ID never lowers the counter.
 Without `--template` it uses the `(registered)` stub. `PinfoConflict` (Abort /
-Skip / Overwrite) is what "already a project" means. **Neither surface registers
+Skip) is what "already a project" means. **Neither surface registers
 over a project**: its `PROJECT_INFO.md` is its only record (notes, todos, tags,
 and its ID when the name holds none), so `fastf register` and the app refuse one
 before anything is asked, `--yes` included, and the engine is handed `Abort`;
-a bulk register is handed `Skip`. `Overwrite` stays for a caller that has
-removed the record on purpose. `--recursive` covers every
+a bulk register is handed `Skip`. `--recursive` covers every
 metadata-less direct child; `--dry-run` writes nothing; `--apply` needs
 `--template`; `--rename` falls back to `cfg.register_naming_pattern`, which
 `config set` refuses without `{id}`, or same-named folders would rename onto each
-other. The template-less path has no transform, so it uses `slugify_folder_name`
-(`sanitize_name` keeps spaces). `parse_id_token(name, prefix)` is register's;
+other. A token nothing fills is refused at `config set` and again at a rename
+(`naming::check_register_pattern`), and `operations::registration_name` is the
+one answer the preview shows and the commit uses, asked before the record is
+written. With `register-name-date` or `--name-date` at `created`, the name's
+date is the record's day here: a typed date as typed, a time read off the
+folder converted from the UTC the record holds. The template-less path has no
+transform, so it uses `slugify_folder_name` (`sanitize_name` keeps spaces).
+`parse_id_token(name, prefix)` is register's;
 `naming::id_value` is prefix-agnostic trailing digits. Do not swap them.
 
 **A project's number is written down, not re-derived.** `Metadata.id_number`

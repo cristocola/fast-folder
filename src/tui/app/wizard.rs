@@ -400,7 +400,7 @@ impl App {
             .unwrap_or_default()
     }
 
-    fn prefs(&self) -> Prefs {
+    pub(super) fn prefs(&self) -> Prefs {
         self.summary
             .as_ref()
             .map(|summary| summary.prefs.clone())

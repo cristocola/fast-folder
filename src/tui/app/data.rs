@@ -58,6 +58,8 @@ pub struct Prefs {
     /// Whether a create shows its plan and waits for a yes.
     pub confirm_create: bool,
     pub register_naming_pattern: String,
+    /// What the register form's "Date in name" starts on.
+    pub register_name_date: crate::core::config::NameDate,
     /// The hat (`Config::resolve_hat`), which the header shows.
     pub hat: Option<String>,
     /// The agent's shell line (`Config::resolve_agent`), which the agent
@@ -97,6 +99,8 @@ pub struct Settings {
     pub confirm_create: bool,
     pub recent_default_limit: usize,
     pub register_naming_pattern: String,
+    /// `today` or `created`.
+    pub register_name_date: String,
     pub on_name_collision: String,
     pub git_init: bool,
     pub reveal: bool,

@@ -57,6 +57,20 @@ pub(crate) fn description_flag(
     String::new()
 }
 
+/// Warn about a `--slug=value` that names no variable of the template.
+pub(crate) fn warn_unknown_vars(tmpl: &Template, vars: &HashMap<String, String>) {
+    for key in vars.keys() {
+        if !tmpl.variables.iter().any(|v| v.slug == *key) {
+            eprintln!(
+                "{} unknown variable '--{}' — not defined in template '{}'",
+                "warning:".yellow().bold(),
+                key,
+                tmpl.slug
+            );
+        }
+    }
+}
+
 pub fn run(mut args: NewArgs) -> Result<()> {
     let mut config = Config::load()?;
     // Set when `--base-dir` names a folder the library does not read: the
@@ -82,19 +96,7 @@ pub fn run(mut args: NewArgs) -> Result<()> {
 
     let description = description_flag(&tmpl, &mut args.vars, args.description.take());
 
-    // Warn about CLI var keys that don't match any template variable
-    let known_slugs: std::collections::HashSet<&str> =
-        tmpl.variables.iter().map(|v| v.slug.as_str()).collect();
-    for key in args.vars.keys() {
-        if !known_slugs.contains(key.as_str()) {
-            eprintln!(
-                "{} unknown variable '--{}' — not defined in template '{}'",
-                "warning:".yellow().bold(),
-                key,
-                tmpl.slug
-            );
-        }
-    }
+    warn_unknown_vars(&tmpl, &args.vars);
 
     // Collect variable values (flags → interactive fallback). Esc at any
     // variable cancels the whole create: no folder, no ID.

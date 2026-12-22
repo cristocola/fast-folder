@@ -529,3 +529,28 @@ fn sample_create_preview() -> fastf::tui::app::wizard::Preview {
         previews: Vec::new(),
     }))
 }
+
+/// The date in the new name is asked only of a rename, starts on the setting,
+/// and reaches the request.
+#[test]
+fn register_asks_the_date_in_the_name_only_of_a_rename() {
+    use fastf::core::config::NameDate;
+    use fastf::tui::app::register::{FIELD_NAME_DATE, FIELD_RENAME, request};
+
+    let mut app = fixture(3, 120, 40);
+    app.summary.as_mut().unwrap().prefs.register_name_date = NameDate::Created;
+    press(&mut app, Key::ch('e'));
+    let flow = |app: &App| match app.modals.top() {
+        Some(Modal::Flow(flow)) => (**flow).clone(),
+        _ => panic!("the register form"),
+    };
+    assert!(flow(&app).form.field(FIELD_NAME_DATE).unwrap().hidden);
+    assert_eq!(request(&flow(&app)).name_date, None);
+
+    while flow(&app).form.focused().map(|field| field.key.as_str()) != Some(FIELD_RENAME) {
+        press(&mut app, Key::plain(KeyCode::Tab));
+    }
+    press(&mut app, Key::ch(' '));
+    assert!(!flow(&app).form.field(FIELD_NAME_DATE).unwrap().hidden);
+    assert_eq!(request(&flow(&app)).name_date, Some(NameDate::Created));
+}

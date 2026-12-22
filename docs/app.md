@@ -390,7 +390,9 @@ variable left empty, a template that will not load: the message appears under
 the form and the cursor moves to the field that caused it, with the text
 exactly as it was typed. Register asks about the scope first, and choosing
 "every unregistered folder in a base" removes the questions bulk registration
-cannot answer — it never renames and never fills in a template.
+cannot answer — it never renames and never fills in a template. Turning on
+"Standardize name" adds "Date in name", which is today or the date that
+"Created" says. It starts on the `register-name-date` setting.
 
 `config set confirm-create false` skips the preview for a create: the plan is
 still built the same way, so every refusal still lands on its field, and then

@@ -501,6 +501,7 @@ enum Commands {
             fastf register ./old-project -t music-video --apply  # also fill template structure\n  \
             fastf register ./old-project -t music-video --rename # rename to naming_pattern\n  \
             fastf register ./old-project --use-today             # ignore folder mtime\n  \
+            fastf register ./old-project --rename --name-date created  # its own date in the name\n  \
             fastf register ~/Projects --recursive --dry-run      # preview a bulk import\n  \
             fastf register ~/Projects --recursive                # onboard every child"
     )]
@@ -552,6 +553,13 @@ enum Commands {
         /// One line saying what the project is, shown in every list (not with --recursive)
         #[arg(long, value_name = "TEXT", conflicts_with = "recursive")]
         description: Option<String>,
+
+        /// Which date the new name carries, with --rename. `today` is the
+        /// default. `created` is the date the record claims: the folder's own,
+        /// or what --created or --use-today says. The register-name-date setting
+        /// changes the default.
+        #[arg(long, value_name = "today|created")]
+        name_date: Option<String>,
 
         /// Variable values as --slug=value flags when --template is set.
         /// Same parsing contract as `fastf new`: vars use =; flags may appear in any order.
@@ -1549,6 +1557,7 @@ fn run() -> Result<()> {
             created,
             yes,
             description,
+            name_date,
             extra,
         }) => run_register(
             path,
@@ -1562,6 +1571,7 @@ fn run() -> Result<()> {
                 created,
                 yes,
                 description,
+                name_date,
             },
             extra,
         ),
@@ -1814,6 +1824,10 @@ fn run_register(
             rename: flags.rename,
             use_today: flags.use_today,
             created_override: flags.created,
+            name_date: flags
+                .name_date
+                .as_deref()
+                .and_then(fastf::core::config::NameDate::parse),
             yes: flags.yes,
             description: flags.description.unwrap_or_default(),
         })

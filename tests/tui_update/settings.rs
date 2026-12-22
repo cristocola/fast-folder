@@ -14,6 +14,7 @@ fn sample() -> Settings {
         confirm_create: true,
         recent_default_limit: 20,
         register_naming_pattern: "{date}_{name}_{id}".to_string(),
+        register_name_date: Default::default(),
         on_name_collision: "suffix".to_string(),
         counter_floor: 248,
         next_id: "ID0249".to_string(),

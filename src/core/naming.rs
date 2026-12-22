@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
-use chrono::Local;
+use anyhow::{Result, bail};
+use chrono::{DateTime, Local};
 
 use crate::core::config::DEFAULT_DATE_FORMAT;
 use crate::util::fs_kind::Format;
@@ -32,13 +33,17 @@ pub struct RenderContext {
 
 impl RenderContext {
     /// Sample the clock once.
+    pub fn now(date_format: &str) -> Self {
+        Self::at(Local::now(), date_format)
+    }
+
+    /// The date tokens of one given moment.
     ///
     /// A `date_format` written into `config.toml` by hand that no date fills
     /// in renders as [`DEFAULT_DATE_FORMAT`], said once per process: the
     /// file is read leniently, and a create must not die on one bad setting.
     /// `config set` refuses such a format before it is stored.
-    pub fn now(date_format: &str) -> Self {
-        let now = Local::now();
+    pub fn at(now: DateTime<Local>, date_format: &str) -> Self {
         let date = crate::util::time::format_date(&now, date_format).unwrap_or_else(|| {
             static SAID: std::sync::Once = std::sync::Once::new();
             SAID.call_once(|| {
@@ -168,6 +173,34 @@ pub fn interpolate_with(
 /// about what day it is.
 pub fn interpolate(pattern: &str, vars: &HashMap<String, String>, date_format: &str) -> String {
     interpolate_with(pattern, vars, &RenderContext::now(date_format))
+}
+
+/// Refuse a `{token}` in `register_naming_pattern` that nothing fills: it is
+/// written into the folder's name as it stands, in the place of what was
+/// meant. `config set` asks, and so does a rename, for a file written by hand.
+pub fn check_register_pattern(pattern: &str) -> Result<()> {
+    const KNOWN: [&str; 6] = ["date", "YYYY", "MM", "DD", "id", "name"];
+    let mut rest = pattern;
+    while let Some(close) = rest.find('}') {
+        if let Some(open) = rest[..close].rfind('{') {
+            let token = &rest[open..=close];
+            if !KNOWN.contains(&&rest[open + 1..close]) {
+                bail!(
+                    "register_naming_pattern holds {token}, which fastf does not fill. The \
+                     tokens are {{date}}, {{YYYY}}, {{MM}}, {{DD}}, {{id}} and {{name}}"
+                );
+            }
+            // Doubled braces stay as written (`interpolate_with`).
+            if rest[..open].ends_with('{') && rest[close + 1..].starts_with('}') {
+                bail!(
+                    "register_naming_pattern holds {{{token}}}, which fastf writes as it \
+                     stands. Write {token} to have it filled"
+                );
+            }
+        }
+        rest = &rest[close + 1..];
+    }
+    Ok(())
 }
 
 /// Characters that act as separators in a name.

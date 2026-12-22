@@ -111,7 +111,12 @@ fastf config set prompt-open-after-create false
 fastf config set confirm-create false            # skip "Create this project?" like a permanent --yes
 fastf config set recent-limit 50                 # the default --limit for `fastf recent`
 fastf config set preview-lines 12                # how many template files a create preview lists; 0 is none
+# The name `register --rename` gives a folder without a template. It must hold
+# {id}. It takes {date}, {YYYY}, {MM}, {DD}, {id} and {name} and no other token.
 fastf config set register-naming-pattern "{id}_{name}"
+# The date in that new name: today (the default) or created, which is the date
+# the project's record says it was created.
+fastf config set register-name-date created
 fastf config set on-name-collision error         # refuse a duplicate folder name (or one in other capitals) instead of adding _2
 
 # Post-create defaults

@@ -11,11 +11,23 @@ fastf creates and finds project folders. A folder is a project when it holds a
 `PROJECT_INFO.md` file. Its frontmatter carries the project's ID and a one line
 description. Its body holds dated notes under `## Notes` and a todo list under
 `## Todo`. Together they are the project's memory: what earlier sessions
-decided and what they left open. Read it through fastf when you start. Write to
-it through fastf as you work.
+decided and what they left open.
 
 If the project folder has its own instructions in a file such as `AGENTS.md`
 or `CLAUDE.md`, follow them where they differ from this skill.
+
+## Open nothing on the user's desktop
+
+Set `FASTF_NO_RELAUNCH=1` in the environment of each fastf call, so fastf never
+opens a terminal window of its own. Run these commands only when the user asks,
+since each one acts on their desktop:
+
+- `fastf open` shows the folder in their file manager;
+- `fastf term` opens a terminal window;
+- `fastf agent` starts another agent;
+- `fastf copy` replaces what is on their clipboard.
+
+`fastf path ID0047` prints a folder's path and touches nothing.
 
 ## Start with the project's page
 
@@ -56,7 +68,7 @@ project:
 fastf search lullaby                        # words from names, tags, variables and descriptions
 fastf search template=music-video tag:draft
 fastf recent --json                         # the newest 20, --limit N for more
-fastf path ID0047                           # the folder path alone, for cd "$(fastf path ID0047)"
+fastf path ID0047                           # the folder path alone
 fastf show ID0047 --json                    # all fastf knows about one project
 ```
 
@@ -66,6 +78,8 @@ fastf show ID0047 --json                    # all fastf knows about one project
 fastf todo list .                           # open todos by phase, with their numbers
 fastf todo list . --all                     # done todos too
 fastf todo done . 3                         # tick todo 3 and record the time
+fastf todo done . 3 --undo                  # untick it
+fastf todo remove . 3                       # take it off the list
 fastf todo add . "colour grade" --phase "Main Edit" --owner claude
 fastf todo owner . 3 acme                   # hand todo 3 to @acme
 fastf todo edit . 3 "colour grade the second verse"
@@ -75,8 +89,6 @@ fastf todo edit . 3 "colour grade the second verse"
   records no time, and the user's review of finished work reads those times.
 - A todo's number is its position in the file. Adding or removing a todo above
   it changes the number. Run `fastf todo list` again before you use a number.
-- `fastf todo list` ends each line with the todo's owner and the day it was
-  added.
 - The `@name` at the end of a todo is its owner. The owner can be an agent or
   a person. Leave a todo that belongs to somebody else to them unless the
   user asks you to take it.
@@ -134,14 +146,10 @@ fastf journal --grep codec                           # which projects met a prob
 fastf journal --todos --since 2026-12-08             # notes and ticked todos since a day
 ```
 
-The journal has no option for a single project, because `fastf notes` covers
-one project. Before you start a new project, read the lessons of earlier
-projects. `--template` narrows them to one kind of work, and
-`fastf template list` gives the template names. A lesson learned on another
-kind of work can apply too, so also run `fastf journal --kind lesson` without
-`--template`. A problem can also sit in a plain note without a kind.
-`fastf journal --grep WORD` finds it by a word such as a codec or a file
-name.
+Before you start a new project, read the lessons of earlier projects.
+`--template` narrows them to one kind of work, and `fastf template list` gives
+the template names. A lesson learned on another kind of work can apply too, so
+also run `fastf journal --kind lesson` without `--template`.
 
 ## Keep the state current
 
@@ -174,8 +182,7 @@ command is their agreement, except for `fastf delete`.
   the notes.
 - A rename replaces the whole folder name. Keep the date and the ID in the new
   name when the folder names carry them.
-- Without a terminal these commands stop with an error that names the flag to
-  pass, usually `--yes`. Pass `--yes` only after the user agreed.
+- Pass `--yes` only after the user agreed.
 - When a program is using the folder, fastf names it and stops. Tell the user
   what it named. Pass `--force` only on the user's word.
 - A job runs in a process of its own, so stopping the command does not stop
@@ -210,8 +217,7 @@ fastf new music-video --artist="June Harbor" --title=Lullaby --client_type=Clien
     otherwise, and `fastf search WORDS --json` lists every match;
   - `fastf show ID0047 --json` describes one project with its notes and todos;
   - `fastf notes ID0047 --json` and `fastf journal --json` list notes;
-  - `fastf desk --json` lists the next todo of each project.
-- If a fastf command opens a terminal window, set `FASTF_NO_RELAUNCH=1` in the
-  environment.
+  - `fastf desk --json` lists the next todo of each project, and
+    `--every-base` adds the bases the user marked inactive.
 - `fastf COMMAND --help` describes the installed version. Trust it over this
   skill where they differ.

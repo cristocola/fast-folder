@@ -33,7 +33,7 @@ paru -S fast-folder-bin
 # https://github.com/cristocola/fast-folder/releases
 
 # Your first project
-fastf                        # pick a template, fill the form, done
+fastf                        # press n, pick a template, fill the form, done
 ```
 
 Two templates are installed on first run. `general` is ready to use straight away and gives you a dated, numbered folder with an inbox inside it. `client-project` adds working and delivery folders plus a brief that fills itself in with the client's name and the project details.
@@ -42,7 +42,7 @@ More templates for specific kinds of work live in the [`examples/templates/`](ex
 
 ## What it does
 
-The long list. Every item is something you can do today, and each links to the guide that explains it.
+The long list. Every item is something you can do today. The links go to the guides that explain them.
 
 ### Creating
 
@@ -80,7 +80,7 @@ The long list. Every item is something you can do today, and each links to the g
 * **Stays quick on a large library.** The list appears before a single folder has been measured. Folder sizes are walked on background threads, two at a time, starting with the row you are on, and each one fills in where it belongs as it arrives. The walk also remembers the newest file it saw, so the pane can say what last moved. Each base keeps a small index beside its projects, so opening the app reads one file instead of walking every drive, and the index rebuilds itself from the folders whenever the two disagree. [docs/projects.md](docs/projects.md#live-folder-sizes)
 * **Holds projects on several drives at once.** You can have different project bases for different reasons: a fast internal drive for current work, an external drive for archived projects, a network share, or a folder that another operating system on the same machine also mounts. Point fast-folder at each of them and they become one library, with a column that says which base a project is on. In the terminal app, `b` marks which bases are active, so an archive can stay out of the daily list and come back with one key. When a drive is unplugged, its projects are skipped, and they come back when you plug it in again.
 * **Never freezes on a dead mount.** Every base is asked at once, under one deadline. A drive that stopped answering is named in the header as `unresponsive` and skipped, and every command about a project in another base goes on without it. [docs/projects.md](docs/projects.md#discovery-and-bases)
-* **Moves and copies projects safely.** `fastf move` uses a filesystem rename when both ends are on the same drive, which takes the same instant however large the folder is. Across drives it copies every ordinary file and every link into the new folder, verifies every path, type, byte length and link target against a manifest, confirms the source is unchanged, and writes `PROJECT_INFO.md` last so the folder becomes a project in one step. Only then does it take the original out of the library, also in one step, and remove it. An interruption can never leave half a project behind, and anything the new folder turns out to be missing is copied again from the original. Before anything changes it asks what is using the project — a program working in it or holding a file open, a container or sandbox mounting part of it, a service that names it — and moves, renames or deletes a project in use only with `--force`, saying what it went past. [docs/projects.md](docs/projects.md#a-project-something-is-using) Before copying anything it checks that the move can finish: that it can write in the source base, that the target has room, and that every name fits there. `fastf copy-to` does the same work and keeps the original, which is how a project goes onto a backup drive with its ID intact. A move runs in a process of its own and names every step as it counts it (copying 312 of 1473 files, removing the old copy 90 of 1473 entries), so closing the terminal or the app never stops one part of the way, and any other fastf can follow it with `fastf jobs` or cancel it. `fastf log` keeps every step; `fastf messages` keeps what fastf told you.
+* **Moves and copies projects safely.** A move on the same drive is instant at any size. A move to another drive copies everything first and then checks that every file arrived complete. Only after that check is the original removed. If something goes wrong on the way you still have your whole project. Before it copies it checks that the other drive has room and accepts every file name. If a program is still using the project fast-folder refuses to move it. A move keeps running when you close the terminal and `fastf jobs` shows how far it is. `fastf copy-to` puts a copy on a backup drive and keeps the original. [docs/projects.md](docs/projects.md#moving-projects-between-bases)
 * **Finishes what an interruption left, and asks you only what only you can decide.** `fastf reconcile` resumes or rolls back every move, copy, delete and create that did not finish, and the app does it by itself in the background. What needs a person (two copies that both changed, an old copy that may be the only one) is listed under `!` with the choices that settle it. [docs/cli.md](docs/cli.md#interrupted-operation-recovery)
 
 ### The app, the command line, the rest
@@ -119,7 +119,7 @@ Set the agent once with `fastf config set agent claude` and it starts in any pro
 
 ## The command line
 
-Every action in the app has a command, including `rename`, `unregister`, `delete`, `move` and `copy-to`. Output goes to stdout so it pipes and redirects cleanly, and the questions the command line asks are drawn in a few rows at the cursor, leaving whatever it printed above them on screen.
+Output goes to stdout so it pipes and redirects cleanly, and the questions the command line asks are drawn in a few rows at the cursor, leaving whatever it printed above them on screen.
 
 ```bash
 fastf new general --name="spring campaign"   # 2026-07-16_Spring_Campaign_ID0048/
@@ -180,7 +180,7 @@ pages, the completions for bash, zsh and fish, the desktop entry and the icons.
 
 Without `sudo`, or when there is no terminal to ask in, it uses `~/.local`. As
 root, and whenever `~/.local/bin` is already on your PATH, it installs without
-asking. Running it again updates the copy you already have, wherever that is.
+asking. Run it again to update fastf.
 
 zsh looks for completions only in folders it knows. When it does not know the
 one the script used, the script ends by printing the single `fpath` line to put
@@ -245,6 +245,8 @@ Every release archive is listed in `SHA256SUMS` and carries a signed build prove
 Configuration and templates live together in one data folder: `$FASTF_INSTALL_DIR` if set, else the binary's own directory when a `config.toml` sits beside it (portable mode), else `~/.config/fastf` or `%APPDATA%\fastf`. `fastf paths` shows yours. The ID counter lives with your projects, as a `.fastf-counter.toml` in each base, so every operating system that mounts the drive reads the same number. Details in [docs/config.md](docs/config.md).
 
 ## Documentation
+
+The website [fastf.argyrolabs.com](https://fastf.argyrolabs.com) shows fast-folder at work and lists every command. The guides have the details.
 
 | Guide | Contents |
 |---|---|

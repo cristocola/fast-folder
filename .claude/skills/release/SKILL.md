@@ -47,23 +47,18 @@ from the release:
    cristocola/fast-folder` for provenance.
 4. `packaging/aur/update.sh <version>`, with `FASTF_AUR_DIR` pointing at the
    two AUR clones.
-5. `makepkg -f` in **both** package dirs to validate. The source package's
-   `check()` runs the whole release suite. **The moment each build ends,
-   remove its build output**:
-   `chmod -R u+rwX pkg src && rm -rf pkg src` in both dirs. makepkg leaves
-   `pkg/` at mode 111, which no one can read, and anything that walks the
-   folders around the repository (a sandbox's start-up check, a backup, an
-   indexer) stops on it. `src/` holds a whole release build, which is too
-   large to leave inside a backed-up folder. Never leave either behind,
-   whether the build passed or failed.
-6. Copy `PKGBUILD` and `.SRCINFO` into each clone, commit and push
-   (`PUBLISHING.md` has the commands). `git ls-remote origin master` in each
-   clone is the authoritative check; the AUR RPC (`/rpc/v5/info`) lags the push
-   by minutes.
+5. Validate **both** packages with `makepkg -f` and remove each one's build
+   output, as `PUBLISHING.md` shows. The source package's `check()` runs the
+   whole release suite.
+6. Publish both to the AUR (`PUBLISHING.md` has the commands and the check).
 7. Commit the `packaging/aur` bump to the repo, through a PR.
-8. Stop. The maintainer updates the installed `fast-folder` package by hand and
+8. The maintainer updates the installed `fast-folder` package by hand and
    smoke-tests it: the first run bootstraps `~/.config/fastf`, `fastf` opens the
    app, `man fastf` and tab completion work.
+9. Bring the website up to date. It lives in `site/`, beside the repository on
+   the maintainer's machine, and builds its command reference from
+   `docs/features.md`. Rebuild it, show the maintainer the preview and
+   redeploy only after that.
 
 ## Gates
 
@@ -98,13 +93,15 @@ green rather than a checklist to work through. Each one runs locally:
 - `cargo test` with a **`noexec` temporary folder**, as hardening guides
   advise, by hand, since it needs a mount: mounted in a private namespace and
   run as yourself, not its root (whose
-  permissions would change what the permission tests see). The
-  systemd-unit job test fails there alone: its unit runs outside the
-  namespace and cannot see the folder.
+  permissions would change what the permission tests see). Without
+  `--no-fail-fast` the run stops at the first failing test binary. The one test
+  skipped starts a systemd unit, which runs outside the mount namespace and
+  cannot see the folder.
   ```
   D=$(mktemp -d); unshare -Urm sh -c "mount -t tmpfs -o noexec tmpfs $D && \
     exec unshare -U --map-user=$(id -u) --map-group=$(id -g) \
-    env TMPDIR=$D cargo test"
+    env TMPDIR=$D cargo test --no-fail-fast \
+    -- --skip a_move_outlives_the_systemd_unit_that_started_it"
   ```
   **Never run a suite on the desktop's own display**: `env -u DISPLAY -u
   WAYLAND_DISPLAY` in front of every run here, an automated one included. The

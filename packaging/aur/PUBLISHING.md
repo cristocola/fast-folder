@@ -49,9 +49,14 @@ cd packaging/aur
 ./update.sh X.Y.Z        # bumps pkgver, resets pkgrel, fills sha256sums, regenerates .SRCINFO
 
 # Validate each package. This builds (the source package also runs the release
-# test suite in check()) and installs nothing.
-(cd fast-folder && makepkg -f)
-(cd fast-folder-bin && makepkg -f)
+# test suite in check()) and installs nothing. Each build's output is removed
+# the moment it ends, whether it passed or not: makepkg leaves pkg/ at mode 111,
+# which stops anything that walks the folder, and src/ holds a whole release
+# build.
+for p in fast-folder fast-folder-bin; do
+  (cd "$p" && makepkg -f); echo "$p: makepkg exit $?"
+  chmod -R u+rwX "$p"/pkg "$p"/src && rm -rf "$p"/pkg "$p"/src
+done
 # If namcap is already installed: namcap PKGBUILD, then namcap on the built package.
 
 # Publish each package.
@@ -61,11 +66,13 @@ cp fast-folder/{PKGBUILD,.SRCINFO} "$aur/fast-folder/"
 cp fast-folder-bin/{PKGBUILD,.SRCINFO} "$aur/fast-folder-bin/"
 (cd "$aur/fast-folder-bin" && git add -A && git commit -m "fast-folder-bin X.Y.Z-1" && git push)
 
-# makepkg's output is ignored by git; remove it so the next bump starts clean.
+# The downloads and packages are ignored by git; remove them too.
 git clean -fdX .
 ```
 
 Notes:
+- `git ls-remote origin master` in each clone is the authoritative check that
+  the push landed. The AUR RPC (`/rpc/v5/info`) lags it by minutes.
 - **Never hand-edit `.SRCINFO`** — always regenerate with `makepkg --printsrcinfo > .SRCINFO`.
 - An AUR repo holds `PKGBUILD` and `.SRCINFO` at its root and nothing else.
 - Clean-chroot validation (optional, the gold standard): if `devtools` is already

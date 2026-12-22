@@ -326,7 +326,9 @@ pub fn fstab_points(fstab: &str) -> Vec<PathBuf> {
                 return None;
             }
             let point: PathBuf = Path::new(&unescape(point)).components().collect();
-            (point.is_absolute() && point != Path::new("/")).then_some(point)
+            // `has_root`, since Windows calls no `/mnt/x` absolute and the tests of
+            // this text run there too.
+            (point.has_root() && point != Path::new("/")).then_some(point)
         })
         .collect()
 }

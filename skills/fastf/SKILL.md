@@ -2,7 +2,7 @@
 name: fastf
 description: Works with fastf projects from the shell. fastf keeps each project in a folder whose PROJECT_INFO.md holds the project's todo list and its dated notes. With this skill an agent reads a project's page first and works its todo list. It records decisions and lessons as dated notes and searches the history of one project or of all projects. Use it when the working folder or a parent folder holds a PROJECT_INFO.md or when a task names a project by its ID (such as ID0047) or by its name. Use it also when someone asks what was decided or learned on a project and before finishing work in a fastf project.
 license: MIT
-compatibility: Needs the fastf command on PATH, version 3.22 or later.
+compatibility: Needs the fastf command on PATH, version 3.23.0 or later.
 ---
 
 # fastf
@@ -55,7 +55,7 @@ project:
 ```bash
 fastf search lullaby                        # words from names, tags, variables and descriptions
 fastf search template=music-video tag:draft
-fastf recent --json                         # the projects, newest first
+fastf recent --json                         # the newest 20, --limit N for more
 fastf path ID0047                           # the folder path alone, for cd "$(fastf path ID0047)"
 fastf show ID0047 --json                    # all fastf knows about one project
 ```
@@ -206,7 +206,8 @@ fastf new music-video --artist="June Harbor" --title=Lullaby --client_type=Clien
   with an `error:` line on standard error. Code 2 means the command line could
   not be parsed. Code 130 means the command was interrupted.
 - Output to a pipe is plain text. These commands print JSON with `--json`:
-  - `fastf recent --json` and `fastf search WORDS --json` list projects;
+  - `fastf recent --json` lists the newest 20 projects unless `--limit` says
+    otherwise, and `fastf search WORDS --json` lists every match;
   - `fastf show ID0047 --json` describes one project with its notes and todos;
   - `fastf notes ID0047 --json` and `fastf journal --json` list notes;
   - `fastf desk --json` lists the next todo of each project.

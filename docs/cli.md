@@ -277,8 +277,8 @@ resolves a *command runner* and cannot be told a starting directory. And
 because `fastf term` is an explicit request for a terminal,
 `fastf config set terminal none` — which switches off the automatic relaunch —
 does not switch it off. (An *ambiguous* headless `term` with `terminal = none`
-still has no window to ask in, so it errors into the journal like any suppressed
-relaunch.)
+still has no window to ask in, so the error goes to the system journal like any
+suppressed relaunch.)
 
 From a desktop launcher, an unambiguous `fastf term ID0047` opens the window
 directly. An ambiguous one opens a terminal to show the picker — and after you
@@ -390,7 +390,7 @@ fastf search ariana lullaby                      # both terms must match
 fastf search tag:draft                           # exact tag
 fastf search tag:client/*                        # tag wildcard
 fastf search template=music-video tag:draft      # clauses AND together
-fastf search artist=Aria* created>2026-01-01     # field wildcard + date comparison
+fastf search artist=Aria* 'created>2026-01-01'   # field wildcard + date comparison
 fastf search artist=*Grande                      # and it may lead, or do both: *ria*
 fastf search 'description=*fiverr*'              # the one-line description is a field too
 fastf search tag:draft --plain                   # pipe friendly
@@ -407,7 +407,7 @@ Free text is a case-insensitive substring match. It treats a space, `_` and `-` 
 ## Machine-readable output
 
 ```bash
-fastf recent --json                  # an array, one object per project
+fastf recent --json                  # the newest 20 projects as an array
 fastf search tag:draft --json
 fastf show ID0047                    # the summary a person reads
 fastf show ID0047 --json             # the same project, whole
@@ -416,6 +416,8 @@ fastf show ID0047 --json             # the same project, whole
 `--json` prints a bare array, so `fastf recent --json | jq '.[].id'` is the
 obvious thing, and it never opens the picker whatever the terminal is. It
 cannot be combined with `--plain`: they are two answers to the same question.
+`recent --json` stops at the `recent-limit` setting, which is 20 unless you
+change it. Pass `--limit N` for more. `search --json` lists every match.
 
 Each row carries `id`, `number`, `name`, `path`, `base`, `base_label`,
 `template`, `template_name`, `created`, `touched`, `description`, `tags` and

@@ -459,9 +459,7 @@ gh skill install cristocola/fast-folder fastf --agent claude-code --scope user
 ```
 
 `gh skill` takes the skill from the latest release of fastf, so its
-instructions match the released program. When it reports that the skill does
-not exist, the latest release came before the skill was added. Copy the folder
-from the repository in that case.
+instructions match the released program.
 
 ### Starting each session on the page
 

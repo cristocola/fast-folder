@@ -25,8 +25,8 @@ that holds its description, tags, dated notes and todo list. A todo may end in\n
 @owner, a name you write for yourself to say who it is with (an agent, a client,\n\
 your own hat), and the desk lists every project's next todo by that owner.\n\
 Templates, config, and counters live in one data folder: next to the binary when\n\
-a config.toml sits there (portable mode), otherwise in your user config\n\
-directory. See `fastf paths`.\n\
+a config.toml or a templates folder sits there (portable mode), otherwise in your\n\
+user config directory. See `fastf paths`.\n\
 \n\
 Getting started:\n  \
 fastf                        # the guided app: your whole library, on one screen\n  \
@@ -629,7 +629,7 @@ enum Commands {
             fastf search tag:draft\n  \
             fastf search tag:client/*\n  \
             fastf search template=music-video tag:draft\n  \
-            fastf search artist=Aria* created>2026-01-01\n  \
+            fastf search artist=Aria* 'created>2026-01-01'\n  \
             fastf search ariana template=music-video  # mix free + explicit\n  \
             fastf search tag:draft --plain"
     )]

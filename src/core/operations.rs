@@ -18,7 +18,9 @@ use crate::core::body;
 use crate::core::config::Config;
 use crate::core::counter::Counters;
 use crate::core::library::{self, MoveOutcome, Project};
-use crate::core::naming::{interpolate_name, parse_id_token, sanitize_name};
+use crate::core::naming::{
+    check_register_pattern, interpolate_name, parse_id_token, sanitize_name,
+};
 use crate::core::project::{self, ApplyAction, ProjectPlan};
 use crate::core::project_info;
 use crate::core::template::{self, IdConfig, Template};
@@ -234,6 +236,9 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
             options.created_override.as_deref(),
         )?;
         let tags = derived_tags(&template, &plan.vars);
+        // Before the write: a name that is refused must not leave a
+        // registered folder reported as a failure.
+        let desired = registration_rename(&options, &template, &plan, &config)?;
         write_registration_metadata(&plan, &template, &tags, &created)?;
         if id_value > counters.get() {
             Counters::record(&config, &base, id_value);
@@ -254,7 +259,6 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
             exists: true,
         };
         library::cache_upsert(&project.base, &project);
-        let desired = registration_rename(&options, &template, &plan, &config)?;
         (project, template, desired)
     };
 
@@ -398,7 +402,7 @@ fn registration_id(
 
 /// The plan's variables: the template's rendered values — or, without one,
 /// the folder name as `{name}` — and the id.
-fn registration_vars(
+pub(crate) fn registration_vars(
     options: &RegisterOptions,
     template: &Template,
     raw_values: &HashMap<String, String>,
@@ -424,18 +428,35 @@ fn registration_rename(
     plan: &ProjectPlan,
     config: &Config,
 ) -> Result<Option<String>> {
-    let desired = if options.rename {
-        desired_registration_name(
-            template,
-            options.template_slug.is_some(),
-            &plan.vars,
-            config,
-        )?
-        .filter(|name| name != &plan.folder_name)
+    if !options.rename {
+        return Ok(None);
+    }
+    let desired = registration_name(options, template, &plan.vars, config)?;
+    Ok(Some(desired).filter(|name| name != &plan.folder_name))
+}
+
+/// What a rename calls a folder being registered: the template's
+/// `naming_pattern`, or `register_naming_pattern` without one. The preview
+/// asks this and so does the commit.
+pub fn registration_name(
+    options: &RegisterOptions,
+    template: &Template,
+    variables: &HashMap<String, String>,
+    config: &Config,
+) -> Result<String> {
+    let (pattern, source) = if options.template_slug.is_some() {
+        (template.naming_pattern.as_str(), "template naming_pattern")
     } else {
-        None
+        check_register_pattern(&config.register_naming_pattern)?;
+        (
+            config.register_naming_pattern.as_str(),
+            "register_naming_pattern",
+        )
     };
-    Ok(desired)
+    let rendered = interpolate_name(pattern, variables, &config.date_format);
+    Ok(crate::core::validated::ProjectFolderName::parse(&rendered)
+        .with_context(|| format!("{source} resolved to '{rendered}'"))?
+        .into_string())
 }
 
 /// The rename and the apply, after the lock: each keeps its failure in the
@@ -504,27 +525,6 @@ fn derived_tags(template: &Template, variables: &HashMap<String, String>) -> Vec
     let mut tags = template.tags.clone();
     tags.extend(template.auto_tags(|slug| variables.get(slug).map(String::as_str)));
     tags
-}
-
-fn desired_registration_name(
-    template: &Template,
-    has_template: bool,
-    variables: &HashMap<String, String>,
-    config: &Config,
-) -> Result<Option<String>> {
-    let (pattern, source) = if has_template {
-        (template.naming_pattern.as_str(), "template naming_pattern")
-    } else {
-        (
-            config.register_naming_pattern.as_str(),
-            "register_naming_pattern",
-        )
-    };
-    let rendered = interpolate_name(pattern, variables, &config.date_format);
-    let desired = crate::core::validated::ProjectFolderName::parse(&rendered)
-        .with_context(|| format!("{source} resolved to '{rendered}'"))?
-        .into_string();
-    Ok(Some(desired))
 }
 
 /// The template a register without one uses: the basics

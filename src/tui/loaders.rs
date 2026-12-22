@@ -373,7 +373,7 @@ fn preview_register(
         crate::core::vars::validated_raw_values(&template, &request.vars)
             .map_err(|error| PreviewRefusal::anywhere(format!("{error:#}")))?;
     }
-    let plan = reg::plan_rename(&canonical, &template, has_template, &request.vars, &cfg)
+    let plan = reg::plan_rename(&canonical, &request.options(&canonical), &template, &cfg)
         .map_err(|error| PreviewRefusal::anywhere(format!("{error:#}")))?;
     let created = crate::core::operations::resolve_created(
         &canonical,

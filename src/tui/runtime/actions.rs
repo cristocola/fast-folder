@@ -527,30 +527,12 @@ fn set_config(key: &'static str, value: String) -> Result<ActionOutcome> {
     Ok(ActionOutcome::new(change, said).settings())
 }
 
-/// One folder, registered. Shared by the single and the recursive arms so
-/// both go through the same policy: a folder that already is a project is
-/// never written over. The preview refuses one; the engine refuses one that
-/// became a project since, and a bulk register passes it by.
+/// One folder, registered. Shared by the single and the recursive arms.
 fn register_one(
     request: &crate::tui::app::register::Request,
     path: &std::path::Path,
 ) -> Result<crate::core::operations::RegisterOutcome> {
-    use crate::core::operations::{PinfoConflict, RegisterOptions};
-    crate::core::operations::register(RegisterOptions {
-        path: path.to_path_buf(),
-        template_slug: request.template_slug.clone(),
-        vars: request.vars.clone(),
-        apply_structure: request.apply_structure && !request.recursive,
-        rename: request.rename && !request.recursive,
-        use_today: request.use_today,
-        created_override: request.created_override.clone(),
-        description: request.description.clone(),
-        on_pinfo_conflict: if request.recursive {
-            PinfoConflict::Skip
-        } else {
-            PinfoConflict::Abort
-        },
-    })
+    crate::core::operations::register(request.options(path))
 }
 
 /// Start another program for the user. Every path handed to one is checked

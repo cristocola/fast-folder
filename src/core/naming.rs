@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use anyhow::{Result, bail};
 use chrono::Local;
 
 use crate::core::config::DEFAULT_DATE_FORMAT;
@@ -168,6 +169,34 @@ pub fn interpolate_with(
 /// about what day it is.
 pub fn interpolate(pattern: &str, vars: &HashMap<String, String>, date_format: &str) -> String {
     interpolate_with(pattern, vars, &RenderContext::now(date_format))
+}
+
+/// Refuse a `{token}` in `register_naming_pattern` that nothing fills: it is
+/// written into the folder's name as it stands, in the place of what was
+/// meant. `config set` asks, and so does a rename, for a file written by hand.
+pub fn check_register_pattern(pattern: &str) -> Result<()> {
+    const KNOWN: [&str; 6] = ["date", "YYYY", "MM", "DD", "id", "name"];
+    let mut rest = pattern;
+    while let Some(close) = rest.find('}') {
+        if let Some(open) = rest[..close].rfind('{') {
+            let token = &rest[open..=close];
+            if !KNOWN.contains(&&rest[open + 1..close]) {
+                bail!(
+                    "register_naming_pattern holds {token}, which fastf does not fill. The \
+                     tokens are {{date}}, {{YYYY}}, {{MM}}, {{DD}}, {{id}} and {{name}}"
+                );
+            }
+            // Doubled braces stay as written (`interpolate_with`).
+            if rest[..open].ends_with('{') && rest[close + 1..].starts_with('}') {
+                bail!(
+                    "register_naming_pattern holds {{{token}}}, which fastf writes as it \
+                     stands. Write {token} to have it filled"
+                );
+            }
+        }
+        rest = &rest[close + 1..];
+    }
+    Ok(())
 }
 
 /// Characters that act as separators in a name.

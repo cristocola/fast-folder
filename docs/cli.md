@@ -837,6 +837,8 @@ The ID is recovered from an `ID####` token in the folder name when present (a fo
 
 `--rename` renders the template's `naming_pattern` when a template is given, or `config.register_naming_pattern` (default `{date}_{name}_{id}`) without one. It confirms before moving anything on disk unless `--yes` is set.
 
+The `register_naming_pattern` takes `{date}`, `{YYYY}`, `{MM}`, `{DD}`, `{id}` and `{name}`. Any other token is refused by name. The new name is worked out before anything is written, so a name that is refused leaves the folder untouched.
+
 ## Applying templates to existing folders
 
 ```bash

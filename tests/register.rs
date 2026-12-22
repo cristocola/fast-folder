@@ -701,3 +701,52 @@ fn register_refuses_a_folder_whose_name_starts_with_a_dot() {
         );
     });
 }
+
+/// A pattern written into `config.toml` by hand is checked before the record
+/// is, so a refused name leaves the folder as it was.
+#[test]
+fn register_refuses_a_rename_before_it_writes_anything() {
+    // An unknown token, and a pattern that leaves no name at all.
+    for (pattern, said) in [
+        ("{date}_{nmae}_{id}", "{nmae}"),
+        ("_-_", "a folder name cannot be empty"),
+    ] {
+        sandboxed(|install| {
+            Config {
+                register_naming_pattern: pattern.to_string(),
+                ..Config::default()
+            }
+            .save()
+            .unwrap();
+            let target = install.join("keep-me");
+            fs::create_dir_all(&target).unwrap();
+
+            let mut args = register_args(&target);
+            args.rename = true;
+            let err = register_run(args).expect_err("the pattern is refused");
+
+            assert!(format!("{err:#}").contains(said), "got: {err:#}");
+            assert!(target.is_dir(), "the folder keeps its name");
+            assert!(!target.join("PROJECT_INFO.md").exists(), "{pattern}");
+            assert_eq!(Counters::load_base(install), 0);
+        });
+    }
+}
+
+#[test]
+fn config_set_refuses_a_token_the_register_pattern_cannot_fill() {
+    let set = |pattern: &str| {
+        fastf::cli::config::apply(&mut Config::default(), "register-naming-pattern", pattern)
+    };
+    for (pattern, token) in [
+        ("{date}_{nmae}_{id}", "{nmae}"),
+        ("{Name}_{id}", "{Name}"),
+        ("{{name}}_{id}", "{{name}}"),
+    ] {
+        let err = set(pattern).expect_err(pattern);
+        assert!(err.to_string().contains(token), "got: {err:#}");
+    }
+    // Every known token, and a pattern that leaves the folder's name out.
+    set("{date}_{YYYY}{MM}{DD}_{name}_{id}").unwrap();
+    set("{id}").unwrap();
+}

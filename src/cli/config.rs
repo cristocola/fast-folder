@@ -684,6 +684,7 @@ fn set_register_naming_pattern(config: &mut Config, value: &str) -> Result<Strin
     if trimmed.is_empty() {
         bail!("register_naming_pattern cannot be empty");
     }
+    crate::core::naming::check_register_pattern(trimmed)?;
     // `{id}` is the safety net — without it the pattern would silently rename
     // several registered folders to the same path.
     if !trimmed.contains("{id}") {

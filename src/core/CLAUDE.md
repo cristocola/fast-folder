@@ -272,7 +272,10 @@ a bulk register is handed `Skip`. `--recursive` covers every
 metadata-less direct child; `--dry-run` writes nothing; `--apply` needs
 `--template`; `--rename` falls back to `cfg.register_naming_pattern`, which
 `config set` refuses without `{id}`, or same-named folders would rename onto each
-other. The template-less path has no transform, so it uses `slugify_folder_name`
+other. A token nothing fills is refused at `config set` and again at a rename
+(`naming::check_register_pattern`), and `operations::registration_name` is the
+one answer the preview shows and the commit uses, asked before the record is
+written. The template-less path has no transform, so it uses `slugify_folder_name`
 (`sanitize_name` keeps spaces). `parse_id_token(name, prefix)` is register's;
 `naming::id_value` is prefix-agnostic trailing digits. Do not swap them.
 

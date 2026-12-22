@@ -27,9 +27,10 @@ use crate::cli::extra::Recognized;
 use crate::core::config::Config;
 use crate::core::counter::Counters;
 use crate::core::library::{Project, is_hidden_name};
-use crate::core::naming::{interpolate_name, parse_id_token};
+use crate::core::naming::parse_id_token;
 use crate::core::operations::{
-    PinfoConflict, RegisterOptions, register, registered_stub_template, require_listable,
+    PinfoConflict, RegisterOptions, register, registered_stub_template, registration_name,
+    registration_vars, require_listable,
 };
 use crate::core::project_info;
 use crate::core::template::{self, IdConfig, Template};
@@ -164,13 +165,13 @@ impl RenamePlan {
     }
 }
 
-/// Compute [`RenamePlan`] for `path`. `tmpl` is the attached template, or the
-/// registered stub when there is none (`has_template` says which).
+/// Compute [`RenamePlan`] for registering `path` as `options` ask. `tmpl` is
+/// the attached template, or the registered stub when there is none. Without
+/// a rename, `desired` is the folder's own name.
 pub fn plan_rename(
     path: &Path,
+    options: &RegisterOptions,
     tmpl: &Template,
-    has_template: bool,
-    collected_vars: &HashMap<String, String>,
     cfg: &Config,
 ) -> Result<RenamePlan> {
     let current_name = path
@@ -185,17 +186,16 @@ pub fn plan_rename(
         None => Counters::next_value(cfg, &counters)?,
     };
     let id = Counters::format_id(&tmpl.id.prefix, tmpl.id.digits, id_value);
-    let mut preview_vars = if has_template {
-        build_plan_vars(tmpl, collected_vars, &id)?
+    let desired = if options.rename {
+        let raw = match options.template_slug {
+            Some(_) => crate::core::vars::validated_raw_values(tmpl, &options.vars)?,
+            None => HashMap::new(),
+        };
+        let vars = registration_vars(options, tmpl, &raw, &id, &current_name)?;
+        registration_name(options, tmpl, &vars, cfg)?
     } else {
-        HashMap::from([("id".to_string(), id.clone())])
+        current_name.clone()
     };
-    if !has_template {
-        preview_vars
-            .entry("name".to_string())
-            .or_insert_with(|| crate::core::operations::slugify_folder_name(&current_name));
-    }
-    let desired = desired_rename(tmpl, has_template, &preview_vars, cfg)?.unwrap_or_default();
     Ok(RenamePlan {
         id,
         recovered: recovered_value.is_some(),
@@ -275,24 +275,26 @@ pub fn run(args: RegisterArgs) -> Result<()> {
         None => (registered_stub_template(), HashMap::new()),
     };
 
-    let rename = decide_rename(&args, &canonical, &tmpl, &collected_vars, &cfg)?;
-
-    if args.apply_structure {
-        println!();
-    }
-
-    let description = args.description;
-    let outcome = register(RegisterOptions {
+    let mut options = RegisterOptions {
         path: args.path,
         template_slug: args.template_slug,
         vars: collected_vars,
-        description,
+        description: args.description,
         apply_structure: args.apply_structure,
-        rename,
+        rename: args.rename,
         use_today: args.use_today,
         created_override: args.created_override,
         on_pinfo_conflict: PinfoConflict::Abort,
-    })?;
+    };
+    if options.rename && !args.yes {
+        options.rename = confirm_rename(&canonical, &options, &tmpl, &cfg)?;
+    }
+
+    if options.apply_structure {
+        println!();
+    }
+
+    let outcome = register(options)?;
 
     for warning in outcome.warnings() {
         eprintln!("{} {warning}", "warning:".yellow().bold());
@@ -301,37 +303,27 @@ pub fn run(args: RegisterArgs) -> Result<()> {
     Ok(())
 }
 
-/// Decide whether to actually rename: preview the target and confirm.
-fn decide_rename(
-    args: &RegisterArgs,
+/// Show the new name and ask.
+fn confirm_rename(
     canonical: &Path,
+    options: &RegisterOptions,
     tmpl: &Template,
-    collected_vars: &HashMap<String, String>,
     cfg: &Config,
 ) -> Result<bool> {
-    let mut rename = args.rename;
-    if rename && !args.yes {
-        tty::require_tty(
-            "confirm the rename",
-            "pass --yes to rename without confirming",
-        )?;
-        let plan = plan_rename(
-            canonical,
-            tmpl,
-            args.template_slug.is_some(),
-            collected_vars,
-            cfg,
-        )?;
-        if plan.renames() {
-            println!();
-            rename = crate::tui::prompt::confirm(
-                &format!("Rename '{}' → '{}'?", plan.current_name, plan.desired),
-                true,
-            )?
-            .unwrap_or(false);
-        }
+    tty::require_tty(
+        "confirm the rename",
+        "pass --yes to rename without confirming",
+    )?;
+    let plan = plan_rename(canonical, options, tmpl, cfg)?;
+    if !plan.renames() {
+        return Ok(true);
     }
-    Ok(rename)
+    println!();
+    let answer = crate::tui::prompt::confirm(
+        &format!("Rename '{}' → '{}'?", plan.current_name, plan.desired),
+        true,
+    )?;
+    Ok(answer.unwrap_or(false))
 }
 
 /// A folder that already holds a `PROJECT_INFO.md` is a project, and that file
@@ -515,50 +507,6 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/// Apply each template variable's transform + sanitize to the raw values and
-/// inject the synthetic `{id}` token, matching `project::plan` so register and
-/// `new` produce identical names / frontmatter.
-fn build_plan_vars(
-    tmpl: &Template,
-    raw_vars: &HashMap<String, String>,
-    id_str: &str,
-) -> Result<HashMap<String, String>> {
-    let mut plan_vars = crate::core::vars::rendered_values(tmpl, raw_vars)?;
-    plan_vars.insert("id".to_string(), id_str.to_string());
-    Ok(plan_vars)
-}
-
-/// Render the rename target for a folder. Returns `Ok(Some(name))` with the
-/// rendered name, or `Err` if the configured pattern resolves to empty. The
-/// caller compares against the current folder name to decide whether to move.
-fn desired_rename(
-    tmpl: &Template,
-    has_template: bool,
-    plan_vars: &HashMap<String, String>,
-    cfg: &Config,
-) -> Result<Option<String>> {
-    let (pattern, pattern_source) = if has_template {
-        (tmpl.naming_pattern.as_str(), "template naming_pattern")
-    } else {
-        (
-            cfg.register_naming_pattern.as_str(),
-            "register_naming_pattern",
-        )
-    };
-    let desired = interpolate_name(pattern, plan_vars, &cfg.date_format);
-    if desired.is_empty() {
-        bail!(
-            "{} resolved to an empty name — cannot rename",
-            pattern_source
-        );
-    }
-    Ok(Some(desired))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,11 +564,21 @@ mod tests {
         let folder = sandbox.path().join("Old Project");
         fs::create_dir(&folder).unwrap();
 
+        let options = RegisterOptions {
+            path: folder.clone(),
+            template_slug: None,
+            vars: HashMap::new(),
+            apply_structure: false,
+            rename: true,
+            use_today: false,
+            created_override: None,
+            on_pinfo_conflict: PinfoConflict::Abort,
+            description: String::new(),
+        };
         let refused = plan_rename(
             &folder,
+            &options,
             &registered_stub_template(),
-            false,
-            &HashMap::new(),
             &Config::default(),
         )
         .map(|plan| plan.id)

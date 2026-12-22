@@ -7,9 +7,10 @@
 //! screen that is not a branch through a sequence of prompts but a scope field
 //! whose value hides the three questions it makes meaningless.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::App;
+use crate::core::operations::{PinfoConflict, RegisterOptions};
 use crate::tui::app::modal::Modal;
 use crate::tui::app::wizard::{self, FIELD_TEMPLATE, Flow, FlowKind, NO_TEMPLATE};
 use crate::tui::effect::Effect;
@@ -172,6 +173,30 @@ pub struct Request {
     pub recursive: bool,
     /// The project's one line; empty for none, and ignored in bulk.
     pub description: String,
+}
+
+impl Request {
+    /// What registering `path` asks of the engine, read by the preview and
+    /// the commit alike. A folder that already is a project is never written
+    /// over: the preview refuses one, the engine refuses one that became a
+    /// project since, and a bulk register passes it by.
+    pub fn options(&self, path: &Path) -> RegisterOptions {
+        RegisterOptions {
+            path: path.to_path_buf(),
+            template_slug: self.template_slug.clone(),
+            vars: self.vars.clone(),
+            apply_structure: self.apply_structure && !self.recursive,
+            rename: self.rename && !self.recursive,
+            use_today: self.use_today,
+            created_override: self.created_override.clone(),
+            description: self.description.clone(),
+            on_pinfo_conflict: if self.recursive {
+                PinfoConflict::Skip
+            } else {
+                PinfoConflict::Abort
+            },
+        }
+    }
 }
 
 impl App {

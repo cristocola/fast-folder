@@ -75,7 +75,7 @@ pub fn create(options: CreateOptions) -> Result<CreateOutcome> {
     let mut counters = Counters::load()?;
     let mut planned = project::plan(&template, &options.variables, &config, &counters)?;
     planned.description = description;
-    let plan = project::create(&planned, &template, &mut counters, &config, false)?;
+    let plan = project::create(&planned, &template, &mut counters, &config)?;
     Ok(CreateOutcome {
         template,
         config,

@@ -242,7 +242,7 @@ because the user typed a variable, not a folder name. `Template::validate` refus
 a `naming_pattern` starting with `.`, an empty `id.prefix` (or `parse_id_token`
 would read `Album_2024` as ID 2024), and `id.digits` outside `1..=MAX_ID_DIGITS`.
 
-`create_inner` claims with `fs::create_dir`, **not** `create_dir_all`, which
+`create` claims with `fs::create_dir`, **not** `create_dir_all`, which
 would let two racers merge into one folder, after re-checking that
 `root_path.parent()` **is** the base (an empty name joins to the base itself,
 whose parent is outside the library). Everything after the claim is in

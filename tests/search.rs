@@ -175,7 +175,7 @@ tags:
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         // Read the on-disk metadata for predicate evaluation.
         let meta = project_info::read_metadata(&plan.root_path)
@@ -286,7 +286,7 @@ variables:
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         let meta = project_info::read_metadata(&plan.root_path)
             .unwrap()
             .unwrap();

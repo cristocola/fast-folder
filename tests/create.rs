@@ -41,7 +41,7 @@ fn create_project_basic_round_trip() {
         assert_eq!(plan.folder_name, "T001_Hello_World");
 
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         // Verify folder tree exists.
         assert!(plan.root_path.join("src").join("core").is_dir());
@@ -71,7 +71,7 @@ fn counter_increments_across_runs() {
             let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
             assert_eq!(plan.counter_value, expected);
             let mut counters = counters;
-            project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+            project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         }
 
         assert_eq!(Counters::load_base(std::path::Path::new(&cfg.base_dir)), 3);
@@ -97,7 +97,7 @@ fn existing_project_fails_cleanly() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         // Second attempt at same path should fail.
         let counters2 = Counters::load().unwrap();
@@ -108,7 +108,7 @@ fn existing_project_fails_cleanly() {
         plan2.folder_name = plan.folder_name.clone();
         plan2.root_path = plan.root_path.clone();
         let mut counters2 = counters2;
-        let err = project::create(&plan2, &tmpl, &mut counters2, &cfg, false)
+        let err = project::create(&plan2, &tmpl, &mut counters2, &cfg)
             .expect_err("second create should fail");
         assert!(err.to_string().contains("already exists"), "got: {err:#}");
     });
@@ -151,7 +151,6 @@ structure:
             &tmpl,
             &mut counters,
             &cfg,
-            false,
         )
         .unwrap();
         let mut counters = Counters::load().unwrap();
@@ -160,7 +159,6 @@ structure:
             &tmpl,
             &mut counters,
             &cfg,
-            false,
         )
         .unwrap();
 
@@ -207,7 +205,6 @@ variables:
             &tmpl,
             &mut counters,
             &cfg,
-            false,
         )
         .unwrap();
         assert_eq!(first.folder_name, "Collide");
@@ -218,7 +215,6 @@ variables:
             &tmpl,
             &mut counters,
             &cfg,
-            false,
         )
         .expect_err("the second create must be refused, not suffixed");
         assert!(
@@ -249,7 +245,7 @@ fn create_is_discoverable_without_jsonl() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         // Filesystem-as-truth: no projects.jsonl; discovery reads the folder.
         assert!(
@@ -283,7 +279,7 @@ fn counter_self_heals_from_existing_projects() {
         // First project → T001; the counter advances to 1.
         let mut counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         assert_eq!(plan.id_str, "T001");
 
         // The mark is written into the base, not the data directory — that is
@@ -306,7 +302,7 @@ fn counter_self_heals_from_existing_projects() {
         let mut counters = Counters::load().unwrap();
         let plan2 = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         assert_eq!(plan2.id_str, "T002", "counter should self-heal past T001");
-        project::create(&plan2, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan2, &tmpl, &mut counters, &cfg).unwrap();
 
         // And the base's mark is rebuilt.
         assert!(Counters::load_base(base) >= 2);
@@ -331,7 +327,7 @@ fn the_counter_travels_with_the_base_not_the_data_dir() {
         vars.insert("name".to_string(), "first".to_string());
         let mut counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         assert_eq!(plan.id_str, "T001");
 
         // The mark goes to both places, for different reasons: the base so
@@ -376,7 +372,7 @@ fn unplugging_a_base_does_not_restart_numbering() {
             vars.insert("name".to_string(), format!("arch{i}"));
             let mut counters = Counters::load().unwrap();
             let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-            project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+            project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         }
         assert_eq!(Counters::load_base(&archive), 5);
 
@@ -700,7 +696,7 @@ files:
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &HashMap::new(), &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         // On Windows, join() converts to backslashes. File should exist either way.
         assert!(plan.root_path.join("a").join("b").join("c.txt").is_file());
@@ -722,7 +718,7 @@ fn project_info_md_written_on_new_with_resolved_variables() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let path = plan.root_path.join("PROJECT_INFO.md");
         assert!(
@@ -792,7 +788,7 @@ fn project_info_metadata_round_trips_via_yaml() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let meta = project_info::read_metadata(&plan.root_path)
             .expect("read_metadata Ok")
@@ -851,7 +847,7 @@ structure:
         assert!(!plan.folder_name.to_lowercase().contains("ariana"));
 
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let meta = project_info::read_metadata(&plan.root_path)
             .unwrap()
@@ -1103,7 +1099,8 @@ fn a_project_name_full_of_shell_syntax_cannot_split_a_post_create_command() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        let plan = project::create(&plan, &tmpl, &mut counters, &cfg, true).unwrap();
+        let plan = project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
+        project::run_post_create(&plan.root_path, &tmpl, &cfg);
 
         // The command ran, once, against the right folder.
         assert!(

@@ -160,8 +160,6 @@ place where the code is longer or looser than the rest.
 6. `cli::job_worker` has three batch loops with one skeleton. They differ in
    what a cancel, a pause and the housekeeping mean to each, which is why
    they are three.
-7. `project::create` takes `run_post`, which no surface sets, and about forty
-   tests pass `false`.
 ### Smaller findings
 
 - `query::resolve_field` clones per field access and `Predicate::Free`

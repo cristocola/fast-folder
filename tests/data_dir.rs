@@ -244,7 +244,7 @@ fn unknown_frontmatter_keys_survive_every_mutation() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         // Plant three things fastf has no field for: a scalar, a nested map, and
         // an unquoted number. Insert them *between* known keys so a merge that
@@ -367,7 +367,7 @@ fn write_frontmatter_bytes_preserved_on_no_op() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let pinfo = project_info::pinfo_path(&plan.root_path);
         let before = fs::read(&pinfo).unwrap();

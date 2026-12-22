@@ -150,7 +150,7 @@ files:
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let notes = fs::read_to_string(plan.root_path.join("NOTES.md")).unwrap();
         let expected = "This is a project for John Doe. Thank you John Doe for working with us on Amazing Project. Also thank you Steven Spielberg.\n";
@@ -212,7 +212,7 @@ structure:
 
         // ...is what the create delivers.
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         let root = &plan.root_path;
         assert!(
             root.join("pkg/__init__.py").is_file(),
@@ -270,7 +270,7 @@ exclude: [".DS_Store", "*.tmp"]
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let root = &plan.root_path;
         // Name + contents interpolated (title_underscore → Aurora).
@@ -601,7 +601,7 @@ exclude: [".DS_Store", "*.tmp"]
         // ...and the create writes exactly the list, byte for byte where the
         // preview showed bytes.
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         let root = &plan.root_path;
         for file in &report.files {
             assert!(
@@ -672,7 +672,7 @@ variables:
         );
 
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         for file in &report.files {
             assert!(
                 plan.root_path.join(file).is_file(),
@@ -1021,7 +1021,7 @@ fn the_gallery_code_templates_write_files_their_tools_read() {
                 .collect();
             let mut counters = Counters::load().unwrap();
             let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-            project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+            project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
             let read = |file: &str| fs::read_to_string(plan.root_path.join(file)).unwrap();
             match slug {
                 "rust-project" => {

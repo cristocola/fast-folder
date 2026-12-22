@@ -36,7 +36,6 @@
 //! programs are working in which folder. `core::desk` does the grouping;
 //! this module reads and prints.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -528,16 +527,4 @@ fn print_plain(groups: &[Group], hat: Option<&str>, now: &str) {
             );
         }
     }
-}
-
-/// Every owner the cards name, each with how many projects have their next
-/// todo under it. `peek` prints these counts.
-pub fn assignees_of(cards: &[Card]) -> Vec<(Assignee, usize)> {
-    let mut counts: HashMap<Assignee, usize> = HashMap::new();
-    for card in cards {
-        *counts.entry(card.assignee()).or_default() += 1;
-    }
-    let mut out: Vec<(Assignee, usize)> = counts.into_iter().collect();
-    out.sort();
-    out
 }

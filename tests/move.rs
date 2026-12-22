@@ -54,7 +54,7 @@ fn a_move_reports_whether_it_renamed_or_copied() {
         let mut vars = HashMap::new();
         vars.insert("name".to_string(), "reporter".to_string());
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let project = library::discover(&cfg).remove(0);
 
@@ -110,7 +110,7 @@ fn one_project_two_bases(install: &Path) -> (library::Project, std::path::PathBu
     let mut vars = HashMap::new();
     vars.insert("name".to_string(), "ender".to_string());
     let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-    project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+    project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
     (library::discover(&cfg).remove(0), base_b)
 }
 
@@ -333,7 +333,7 @@ fn move_project_between_bases_full_round_trip() {
         let mut vars = HashMap::new();
         vars.insert("name".to_string(), "mover".to_string());
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         // Discovery carries the base the project was found under.
         let projects = library::discover(&cfg);
@@ -488,7 +488,7 @@ fn a_copy_lands_verified_and_leaves_the_original_alone() {
         let mut vars = HashMap::new();
         vars.insert("name".to_string(), "copier".to_string());
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let project = library::discover(&cfg).remove(0);
         fs::write(project.path.join("payload.bin"), vec![7_u8; 4096]).unwrap();
@@ -561,7 +561,7 @@ fn a_copy_into_a_base_is_refused_by_name() {
         let mut vars = HashMap::new();
         vars.insert("name".to_string(), "refused".to_string());
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         let project = library::discover(&cfg).remove(0);
 
         for (target, what) in [(&archive, "another base"), (&inside, "inside a base")] {
@@ -610,7 +610,7 @@ fn two_bases_with_one_id_list_as_two_rows() {
         let mut vars = HashMap::new();
         vars.insert("name".to_string(), "twinned".to_string());
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         let project = library::discover(&cfg).remove(0);
 
         let progress = Mutex::new(fastf::core::assets::Progress::new(&[]));
@@ -686,7 +686,7 @@ fn a_same_filesystem_move_preserves_a_symlink_inside_the_project() {
         let mut vars = HashMap::new();
         vars.insert("name".to_string(), "linked".to_string());
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let project = library::discover(&cfg).remove(0);
         let link = project.path.join("shortcut");
@@ -746,7 +746,7 @@ fn a_copy_carries_links_as_links() {
         let mut vars = HashMap::new();
         vars.insert("name".to_string(), "linked".to_string());
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         let project = library::discover(&cfg).remove(0);
         fs::create_dir_all(project.path.join("node_modules/.bin")).unwrap();
         std::os::unix::fs::symlink(

@@ -387,7 +387,7 @@ fn base_vanishing_between_plan_and_create_fails_cleanly() {
 
         // Either the create recreates the tree and succeeds, or it fails — both
         // are acceptable. What is not acceptable is a panic or a half-project.
-        match project::create(&plan, &tmpl, &mut counters, &cfg, false) {
+        match project::create(&plan, &tmpl, &mut counters, &cfg) {
             Ok(_realized) => {
                 assert!(plan.root_path.join("README.md").is_file());
                 assert!(!project_info::is_provisioning(&plan.root_path));
@@ -420,7 +420,7 @@ fn read_only_base_errors_cleanly() {
         perms.set_mode(0o555); // r-x, no write
         fs::set_permissions(base, perms).unwrap();
 
-        let result = project::create(&plan, &tmpl, &mut counters, &cfg, false);
+        let result = project::create(&plan, &tmpl, &mut counters, &cfg);
 
         // Restore before asserting so the tempdir can always be cleaned up.
         let mut perms = fs::metadata(base).unwrap().permissions();

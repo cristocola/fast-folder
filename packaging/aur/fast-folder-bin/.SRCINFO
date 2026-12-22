@@ -1,5 +1,5 @@
 pkgbase = fast-folder-bin
-	pkgdesc = Template-driven project folder generator with a guided TUI and CLI (fastf) — prebuilt binary
+	pkgdesc = A project folder manager and organizer for the terminal (fastf), prebuilt binary
 	pkgver = 3.22.1
 	pkgrel = 1
 	url = https://github.com/cristocola/fast-folder

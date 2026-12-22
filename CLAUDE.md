@@ -2,7 +2,7 @@
 
 ## What this project is
 
-`fastf` (Fast Folder Creator) is a Rust CLI for creating structured project
+`fastf` (fast-folder) is a Rust CLI for creating structured project
 folders from **folder templates** — code, research, finance, music video,
 photography, film. Config, templates and the counter live together in one data
 dir; projects live in one or more *bases*.

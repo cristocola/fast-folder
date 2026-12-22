@@ -16,7 +16,7 @@ use clap::{Parser, Subcommand};
 #[derive(Parser)]
 #[command(
     name = "fastf",
-    about = "Fast Folder Creator — a full-screen app and a command line for template-driven project folders",
+    about = "fast-folder, a project folder manager and organizer for the terminal",
     long_about = "fastf creates structured project folders from YAML templates.\n\
 \n\
 Templates define a folder structure, placeholder files, and variables (text inputs\n\

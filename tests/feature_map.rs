@@ -390,6 +390,7 @@ fn the_guides_and_the_skill_name_only_what_exists() {
         "config.md",
         "projects.md",
         "templates.md",
+        "linux.md",
         "windows.md",
     ] {
         texts.push((format!("docs/{guide}"), read(guide)));

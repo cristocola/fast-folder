@@ -579,7 +579,7 @@ gives the 5 newest lessons.
   works the same way. A note has a kind when its first line starts with a word
   and a colon, as in `decision:` or `Lesson:`. Up to 3 qualifiers can stand
   between the word and the colon when each holds a digit, such as an ID or a
-  date: `venture B01, B03:`. A later mention of the word gives the note
+  date: `risk ID0047, ID0048:`. A later mention of the word gives the note
   no kind, and neither does `we learned a lesson:`. Any word can be a kind.
   [docs/memory.md](memory.md#the-kind-of-a-note) describes the 3 kinds worth
   writing on purpose.

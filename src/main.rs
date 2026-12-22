@@ -883,7 +883,7 @@ enum Commands {
         #[arg(long, value_name = "DATE")]
         until: Option<String>,
 
-        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, risk)
         #[arg(long, value_name = "WORD")]
         kind: Option<String>,
 
@@ -903,7 +903,7 @@ enum Commands {
         name = "notes",
         after_help = "The newest notes come last, as in the file; the footer says how many\n\
         there are in all. A note's kind is the word it starts with before a colon\n\
-        (`lesson: ...`, `decision: ...`, `venture B03: ...`).\n\n\
+        (`lesson: ...`, `decision: ...`, `risk ID0047: ...`).\n\n\
         Examples:\n  \
             fastf notes ID0047                         # the newest 30\n  \
             fastf notes ID0047 --all                   # every note\n  \
@@ -929,7 +929,7 @@ enum Commands {
         #[arg(long, value_name = "TEXT")]
         grep: Option<String>,
 
-        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, venture)
+        /// Only notes of this kind: the word a note starts with before a colon (lesson, decision, risk)
         #[arg(long, value_name = "WORD")]
         kind: Option<String>,
 

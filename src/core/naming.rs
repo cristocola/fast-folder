@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Result, bail};
-use chrono::Local;
+use chrono::{DateTime, Local};
 
 use crate::core::config::DEFAULT_DATE_FORMAT;
 use crate::util::fs_kind::Format;
@@ -33,13 +33,17 @@ pub struct RenderContext {
 
 impl RenderContext {
     /// Sample the clock once.
+    pub fn now(date_format: &str) -> Self {
+        Self::at(Local::now(), date_format)
+    }
+
+    /// The date tokens of one given moment.
     ///
     /// A `date_format` written into `config.toml` by hand that no date fills
     /// in renders as [`DEFAULT_DATE_FORMAT`], said once per process: the
     /// file is read leniently, and a create must not die on one bad setting.
     /// `config set` refuses such a format before it is stored.
-    pub fn now(date_format: &str) -> Self {
-        let now = Local::now();
+    pub fn at(now: DateTime<Local>, date_format: &str) -> Self {
         let date = crate::util::time::format_date(&now, date_format).unwrap_or_else(|| {
             static SAID: std::sync::Once = std::sync::Once::new();
             SAID.call_once(|| {

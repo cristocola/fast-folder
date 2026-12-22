@@ -139,6 +139,7 @@ pub fn sample_summary(projects: usize) -> Summary {
             default_template: String::new(),
             confirm_create: true,
             register_naming_pattern: "{date}_{name}_{id}".to_string(),
+            register_name_date: Default::default(),
             hat: None,
             agent: None,
         },

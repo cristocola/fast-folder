@@ -896,3 +896,128 @@ fn every_documented_exit_code_has_a_case() {
         assert!(stderr.contains("aborted."), "{stderr}");
     }
 }
+
+/// `--name-date created` writes the record's `created` date into the new name:
+/// a typed date as it was typed, whatever the zone, and a time read off the
+/// folder as the local day. Today stays the default.
+#[test]
+fn register_name_date_chooses_the_date_in_the_new_name() {
+    let sb = Sandbox::new();
+    // Registers `name` with a rename and answers the folder it became.
+    let register = |name: &str, zone: &str, extra: &[&str]| -> std::path::PathBuf {
+        let folder = sb.base.join(name);
+        fs::create_dir(&folder).unwrap();
+        let out = sb
+            .command()
+            .env("TZ", zone)
+            .arg("register")
+            .arg(&folder)
+            .args(["--rename", "--yes"])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        fs::read_dir(&sb.base)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.to_string_lossy().contains(&format!("_{name}_")))
+            .expect("the renamed folder")
+    };
+    let dated = |folder: &std::path::Path, day: &str| {
+        let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with(&format!("{day}_")), "{name}, not {day}");
+    };
+    let config = || fs::read_to_string(sb.install.join("config.toml")).unwrap();
+    let typed = ["--created", "2024-06-15"];
+    let typed_in_name = ["--created", "2024-06-15", "--name-date", "created"];
+
+    // Zones as POSIX writes them: twelve hours west of UTC, fourteen east.
+    dated(&register("west", "XYZ+12", &typed_in_name), "2024-06-15");
+    dated(&register("east", "XYZ-14", &typed_in_name), "2024-06-15");
+
+    // Unsaid, the name carries today, and nothing about it is written down.
+    let unsaid = register("unsaid", "UTC0", &typed);
+    let name = unsaid.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(!name.starts_with("2024-06-15"), "{name}");
+    assert!(!config().contains("register_name_date"), "{}", config());
+
+    // The setting makes it the default, and the flag still overrides it.
+    sb.ok(&["config", "set", "register-name-date", "created"]);
+    assert!(config().contains("register_name_date = \"created\""));
+    dated(&register("set", "UTC0", &typed), "2024-06-15");
+    let flag = register(
+        "flag",
+        "UTC0",
+        &["--created", "2024-06-15", "--name-date", "today"],
+    );
+    let name = flag.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(!name.starts_with("2024-06-15"), "{name}");
+
+    // Every date token, not `{date}` alone.
+    sb.ok(&[
+        "config",
+        "set",
+        "register-naming-pattern",
+        "{YYYY}.{MM}.{DD}_{name}_{id}",
+    ]);
+    dated(&register("parts", "UTC0", &typed), "2024.06.15");
+    sb.ok(&[
+        "config",
+        "set",
+        "register-naming-pattern",
+        "{date}_{name}_{id}",
+    ]);
+    sb.ok(&["config", "set", "register-name-date", "today"]);
+    assert!(!config().contains("register_name_date"), "{}", config());
+
+    // A time read off the folder is named by the day it was here, and the
+    // name and the record agree. Windows takes its zone from the system.
+    #[cfg(unix)]
+    for (name, zone, hours) in [("fs-west", "XYZ+12", -12), ("fs-east", "XYZ-14", 14)] {
+        let folder = register(name, zone, &["--name-date", "created"]);
+        let record = fs::read_to_string(folder.join("PROJECT_INFO.md")).unwrap();
+        let created = record
+            .lines()
+            .find_map(|line| line.strip_prefix("created: "))
+            .expect("a created line")
+            .trim_matches(['\'', '"']);
+        let here = chrono::DateTime::parse_from_rfc3339(created)
+            .unwrap()
+            .with_timezone(&chrono::FixedOffset::east_opt(hours * 3600).unwrap());
+        dated(&folder, &here.format("%Y-%m-%d").to_string());
+    }
+}
+
+#[test]
+fn register_name_date_is_refused_where_it_cannot_be_obeyed() {
+    let sb = Sandbox::new();
+    let folder = sb.base.join("old");
+    fs::create_dir(&folder).unwrap();
+    let path = folder.to_str().unwrap();
+    let base = sb.base.to_str().unwrap();
+
+    for (args, said) in [
+        (
+            vec!["register", path, "--name-date", "created"],
+            "--name-date only applies with --rename",
+        ),
+        (
+            vec!["register", path, "--rename", "--yes", "--name-date", "old"],
+            "--name-date takes today or created; got 'old'",
+        ),
+        (
+            vec!["register", base, "--recursive", "--name-date", "created"],
+            "--name-date cannot be used with --recursive",
+        ),
+        (
+            vec!["config", "set", "register-name-date", "old"],
+            "expected 'today' or 'created'; got 'old'",
+        ),
+    ] {
+        let out = sb.run(&args);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{args:?}");
+        assert!(stderr.contains(said), "{args:?}: {stderr}");
+    }
+    assert!(!folder.join("PROJECT_INFO.md").exists());
+}

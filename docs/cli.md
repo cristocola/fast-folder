@@ -820,6 +820,7 @@ fastf register ./old-project                                     # minimal, no t
 fastf register ./old-project --template music-video --artist=X --title=Y
 fastf register ./old-project -t music-video --apply              # also fill missing template structure
 fastf register ./old-project --rename                            # standardize the folder name
+fastf register ./old-project --rename --name-date created        # with its own date in the name
 fastf register ./old-project --created 2024-06-15                # historical creation date
 fastf register ./old-project --use-today                         # ignore folder mtime, mark as now
 
@@ -838,6 +839,8 @@ The ID is recovered from an `ID####` token in the folder name when present (a fo
 `--rename` renders the template's `naming_pattern` when a template is given, or `config.register_naming_pattern` (default `{date}_{name}_{id}`) without one. It confirms before moving anything on disk unless `--yes` is set.
 
 The `register_naming_pattern` takes `{date}`, `{YYYY}`, `{MM}`, `{DD}`, `{id}` and `{name}`. Any other token is refused by name. The new name is worked out before anything is written, so a name that is refused leaves the folder untouched.
+
+The date in the new name is today's. `--name-date created` writes the record's `created` date instead, in `{date}` and in `{YYYY}`, `{MM}` and `{DD}`. That is the folder's own date as described above, or the date that `--created` or `--use-today` gives. A date you type is used as typed. A time read from the folder is written as the local day, while the record holds it in UTC. A folder that was copied may have the day of the copy as its creation time, so check the name in the confirmation or set the date with `--created`. `--name-date` needs `--rename`. `fastf config set register-name-date created` makes it the default.
 
 ## Applying templates to existing folders
 

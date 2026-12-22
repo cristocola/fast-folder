@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use super::App;
+use crate::core::config::NameDate;
 use crate::core::operations::{PinfoConflict, RegisterOptions};
 use crate::tui::app::modal::Modal;
 use crate::tui::app::wizard::{self, FIELD_TEMPLATE, Flow, FlowKind, NO_TEMPLATE};
@@ -27,6 +28,8 @@ pub const FIELD_CREATED: &str = "created";
 /// The date typed when `Created` is "a date I type" — what `--created` is on
 /// the command line.
 pub const FIELD_CREATED_DATE: &str = "created_date";
+/// The date a rename writes into the new name, as `--name-date` says it.
+pub const FIELD_NAME_DATE: &str = "name_date";
 /// Fill in the template's missing folders and files.
 pub const FIELD_APPLY: &str = "apply";
 /// The project's one line. One folder only: a base of them shares none.
@@ -39,8 +42,16 @@ pub const CREATED_OWN: &str = "the folder's own date";
 pub const CREATED_TODAY: &str = "today";
 pub const CREATED_TYPED: &str = "a date I type";
 
-/// The register form. `templates` already carries [`NO_TEMPLATE`] first.
-pub fn register_form(templates: &[String], g: &crate::tui::theme::Glyphs) -> Form {
+pub const NAME_DATE_TODAY: &str = "today";
+pub const NAME_DATE_CREATED: &str = "the Created date";
+
+/// The register form. `templates` already carries [`NO_TEMPLATE`] first, and
+/// `name_date` is what the setting says.
+pub fn register_form(
+    templates: &[String],
+    name_date: NameDate,
+    g: &crate::tui::theme::Glyphs,
+) -> Form {
     Form::new(vec![
         Field::choice(
             FIELD_SCOPE,
@@ -89,6 +100,14 @@ pub fn register_form(templates: &[String], g: &crate::tui::theme::Glyphs) -> For
             String::new(),
         )
         .hidden(true),
+        Field::choice(
+            FIELD_NAME_DATE,
+            "Date in name",
+            "the date the new name carries: today, or the one Created says",
+            vec![NAME_DATE_TODAY.to_string(), NAME_DATE_CREATED.to_string()],
+            usize::from(name_date == NameDate::Created),
+        )
+        .hidden(true),
         Field::toggle(
             FIELD_APPLY,
             "Fill in the template",
@@ -119,6 +138,8 @@ pub fn sync_visibility(flow: &mut Flow) {
     let typed_date = flow.form.value(FIELD_CREATED) == CREATED_TYPED;
     flow.form.set_hidden(FIELD_RENAME, recursive);
     flow.form.set_hidden(FIELD_DESCRIPTION, recursive);
+    let renames = flow.form.is_on(FIELD_RENAME);
+    flow.form.set_hidden(FIELD_NAME_DATE, recursive || !renames);
     flow.form
         .set_hidden(FIELD_APPLY, recursive || !has_template);
     flow.form
@@ -146,6 +167,13 @@ pub fn request(flow: &Flow) -> Request {
         created_override: (flow.form.value(FIELD_CREATED) == CREATED_TYPED)
             .then(|| flow.form.value(FIELD_CREATED_DATE).trim().to_string())
             .filter(|date| !date.is_empty()),
+        name_date: (flow.form.is_on(FIELD_RENAME) && !is_recursive(&flow.form)).then(|| {
+            if flow.form.value(FIELD_NAME_DATE) == NAME_DATE_CREATED {
+                NameDate::Created
+            } else {
+                NameDate::Today
+            }
+        }),
         recursive: is_recursive(&flow.form),
         // A hidden field keeps what was typed into it before the scope
         // changed, and one line cannot describe every folder in a base.
@@ -170,6 +198,8 @@ pub struct Request {
     pub use_today: bool,
     /// A date typed for the record, as `--created` gives one.
     pub created_override: Option<String>,
+    /// The day a rename writes into the new name; `None` without one.
+    pub name_date: Option<NameDate>,
     pub recursive: bool,
     /// The project's one line; empty for none, and ignored in bulk.
     pub description: String,
@@ -189,6 +219,7 @@ impl Request {
             rename: self.rename && !self.recursive,
             use_today: self.use_today,
             created_override: self.created_override.clone(),
+            name_date: self.name_date,
             description: self.description.clone(),
             on_pinfo_conflict: if self.recursive {
                 PinfoConflict::Skip
@@ -206,7 +237,11 @@ impl App {
         options.extend(self.template_slugs());
         let mut flow = Flow::new(
             FlowKind::Register,
-            register_form(&options, &self.theme.glyphs),
+            register_form(
+                &options,
+                self.prefs().register_name_date,
+                &self.theme.glyphs,
+            ),
         );
         sync_visibility(&mut flow);
         self.modals.push(Modal::Flow(Box::new(flow)));
@@ -224,6 +259,7 @@ mod tests {
             FlowKind::Register,
             register_form(
                 &[NO_TEMPLATE.to_string(), "general".to_string()],
+                NameDate::Today,
                 &crate::tui::theme::Glyphs::unicode(),
             ),
         )

@@ -114,6 +114,11 @@ pub struct Config {
     #[serde(default = "default_register_naming_pattern")]
     pub register_naming_pattern: String,
 
+    /// Which day `fastf register --rename` writes into the new name. Not
+    /// written to the file while it is the default.
+    #[serde(default, skip_serializing_if = "NameDate::is_today")]
+    pub register_name_date: NameDate,
+
     /// Terminal emulator to open when fastf is asked for something interactive
     /// with no terminal to do it in — a desktop launcher. Empty = `$TERMINAL`
     /// if set, otherwise probe the known emulators. `"none"` turns the whole
@@ -250,6 +255,48 @@ impl std::fmt::Display for NameCollision {
     }
 }
 
+/// The day a register's rename writes into the new name. Read leniently, as
+/// [`NameCollision`] is: any word but `created` means today.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NameDate {
+    #[default]
+    Today,
+    /// The record's `created` date.
+    Created,
+}
+
+impl<'de> Deserialize<'de> for NameDate {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let written = String::deserialize(deserializer)?;
+        Ok(NameDate::parse(&written).unwrap_or_default())
+    }
+}
+
+impl NameDate {
+    /// The two words, as `config set` and `--name-date` take them.
+    pub const NAMES: [&str; 2] = ["today", "created"];
+
+    pub fn parse(word: &str) -> Option<Self> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "today" => Some(NameDate::Today),
+            "created" => Some(NameDate::Created),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NameDate::Today => "today",
+            NameDate::Created => "created",
+        }
+    }
+
+    fn is_today(&self) -> bool {
+        *self == NameDate::Today
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -271,6 +318,7 @@ impl Default for Config {
             confirm_create: true,
             bases_cache: std::sync::OnceLock::new(),
             register_naming_pattern: default_register_naming_pattern(),
+            register_name_date: NameDate::default(),
             on_name_collision: NameCollision::default(),
         }
     }

@@ -24,13 +24,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cli::extra::Recognized;
-use crate::core::config::Config;
+use crate::core::config::{Config, NameDate};
 use crate::core::counter::Counters;
 use crate::core::library::{Project, is_hidden_name};
 use crate::core::naming::parse_id_token;
 use crate::core::operations::{
     PinfoConflict, RegisterOptions, register, registered_stub_template, registration_name,
-    registration_vars, require_listable,
+    registration_vars, require_listable, resolve_created,
 };
 use crate::core::project_info;
 use crate::core::template::{self, IdConfig, Template};
@@ -60,6 +60,7 @@ pub struct RegisterFlags {
     pub created: Option<String>,
     pub yes: bool,
     pub description: Option<String>,
+    pub name_date: Option<String>,
 }
 
 impl RegisterFlags {
@@ -77,6 +78,7 @@ impl RegisterFlags {
                 "created" => self.created = flag.value,
                 "yes" => self.yes = true,
                 "description" => self.description = flag.value,
+                "name-date" => self.name_date = flag.value,
                 other => bail!("flag `--{other}` is declared but not handled after the path"),
             }
         }
@@ -110,6 +112,7 @@ impl RegisterFlags {
                 (self.rename, "--rename"),
                 (self.apply, "--apply"),
                 (self.created.is_some(), "--created"),
+                (self.name_date.is_some(), "--name-date"),
             ] {
                 if set {
                     bail!(
@@ -118,6 +121,17 @@ impl RegisterFlags {
                          with --use-today)"
                     );
                 }
+            }
+        }
+        if let Some(word) = &self.name_date {
+            if !self.rename {
+                bail!(
+                    "--name-date only applies with --rename: it chooses the date written into \
+                     the new name"
+                );
+            }
+            if NameDate::parse(word).is_none() {
+                bail!("--name-date takes today or created; got '{word}'");
             }
         }
         Ok(())
@@ -133,6 +147,8 @@ pub struct RegisterArgs {
     pub rename: bool,
     pub use_today: bool,
     pub created_override: Option<String>,
+    /// The day a rename writes into the new name; `None` is the setting.
+    pub name_date: Option<NameDate>,
     pub yes: bool,
     pub description: String,
 }
@@ -192,7 +208,9 @@ pub fn plan_rename(
             None => HashMap::new(),
         };
         let vars = registration_vars(options, tmpl, &raw, &id, &current_name)?;
-        registration_name(options, tmpl, &vars, cfg)?
+        let created =
+            resolve_created(path, options.use_today, options.created_override.as_deref())?;
+        registration_name(options, tmpl, &vars, cfg, &created)?
     } else {
         current_name.clone()
     };
@@ -284,6 +302,7 @@ pub fn run(args: RegisterArgs) -> Result<()> {
         rename: args.rename,
         use_today: args.use_today,
         created_override: args.created_override,
+        name_date: args.name_date,
         on_pinfo_conflict: PinfoConflict::Abort,
     };
     if options.rename && !args.yes {
@@ -457,6 +476,7 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
             rename: false,
             use_today: args.use_today,
             created_override: None,
+            name_date: None,
             on_pinfo_conflict: PinfoConflict::Skip,
         }) {
             Ok(outcome) => {
@@ -510,7 +530,7 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::operations::{resolve_created, slugify_folder_name};
+    use crate::core::operations::slugify_folder_name;
 
     #[test]
     fn resolve_created_explicit_date() {
@@ -572,6 +592,7 @@ mod tests {
             rename: true,
             use_today: false,
             created_override: None,
+            name_date: None,
             on_pinfo_conflict: PinfoConflict::Abort,
             description: String::new(),
         };

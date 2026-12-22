@@ -6,7 +6,7 @@
 //! disposable caches before returning.
 
 use anyhow::{Context, Result, anyhow, bail};
-use chrono::NaiveDate;
+use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeZone};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,11 +15,11 @@ use std::sync::atomic::AtomicBool;
 
 use crate::core::assets::{self, Progress};
 use crate::core::body;
-use crate::core::config::Config;
+use crate::core::config::{Config, NameDate};
 use crate::core::counter::Counters;
 use crate::core::library::{self, MoveOutcome, Project};
 use crate::core::naming::{
-    check_register_pattern, interpolate_name, parse_id_token, sanitize_name,
+    RenderContext, check_register_pattern, interpolate_name_with, parse_id_token, sanitize_name,
 };
 use crate::core::project::{self, ApplyAction, ProjectPlan};
 use crate::core::project_info;
@@ -154,6 +154,8 @@ pub struct RegisterOptions {
     pub rename: bool,
     pub use_today: bool,
     pub created_override: Option<String>,
+    /// The day a rename writes into the new name; `None` is the setting.
+    pub name_date: Option<NameDate>,
     pub on_pinfo_conflict: PinfoConflict,
     /// The project's one line; empty for none.
     pub description: String,
@@ -228,7 +230,7 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
             id_str: id.clone(),
             counter_value: id_value,
             description,
-            ctx: crate::core::naming::RenderContext::now(&config.date_format),
+            ctx: RenderContext::now(&config.date_format),
         };
         let created = resolve_created(
             &canonical,
@@ -238,7 +240,7 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
         let tags = derived_tags(&template, &plan.vars);
         // Before the write: a name that is refused must not leave a
         // registered folder reported as a failure.
-        let desired = registration_rename(&options, &template, &plan, &config)?;
+        let desired = registration_rename(&options, &template, &plan, &config, &created)?;
         write_registration_metadata(&plan, &template, &tags, &created)?;
         if id_value > counters.get() {
             Counters::record(&config, &base, id_value);
@@ -427,22 +429,25 @@ fn registration_rename(
     template: &Template,
     plan: &ProjectPlan,
     config: &Config,
+    created: &str,
 ) -> Result<Option<String>> {
     if !options.rename {
         return Ok(None);
     }
-    let desired = registration_name(options, template, &plan.vars, config)?;
+    let desired = registration_name(options, template, &plan.vars, config, created)?;
     Ok(Some(desired).filter(|name| name != &plan.folder_name))
 }
 
 /// What a rename calls a folder being registered: the template's
 /// `naming_pattern`, or `register_naming_pattern` without one. The preview
-/// asks this and so does the commit.
+/// asks this and so does the commit. `created` is the record's, whose day the
+/// date tokens take when `name_date` asks for it.
 pub fn registration_name(
     options: &RegisterOptions,
     template: &Template,
     variables: &HashMap<String, String>,
     config: &Config,
+    created: &str,
 ) -> Result<String> {
     let (pattern, source) = if options.template_slug.is_some() {
         (template.naming_pattern.as_str(), "template naming_pattern")
@@ -453,10 +458,40 @@ pub fn registration_name(
             "register_naming_pattern",
         )
     };
-    let rendered = interpolate_name(pattern, variables, &config.date_format);
+    let ctx = match options.name_date.unwrap_or(config.register_name_date) {
+        NameDate::Today => RenderContext::now(&config.date_format),
+        NameDate::Created => RenderContext::at(
+            created_moment(created, options.created_override.as_deref())?,
+            &config.date_format,
+        ),
+    };
+    let rendered = interpolate_name_with(pattern, variables, &ctx);
     Ok(crate::core::validated::ProjectFolderName::parse(&rendered)
         .with_context(|| format!("{source} resolved to '{rendered}'"))?
         .into_string())
+}
+
+/// The local moment a record's `created` stands for. A date that was typed is
+/// that day here, whatever the zone, though the record holds it as UTC
+/// midnight; a time fastf read is converted to local.
+fn created_moment(created: &str, typed: Option<&str>) -> Result<DateTime<Local>> {
+    let Some(typed) = typed else {
+        let at = DateTime::parse_from_rfc3339(created)
+            .with_context(|| format!("reading the date in '{created}'"))?;
+        return Ok(at.with_timezone(&Local));
+    };
+    let day = parse_created(typed)?;
+    // Some zones skip midnight when the clocks go forward; noon is there.
+    let noon = NaiveTime::from_hms_opt(12, 0, 0).unwrap_or_default();
+    [NaiveTime::MIN, noon]
+        .into_iter()
+        .find_map(|time| Local.from_local_datetime(&day.and_time(time)).earliest())
+        .with_context(|| format!("{day} is not a day in this time zone"))
+}
+
+fn parse_created(value: &str) -> Result<NaiveDate> {
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .with_context(|| format!("--created '{value}' is not a valid YYYY-MM-DD date"))
 }
 
 /// The rename and the apply, after the lock: each keeps its failure in the
@@ -559,8 +594,7 @@ pub fn resolve_created(
     override_date: Option<&str>,
 ) -> Result<String> {
     if let Some(value) = override_date {
-        let parsed = NaiveDate::parse_from_str(value, "%Y-%m-%d")
-            .with_context(|| format!("--created '{value}' is not a valid YYYY-MM-DD date"))?;
+        let parsed = parse_created(value)?;
         return Ok(format!("{parsed}T00:00:00Z"));
     }
     if use_today {

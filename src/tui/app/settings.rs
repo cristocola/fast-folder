@@ -422,6 +422,11 @@ pub fn raw_value(settings: &Settings, key: &str) -> String {
         "default-template" => settings.default_template.clone(),
         "date-format" => settings.date_format.clone(),
         "register-naming-pattern" => settings.register_naming_pattern.clone(),
+        // Read the way register reads it: empty and unknown are today.
+        "register-name-date" => crate::core::config::NameDate::parse(&settings.register_name_date)
+            .unwrap_or_default()
+            .as_str()
+            .to_string(),
         "preview-lines" => settings.preview_lines.to_string(),
         "recent-limit" => settings.recent_default_limit.to_string(),
         "prompt-open-after-create" => settings.prompt_open_after_create.to_string(),
@@ -499,6 +504,7 @@ fn run(label: &'static str, job: Job, value: String, hint: &'static str) -> Row 
     }
 }
 
+const NAME_DATE: &[&str] = &crate::core::config::NameDate::NAMES;
 const COLLISION: &[&str] = &["suffix", "error"];
 const THEMES: &[&str] = &crate::tui::theme::ThemeChoice::NAMES;
 const MOTION: &[&str] = &["on", "off"];
@@ -569,6 +575,12 @@ fn project_basics(s: &Settings) -> Vec<Row> {
             s.register_naming_pattern.clone(),
             "what `register --rename` names a folder with no template; must contain {id}",
         ),
+        Row {
+            label: "Date in a new name",
+            value: raw_value(s, "register-name-date"),
+            hint: "the date `register --rename` writes: today, or the record's created date",
+            kind: Kind::Choice("register-name-date", NAME_DATE),
+        },
     ]
 }
 
@@ -926,6 +938,7 @@ mod tests {
             confirm_create: true,
             recent_default_limit: 20,
             register_naming_pattern: "{date}_{name}_{id}".to_string(),
+            register_name_date: Default::default(),
             on_name_collision: "suffix".to_string(),
             counter_floor: 248,
             next_id: "ID0249".to_string(),

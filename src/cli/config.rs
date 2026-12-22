@@ -203,6 +203,11 @@ fn print_prompts_and_library(config: &Config) {
         config.register_naming_pattern
     );
     println!(
+        "  {:<26} {}",
+        "register_name_date:".green(),
+        config.register_name_date.as_str()
+    );
+    println!(
         "  {:<26} {}  {}",
         "on_name_collision:".green(),
         config.on_name_collision,
@@ -362,6 +367,10 @@ pub const KEYS: &[(&str, &str)] = &[
         "Pattern for `fastf register --rename` w/o a template (default: \"{date}_{name}_{id}\")",
     ),
     (
+        "register-name-date",
+        "The date `fastf register --rename` writes in the new name: today or created (default: today)",
+    ),
+    (
         "on-name-collision",
         "What to do when the folder name is taken: suffix (add _2, _3…) or error (default: suffix)",
     ),
@@ -496,6 +505,7 @@ pub fn apply(config: &mut Config, key: &str, value: &str) -> Result<String> {
         // parsing: a config file that names it must not start failing.
         "recent_limit" | "recent_default_limit" => set_recent_limit(config, value)?,
         "register_naming_pattern" => set_register_naming_pattern(config, value)?,
+        "register_name_date" => set_register_name_date(config, value)?,
         "on_name_collision" => set_on_name_collision(config, value)?,
         "post_create.git_init" => {
             config.post_create.git_init = parse_bool(value)?;
@@ -697,6 +707,22 @@ fn set_register_naming_pattern(config: &mut Config, value: &str) -> Result<Strin
     Ok(format!(
         "Set register_naming_pattern = {}",
         config.register_naming_pattern
+    ))
+}
+
+fn set_register_name_date(config: &mut Config, value: &str) -> Result<String> {
+    let Some(choice) = crate::core::config::NameDate::parse(value) else {
+        bail!("expected 'today' or 'created'; got '{}'", value.trim());
+    };
+    config.register_name_date = choice;
+    Ok(format!(
+        "Set register_name_date = {}  ({})",
+        choice.as_str(),
+        match choice {
+            crate::core::config::NameDate::Today => "a renamed folder carries today's date",
+            crate::core::config::NameDate::Created =>
+                "a renamed folder carries its record's created date",
+        }
     ))
 }
 

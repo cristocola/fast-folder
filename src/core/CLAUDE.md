@@ -275,8 +275,11 @@ metadata-less direct child; `--dry-run` writes nothing; `--apply` needs
 other. A token nothing fills is refused at `config set` and again at a rename
 (`naming::check_register_pattern`), and `operations::registration_name` is the
 one answer the preview shows and the commit uses, asked before the record is
-written. The template-less path has no transform, so it uses `slugify_folder_name`
-(`sanitize_name` keeps spaces). `parse_id_token(name, prefix)` is register's;
+written. With `register-name-date` or `--name-date` at `created`, the name's
+date is the record's day here: a typed date as typed, a time read off the
+folder converted from the UTC the record holds. The template-less path has no
+transform, so it uses `slugify_folder_name` (`sanitize_name` keeps spaces).
+`parse_id_token(name, prefix)` is register's;
 `naming::id_value` is prefix-agnostic trailing digits. Do not swap them.
 
 **A project's number is written down, not re-derived.** `Metadata.id_number`

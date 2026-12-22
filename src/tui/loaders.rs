@@ -47,6 +47,7 @@ pub fn summary_local(cfg: &Config) -> SummaryPart {
             default_template: cfg.default_template.clone(),
             confirm_create: cfg.confirm_create,
             register_naming_pattern: cfg.register_naming_pattern.clone(),
+            register_name_date: cfg.register_name_date,
             hat: cfg.resolve_hat(),
             agent: cfg.resolve_agent(),
         },
@@ -150,6 +151,7 @@ pub fn settings() -> Result<crate::tui::app::data::Settings> {
         confirm_create: cfg.confirm_create,
         recent_default_limit: cfg.recent_default_limit,
         register_naming_pattern: cfg.register_naming_pattern.clone(),
+        register_name_date: cfg.register_name_date.as_str().to_string(),
         on_name_collision: cfg.on_name_collision.to_string(),
         git_init: cfg.post_create.git_init,
         reveal: cfg.post_create.reveal,
@@ -765,6 +767,7 @@ mod tests {
             rename: false,
             use_today: false,
             created_override: None,
+            name_date: None,
             recursive: false,
             description: String::new(),
         });
@@ -777,5 +780,37 @@ mod tests {
             "{}",
             refusal.error
         );
+    }
+
+    /// The preview shows the name the commit would give, its date included.
+    #[test]
+    fn a_register_preview_dates_the_name_as_asked() {
+        let (_guard, sandbox) = crate::util::test_env::EnvGuard::sandbox();
+        let folder = sandbox.path().join("Old_Shoot");
+        std::fs::create_dir(&folder).unwrap();
+        crate::core::config::Config {
+            base_dir: sandbox.path().display().to_string(),
+            register_naming_pattern: "{date}_{id}".to_string(),
+            ..Default::default()
+        }
+        .save()
+        .unwrap();
+        let request = Request::Register(crate::tui::app::register::Request {
+            path: folder,
+            template_slug: None,
+            vars: Default::default(),
+            apply_structure: false,
+            rename: true,
+            use_today: false,
+            created_override: Some("2024-06-15".to_string()),
+            name_date: Some(crate::core::config::NameDate::Created),
+            recursive: false,
+            description: String::new(),
+        });
+        let Ok(Preview::Register(preview)) = preview(&request) else {
+            panic!("a preview");
+        };
+        let (_, desired) = preview.rename.expect("a rename");
+        assert_eq!(desired, "2024-06-15_ID0001");
     }
 }

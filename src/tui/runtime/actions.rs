@@ -638,6 +638,7 @@ mod tests {
             rename: true,
             use_today: false,
             created_override: None,
+            name_date: None,
             recursive: false,
             description: String::new(),
         };

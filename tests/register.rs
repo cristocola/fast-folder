@@ -37,6 +37,7 @@ fn register_args(path: &Path) -> RegisterArgs {
         rename: false,
         use_today: false,
         created_override: None,
+        name_date: None,
         description: String::new(),
         yes: true,
     }
@@ -267,6 +268,7 @@ fn register_existing_metadata_aborts_under_abort_policy() {
             rename: false,
             use_today: false,
             created_override: None,
+            name_date: None,
             description: String::new(),
             on_pinfo_conflict: PinfoConflict::Abort,
         })
@@ -497,6 +499,7 @@ fn register_rejects_nested_targets_outside_a_configured_base_child() {
             rename: false,
             use_today: false,
             created_override: None,
+            name_date: None,
             description: String::new(),
             on_pinfo_conflict: PinfoConflict::Abort,
         })
@@ -538,6 +541,7 @@ fn register_refuses_options_that_exclude_each_other_before_it_skips() {
             rename: false,
             use_today: false,
             created_override: None,
+            name_date: None,
             description: String::new(),
             on_pinfo_conflict: PinfoConflict::Skip,
         })
@@ -564,6 +568,7 @@ fn register_skip_is_an_immediate_no_op() {
             rename: true,
             use_today: false,
             created_override: None,
+            name_date: None,
             description: String::new(),
             on_pinfo_conflict: PinfoConflict::Skip,
         })
@@ -593,6 +598,7 @@ fn register_reports_rename_failure_after_committing_registration() {
             rename: true,
             use_today: false,
             created_override: None,
+            name_date: None,
             description: String::new(),
             on_pinfo_conflict: PinfoConflict::Abort,
         })
@@ -637,6 +643,7 @@ structure:
             rename: false,
             use_today: false,
             created_override: None,
+            name_date: None,
             description: String::new(),
             on_pinfo_conflict: PinfoConflict::Abort,
         })
@@ -691,6 +698,7 @@ fn register_refuses_a_folder_whose_name_starts_with_a_dot() {
             rename: false,
             use_today: false,
             created_override: None,
+            name_date: None,
             description: String::new(),
             on_pinfo_conflict: PinfoConflict::Abort,
         })

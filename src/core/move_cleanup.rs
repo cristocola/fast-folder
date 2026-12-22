@@ -468,16 +468,6 @@ impl Housekeeping {
         }
     }
 
-    /// Where the project is now, for a move; nothing for a delete.
-    pub fn moved_to(&self) -> Option<&Path> {
-        match self {
-            Self::OldCopy(old) => Some(&old.final_path),
-            Self::Deleted(_) => None,
-            Self::Recordless(old) => Some(&old.moved),
-            Self::DeletedInPlace(_) => None,
-        }
-    }
-
     /// Do it. The merge re-checks everything it removes; see
     /// [`remove_retired`] and `core::removal`.
     pub(crate) fn run(self, ticker: Ticker) -> SourceFate {

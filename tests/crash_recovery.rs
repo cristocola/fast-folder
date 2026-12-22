@@ -131,7 +131,7 @@ fn interrupted_create_leaves_nothing_behind_at_every_failpoint() {
             let plan = project::plan(&tmpl, &HashMap::new(), &cfg, &counters).unwrap();
 
             arm(guard, point);
-            let result = project::create(&plan, &tmpl, &mut counters, &cfg, false);
+            let result = project::create(&plan, &tmpl, &mut counters, &cfg);
             disarm(guard);
 
             assert!(result.is_err(), "[{point}] create should have failed");
@@ -171,7 +171,7 @@ fn successful_create_is_reported_clean_by_reconcile() {
         let tmpl = template::find_by_slug("crash").unwrap();
         let mut counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &HashMap::new(), &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let report = provisioning::reconcile_unlocked(&cfg);
         assert!(
@@ -191,7 +191,7 @@ fn create_v2_recovery_resumes_scoped_copies_and_is_idempotent() {
         let tmpl = template::find_by_slug("crash").unwrap();
         let mut counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &HashMap::new(), &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let source = tmpl.files_dir().join("assets/f0.txt");
         let destination = plan.root_path.join("recovered.txt");
@@ -298,7 +298,7 @@ fn hard_killed_staged_moves_reconcile_without_data_loss() {
             let tmpl = template::find_by_slug("crash").unwrap();
             let mut counters = Counters::load().unwrap();
             let plan = project::plan(&tmpl, &HashMap::new(), &cfg, &counters).unwrap();
-            project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+            project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
             fs::write(plan.root_path.join("payload.tmp"), b"real tmp payload").unwrap();
             fs::write(plan.root_path.join("payload.part"), b"real part payload").unwrap();
             fs::write(plan.root_path.join("empty.bin"), []).unwrap();
@@ -550,7 +550,7 @@ fn a_fault_after_source_cleanup_retains_the_transaction_for_the_next_pass() {
         let tmpl = template::find_by_slug("crash").unwrap();
         let mut counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &HashMap::new(), &cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         fs::write(plan.root_path.join("payload.bin"), b"irreplaceable").unwrap();
 
         // Abort just before source cleanup: published destination, source still
@@ -750,7 +750,7 @@ fn force_staged_reaches_the_staged_path_on_one_volume() {
         let tmpl = template::find_by_slug("crash").unwrap();
         let mut counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &HashMap::new(), cfg, &counters).unwrap();
-        project::create(&plan, &tmpl, &mut counters, cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, cfg).unwrap();
         plan.root_path
     }
     fn find_project(cfg: &Config, root: &std::path::Path) -> library::Project {

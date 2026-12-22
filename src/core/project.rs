@@ -20,7 +20,7 @@ pub(crate) const MAX_NAME_ATTEMPTS: u32 = 50;
 /// The candidate folder name for attempt `n`: the bare name first, then
 /// `name_2`, `name_3`, …
 ///
-/// Shared by the preview in [`plan`] and the atomic claim in `create_inner`, so
+/// Shared by the preview in [`plan`] and the atomic claim in `create`, so
 /// the name a user is shown is the name the claim tries first.
 pub(crate) fn suffixed_name(name: &str, attempt: u32) -> String {
     if attempt <= 1 {
@@ -314,7 +314,7 @@ pub fn plan(
     // actually get *before* anything is written.
     //
     // This is a plain `exists()` probe and therefore racy. That is fine:
-    // `create_inner` re-resolves it atomically and is the authority. Same
+    // `create` re-resolves it atomically and is the authority. Same
     // preview-versus-commit relationship the ID itself has.
     let folder_name = if config.suffix_on_name_collision() {
         (1..=MAX_NAME_ATTEMPTS)
@@ -344,9 +344,9 @@ pub fn plan(
 /// Create the project on disk: folders, files, and increment the counter.
 /// Writes the project's `PROJECT_INFO.md` (its identity) and updates the base
 /// cache, which is best-effort and never fails the create. Copies the whole
-/// `files/` subtree inline. With `run_post` it runs the post-create actions
-/// too; no surface asks for that, since a caller holds the data lock here and
-/// the actions want a terminal: both run [`run_post_create`] afterwards.
+/// `files/` subtree inline. The post-create actions are the caller's to run
+/// afterwards ([`run_post_create`]): it holds the data lock here, and they
+/// want a terminal.
 /// Returns the plan **as actually realized** — the folder name and path may
 /// carry a `_2` suffix that the caller's plan did not, because the atomic claim
 /// is what arbitrates collisions. Callers must report from the returned plan,
@@ -356,17 +356,6 @@ pub fn create(
     template: &Template,
     counters: &mut Counters,
     config: &Config,
-    run_post: bool,
-) -> Result<ProjectPlan> {
-    create_inner(plan, template, counters, config, run_post)
-}
-
-fn create_inner(
-    plan: &ProjectPlan,
-    template: &Template,
-    counters: &mut Counters,
-    config: &Config,
-    run_post: bool,
 ) -> Result<ProjectPlan> {
     let parent = parent_for_claim(plan, config)?;
 
@@ -456,7 +445,7 @@ fn create_inner(
     // in that window. It is harmless (the counter only rises, and a gap in the
     // numbering is not a defect) and it is the honest order: the number has to
     // be recorded before anything can claim the create finished.
-    match provision_project(&realized, template, counters, config, run_post) {
+    match provision_project(&realized, template, counters, config) {
         Ok(()) => Ok(realized),
         Err(err) => {
             roll_back_create(&realized);
@@ -511,7 +500,7 @@ fn roll_back_create(realized: &ProjectPlan) {
     }
 }
 
-/// Everything after the folder has been claimed. Split out so `create_inner`
+/// Everything after the folder has been claimed. Split out so `create`
 /// can roll the folder back on any failure.
 ///
 /// Nothing may sit between the claim and this call: an early return in that gap
@@ -522,7 +511,6 @@ fn provision_project(
     template: &Template,
     counters: &mut Counters,
     config: &Config,
-    run_post: bool,
 ) -> Result<()> {
     crate::util::faults::check("create:after-root-dir")?;
 
@@ -607,14 +595,6 @@ fn provision_project(
     };
     if let Some(base) = abs_path.parent() {
         crate::core::library::cache_upsert(base, &project);
-    }
-
-    // Post-create actions (opt-in). Template override > config default.
-    if run_post {
-        // Deliberately dropped: this path is `create` without a surface — the
-        // CLI calls `run_post_create` itself, after the lock, and renders what
-        // it returns.
-        let _ = run_post_create(&abs_path, template, config);
     }
 
     Ok(())
@@ -929,7 +909,7 @@ fn copy_template_files(
     assets::require_portable(&planned)?;
     for planned in planned {
         // Between files is the safe place to notice Ctrl-C: nothing is
-        // half-written, and unwinding here lets `create_inner` roll the whole
+        // half-written, and unwinding here lets `create` roll the whole
         // partial project back.
         crate::util::interrupt::check()?;
         crate::util::faults::check("create:mid-copy")?;
@@ -1045,7 +1025,7 @@ mod tests {
         let root = plan.root_path.clone();
 
         crate::util::interrupt::raise_for_test();
-        let result = create(&plan, &template, &mut counters, &config, false);
+        let result = create(&plan, &template, &mut counters, &config);
         crate::util::interrupt::reset();
 
         assert!(result.is_err(), "an interrupted create must fail");
@@ -1079,7 +1059,7 @@ mod tests {
         let mut counters = Counters::default();
         let plan = plan(&template, &HashMap::new(), &config, &counters).unwrap();
 
-        create(&plan, &template, &mut counters, &config, false).unwrap();
+        create(&plan, &template, &mut counters, &config).unwrap();
 
         let root = &plan.root_path;
         assert!(root.join("asset0.txt").is_file(), "files were copied");

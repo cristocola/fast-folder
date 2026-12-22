@@ -27,13 +27,6 @@ pub enum FsKind {
     Unknown,
 }
 
-impl FsKind {
-    /// Whether every call there is a request to somewhere else.
-    pub fn is_remote(self) -> bool {
-        !matches!(self, FsKind::Local)
-    }
-}
-
 /// A volume format whose limits on names and sizes fastf knows by heart: the
 /// formats of the sticks and cards people carry a project on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,16 +93,6 @@ pub fn of(path: &Path) -> FsKind {
             .insert(path.to_path_buf(), kind);
     }
     kind
-}
-
-/// [`of`], asked again rather than remembered: whether a mount is still
-/// there. An unmounted FUSE mount point is an ordinary empty folder, so the
-/// kind is how "the old copy is gone" is told from "its mount is not there".
-pub fn of_now(path: &Path) -> FsKind {
-    if crate::util::faults::is_armed("fs:as-rclone") {
-        return FsKind::Rclone;
-    }
-    imp::of(path)
 }
 
 /// Which mount `path` is on now — its mount point and type, as one line the

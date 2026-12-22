@@ -62,7 +62,7 @@ tag_from:
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let meta = project_info::read_metadata(&plan.root_path)
             .unwrap()
@@ -108,7 +108,7 @@ tag_from:
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let meta = project_info::read_metadata(&plan.root_path)
             .unwrap()
@@ -137,7 +137,7 @@ fn write_frontmatter_body_bytes_preserved() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let pinfo = project_info::pinfo_path(&plan.root_path);
 
@@ -199,7 +199,7 @@ fn append_journal_entry_creates_and_appends() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let pinfo = project_info::pinfo_path(&plan.root_path);
         let fresh = fs::read_to_string(&pinfo).unwrap();
@@ -248,7 +248,7 @@ fn journal_entries_round_trip() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let pinfo = project_info::pinfo_path(&plan.root_path);
 
@@ -293,7 +293,7 @@ fn a_note_after_a_heading_the_user_added_is_still_readable() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         let pinfo = project_info::pinfo_path(&plan.root_path);
 
         project_info::append_journal_entry(&pinfo, "before").unwrap();
@@ -352,7 +352,7 @@ fn tag_add_persists() {
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
 
         let pinfo = project_info::pinfo_path(&plan.root_path);
 
@@ -472,7 +472,7 @@ tag_from: ["tier"]
         let counters = Counters::load().unwrap();
         let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
         let mut counters = counters;
-        project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+        project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
         let project = library::resolve(&cfg, "C0001").unwrap();
         (cfg, project)
     }
@@ -923,7 +923,7 @@ todo:
             let counters = Counters::load().unwrap();
             let plan = project::plan(&tmpl, &vars, &cfg, &counters).unwrap();
             let mut counters = counters;
-            project::create(&plan, &tmpl, &mut counters, &cfg, false).unwrap();
+            project::create(&plan, &tmpl, &mut counters, &cfg).unwrap();
             let project = library::resolve(&cfg, "S0001").unwrap();
 
             let body = file(&project);

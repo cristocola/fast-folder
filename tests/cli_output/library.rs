@@ -851,6 +851,17 @@ fn an_unknown_config_key_is_named_as_it_was_typed() {
     }
 }
 
+/// A folder fastf registered, so its record holds the path as fastf writes it.
+/// A planted one holds the temporary folder's own spelling, which on Windows
+/// may be a short name and on any system may run through a link, and a record
+/// put back has that corrected.
+fn registered(sb: &Sandbox, name: &str) -> std::path::PathBuf {
+    let dir = sb.base.join(name);
+    fs::create_dir(&dir).unwrap();
+    sb.ok(&["register", &dir.display().to_string()]);
+    dir
+}
+
 /// **Unregistering keeps the record, and registering puts it back.** The notes,
 /// todos, tags and description live only in `PROJECT_INFO.md`, so the round
 /// trip gives back the same bytes, and the ID too when the folder's name holds
@@ -858,25 +869,28 @@ fn an_unknown_config_key_is_named_as_it_was_typed() {
 #[test]
 fn a_register_puts_back_what_an_unregister_set_aside() {
     let sb = Sandbox::new();
-    let project = sb.plant_project(&sb.base, "Alpha", "ID0007");
-    sb.ok(&["note", "add", "ID0007", "call the client"]);
-    sb.ok(&["todo", "add", "ID0007", "send the draft"]);
-    sb.ok(&["tag", "add", "ID0007", "urgent"]);
-    sb.ok(&["desc", "ID0007", "the spring job"]);
+    let project = registered(&sb, "Alpha");
+    sb.ok(&["note", "add", "ID0001", "call the client"]);
+    sb.ok(&["todo", "add", "ID0001", "send the draft"]);
+    sb.ok(&["tag", "add", "ID0001", "urgent"]);
+    sb.ok(&["desc", "ID0001", "the spring job"]);
     let live = project.join("PROJECT_INFO.md");
     let aside = project.join("PROJECT_INFO.unregistered.md");
     let before = fs::read(&live).unwrap();
 
-    sb.ok(&["unregister", "ID0007", "--yes"]);
+    sb.ok(&["unregister", "ID0001", "--yes"]);
     assert!(!live.exists());
     assert_eq!(fs::read(&aside).unwrap(), before);
-    sb.fails(&["path", "ID0007"]);
+    sb.fails(&["path", "ID0001"]);
 
     let out = sb.ok(&["register", &project.display().to_string()]);
-    assert!(out.contains("ID0007") && out.contains("General"), "{out}");
+    assert!(
+        out.contains("ID0001") && out.contains("Registered project"),
+        "{out}"
+    );
     assert_eq!(fs::read(&live).unwrap(), before);
     assert!(!aside.exists(), "one record, in one place");
-    assert!(sb.ok(&["path", "ID0007"]).contains("Alpha"));
+    assert!(sb.ok(&["path", "ID0001"]).contains("Alpha"));
 }
 
 /// A folder renamed or moved by hand while it was unregistered comes back
@@ -981,14 +995,14 @@ fn a_record_is_not_put_back_over_a_taken_id() {
 #[test]
 fn a_bulk_register_puts_records_back_and_registers_the_rest() {
     let sb = Sandbox::new();
-    let project = sb.plant_project(&sb.base, "Alpha", "ID0007");
+    let project = registered(&sb, "Alpha");
     let before = fs::read(project.join("PROJECT_INFO.md")).unwrap();
-    sb.ok(&["unregister", "ID0007", "--yes"]);
+    sb.ok(&["unregister", "ID0001", "--yes"]);
     fs::create_dir(sb.base.join("Beta")).unwrap();
     let base = sb.base.display().to_string();
 
     let shown = sb.ok(&["register", &base, "--recursive", "--dry-run"]);
-    assert!(shown.contains("put back ID0007"), "{shown}");
+    assert!(shown.contains("put back ID0001"), "{shown}");
     assert!(shown.contains("mint new ID"), "{shown}");
 
     sb.ok(&["register", &base, "--recursive", "--use-today"]);

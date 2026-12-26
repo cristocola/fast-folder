@@ -345,10 +345,10 @@ enum Commands {
         force: bool,
     },
 
-    /// Forget a project: remove its PROJECT_INFO.md and leave the files
+    /// Forget a project: set its PROJECT_INFO.md aside and leave the files
     #[command(
-        after_help = "Only PROJECT_INFO.md is removed — the folder and everything else in it stay\n\
-        exactly where they are. `fastf register` brings it back.\n\n\
+        after_help = "Only PROJECT_INFO.md changes: it is renamed to PROJECT_INFO.unregistered.md in\n\
+        the same folder. `fastf register` puts it back with its ID, notes, todos and tags.\n\n\
         Examples:\n  \
             fastf unregister ID0047\n  \
             fastf unregister ID0047 --yes           # no confirmation (for scripts)"

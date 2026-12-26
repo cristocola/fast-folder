@@ -48,7 +48,7 @@ pub(crate) fn unregister_project_inner(project: &Project) -> Result<()> {
             project.name
         );
     }
-    crate::util::fs_retry::remove_file(&pinfo)?;
+    project_info::set_aside(&project.path)?;
     remove_from_base_cache(project);
     Ok(())
 }

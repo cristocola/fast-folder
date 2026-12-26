@@ -22,7 +22,7 @@ On the very first launch fastf asks where your projects should live and suggests
 | `fastf move <query> [base]` | Move a project into another configured base |
 | `fastf copy-to <query> <dir>` | Copy a project's folder outside your bases, keeping its ID |
 | `fastf rename <query> [name]` | Rename a project's folder on disk |
-| `fastf unregister <query>` | Forget a project — remove its `PROJECT_INFO.md`, keep the files |
+| `fastf unregister <query>` | Forget a project and keep its files and its record |
 | `fastf delete <query>` | Delete a project's folder and everything inside it |
 | `fastf tag add/remove/list/reauto` | Manage project tags |
 | `fastf note add <id> [msg]` | Append a dated note — as many lines as you like |
@@ -834,7 +834,9 @@ fastf register ~/Projects --recursive                            # onboard every
 
 fastf never lists a folder whose name starts with a dot, so `register` refuses one. `--recursive` passes over those folders. It also passes over links to folders.
 
-A folder that already holds a `PROJECT_INFO.md` is already a project, and `register` refuses it with or without `--yes`. That file is the project's only record of its notes, todos and tags. To start a project's record over on purpose, run `fastf unregister` on it first and then `register` again.
+A folder that already holds a `PROJECT_INFO.md` is already a project, and `register` refuses it with or without `--yes`. That file is the project's only record of its notes, todos and tags. To start a project's record over on purpose, run `fastf unregister` on it and delete the `PROJECT_INFO.unregistered.md` it leaves. Then `register` the folder again.
+
+A folder that was a project before holds its old record in `PROJECT_INFO.unregistered.md`. `register` puts that record back as it was, with the same ID. It refuses a template, a variable, a description, a date or `--rename` there, because each asks for a different record. `--recursive` puts such records back too, and its options apply to the other folders.
 
 The ID is recovered from an `ID####` token in the folder name when present (a folder named `..._ID0030` keeps ID 30). Otherwise a fresh ID is minted from the self-healing counter. The `created` timestamp defaults to the folder's filesystem creation time, falling back to mtime on filesystems without birth time.
 
@@ -908,7 +910,7 @@ copy is made and how two bases that hold one ID behave.
 ```bash
 fastf rename ID0047 2026-07-16_Spring_Campaign_v2_ID0047
 fastf rename lullaby                 # the current name, offered to edit
-fastf unregister ID0047              # remove PROJECT_INFO.md; the files stay
+fastf unregister ID0047              # forget the project; its files and notes stay
 fastf delete ID0047                  # names the folder, asks you to type `delete`
 fastf delete ID0047 --yes            # for scripts
 fastf delete ID0047 --yes --force    # even while something uses it
@@ -921,8 +923,13 @@ the picker — and asks the app's own question: rename offers the current name t
 edit and checks the new one the same way, unregister is a yes/no, delete names
 the folder and takes the word `delete` and nothing else. `--yes` answers for a
 script; without it and without a terminal to ask on, every one of them refuses
-rather than guessing. Unregister leaves the folder untouched, so `fastf
-register` brings the project straight back; delete is permanent.
+rather than guessing. Delete is permanent.
+
+Unregister renames `PROJECT_INFO.md` to `PROJECT_INFO.unregistered.md` and
+changes nothing else in the folder. fastf then no longer lists the project.
+`fastf register` on the folder puts the file back with its ID, notes, todos and
+tags. If the folder already holds a `PROJECT_INFO.unregistered.md`, unregister
+stops and names it.
 
 Rename and delete ask what uses the folder first, as `move` does: on a
 terminal, the list and `Rename anyway?` or `Delete anyway?` — a delete then

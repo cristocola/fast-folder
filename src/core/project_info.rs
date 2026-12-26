@@ -49,14 +49,52 @@ pub use crate::core::body::{NOTES_HEADING, Note, append_journal_entry, read_jour
 /// `Template::load_from_file`, `Template::save_to_file`, and the TUI builder.
 pub const RESERVED_FILENAME: &str = "PROJECT_INFO.md";
 
+/// The name an unregistered project's record keeps, in the same folder.
+///
+/// The record holds the project's notes, todos and tags, so unregistering may
+/// not delete it: it only has to stop being called [`RESERVED_FILENAME`], which
+/// is what makes a folder a project. Registering the folder puts it back.
+/// Reserved like the record itself, or a template made from the folder would
+/// carry one project's notes into every new one.
+pub const SET_ASIDE_FILENAME: &str = "PROJECT_INFO.unregistered.md";
+
+/// Absolute path of the record an unregister leaves: see [`SET_ASIDE_FILENAME`].
+pub fn set_aside_path(dir: &Path) -> std::path::PathBuf {
+    dir.join(SET_ASIDE_FILENAME)
+}
+
+/// Take the folder out of the library and keep its record beside the files.
+/// Refused when an earlier record is there, which the rename would replace.
+pub(crate) fn set_aside(dir: &Path) -> Result<()> {
+    let aside = set_aside_path(dir);
+    if crate::core::assets::entry_exists(&aside)? {
+        anyhow::bail!(
+            "{} already exists, from an earlier unregister, and nothing was changed. Move or \
+             delete that file, then unregister again",
+            crate::util::paths::display_path(&aside)
+        );
+    }
+    let live = pinfo_path(dir);
+    crate::util::fs_retry::rename(&live, &aside)
+        .with_context(|| format!("setting aside {}", crate::util::paths::display_path(&live)))
+}
+
+/// The way back from [`set_aside`]. The caller holds the lock and has checked
+/// that the folder has no live record, which the rename would replace.
+pub(crate) fn put_back(dir: &Path) -> Result<()> {
+    let aside = set_aside_path(dir);
+    crate::util::fs_retry::rename(&aside, &pinfo_path(dir))
+        .with_context(|| format!("putting back {}", crate::util::paths::display_path(&aside)))
+}
+
 /// Absolute path of a project's metadata file: `<dir>/PROJECT_INFO.md`.
 pub fn pinfo_path(dir: &Path) -> std::path::PathBuf {
     dir.join(RESERVED_FILENAME)
 }
 
 /// True when `path` (a template file's project-relative path) collides with
-/// the reserved auto-gen filename. Compared case-insensitively on the final path component
-/// so `notes/PROJECT_INFO.md` is fine but `PROJECT_INFO.md` at the root is not.
+/// the reserved auto-gen filename, or with the name an unregistered record keeps.
+/// Compared case-insensitively on the final path component so `notes/PROJECT_INFO.md` is fine but `PROJECT_INFO.md` at the root is not.
 pub fn path_is_reserved(path: &str) -> bool {
     // Templates always use `/` separators, but accept `\` defensively in case
     // a user-edited YAML used backslashes.
@@ -64,7 +102,10 @@ pub fn path_is_reserved(path: &str) -> bool {
     let leaf = normalized.rsplit('/').next().unwrap_or(&normalized);
     // The reservation only kicks in at the project root — templates that want
     // a sub-folder file called PROJECT_INFO.md (rare, but valid) still work.
-    leaf.eq_ignore_ascii_case(RESERVED_FILENAME) && !normalized.contains('/')
+    [RESERVED_FILENAME, SET_ASIDE_FILENAME]
+        .iter()
+        .any(|reserved| leaf.eq_ignore_ascii_case(reserved))
+        && !normalized.contains('/')
 }
 
 /// Typed view of the YAML frontmatter — the structured / queryable layer.
@@ -520,6 +561,39 @@ pub fn read_metadata(project_root: &Path) -> Result<Option<Metadata>> {
     Ok(Some(meta))
 }
 
+/// The record an unregister left in `dir`, or `None` when there is none.
+///
+/// One that is there and cannot be read is an error that names it, never
+/// `None`: registering past it would write a new record beside the notes it
+/// holds and say nothing.
+pub fn read_set_aside(dir: &Path) -> Result<Option<Metadata>> {
+    let path = set_aside_path(dir);
+    let kind = match fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata.file_type(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("checking {}", crate::util::paths::display_path(&path)));
+        }
+    };
+    let parsed = (|| {
+        if crate::util::paths::names_another_path(&kind) || !kind.is_file() {
+            anyhow::bail!("it is not a real file");
+        }
+        let content = fs::read_to_string(&path)?;
+        let (frontmatter, _) = split_frontmatter_body(&content)
+            .context("no `---` frontmatter block at the top of the file")?;
+        Ok(crate::util::yaml::from_str::<Metadata>(frontmatter)?)
+    })();
+    parsed.map(Some).with_context(|| {
+        format!(
+            "{} is this folder's record from before it was unregistered, and fastf cannot read \
+             it. Fix that file, or move it away to register the folder afresh",
+            crate::util::paths::display_path(&path)
+        )
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Mutation helpers
 // ---------------------------------------------------------------------------
@@ -708,6 +782,8 @@ mod tests {
         assert!(path_is_reserved("PROJECT_INFO.md"));
         assert!(path_is_reserved("project_info.md"));
         assert!(path_is_reserved("Project_Info.MD"));
+        assert!(path_is_reserved(SET_ASIDE_FILENAME));
+        assert!(path_is_reserved("project_info.UNREGISTERED.md"));
     }
 
     #[test]
@@ -715,6 +791,7 @@ mod tests {
         // Templates that put PROJECT_INFO.md in a subfolder aren't fighting
         // for the root auto-gen slot — let those through.
         assert!(!path_is_reserved("docs/PROJECT_INFO.md"));
+        assert!(!path_is_reserved("docs/PROJECT_INFO.unregistered.md"));
         assert!(!path_is_reserved("notes\\PROJECT_INFO.md"));
     }
 

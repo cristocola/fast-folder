@@ -293,6 +293,15 @@ transform, so it uses `slugify_folder_name` (`sanitize_name` keeps spaces).
 `parse_id_token(name, prefix)` is register's;
 `naming::id_value` is prefix-agnostic trailing digits. Do not swap them.
 
+**Unregister renames the record, it never deletes it**: the notes, todos and tags
+exist nowhere else. `project_info::SET_ASIDE_FILENAME` is the name it keeps, in
+the same folder, so it travels with the files and no store beside them can go
+stale. Register puts that file back as it was (`operations::returning_record`,
+which the previews ask too), whatever the folder's name says about an ID. An
+option that would write another record is refused with `Abort`; under `Skip`, a
+bulk register, the options are for the folders with no record. Neither verb
+writes over a record or passes one it cannot read.
+
 **A project's number is written down, not re-derived.** `Metadata.id_number`
 holds what the counter minted; `Project::number()` prefers it and falls back to
 `id_value` for older files. `Counters::format_id` is lossy (prefix `20` with two

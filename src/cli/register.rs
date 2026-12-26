@@ -30,7 +30,7 @@ use crate::core::library::{Project, is_hidden_name};
 use crate::core::naming::parse_id_token;
 use crate::core::operations::{
     PinfoConflict, RegisterOptions, register, registered_stub_template, registration_name,
-    registration_vars, require_listable, resolve_created,
+    registration_vars, require_listable, resolve_created, returning_record,
 };
 use crate::core::project_info;
 use crate::core::template::{self, IdConfig, Template};
@@ -239,9 +239,20 @@ pub fn recursive_targets(base: &Path) -> Result<Vec<PathBuf>> {
     Ok(targets)
 }
 
-/// What would happen to one bulk-registered folder's ID: recovered from its
-/// name and written the way the run writes it, or minted.
-pub fn recursive_id_note(name: &str, id: &IdConfig) -> String {
+/// What would happen to one bulk-registered folder's ID: put back with the
+/// record an unregister left there, recovered from its name and written the way
+/// the run writes it, or minted.
+pub fn recursive_id_note(path: &Path, name: &str, id: &IdConfig) -> String {
+    match project_info::read_set_aside(path) {
+        Ok(Some(record)) => return format!("put back {}", record.id),
+        Err(_) => {
+            return format!(
+                "skip: its {} cannot be read",
+                project_info::SET_ASIDE_FILENAME
+            );
+        }
+        Ok(None) => {}
+    }
     match parse_id_token(name, &id.prefix) {
         Some(v) => format!("recover {}", Counters::format_id(&id.prefix, id.digits, v)),
         None => "mint new ID".to_string(),
@@ -275,28 +286,10 @@ pub fn run(args: RegisterArgs) -> Result<()> {
 
     let cfg = Config::load()?;
 
-    // The template and its variables are asked for here, before the engine
-    // runs: it never prompts. Without a template, the registered stub.
-    let mut args = args;
-    let (tmpl, collected_vars) = match &args.template_slug {
-        Some(slug) => {
-            let t = template::find_by_slug(slug)?;
-            let flag = Some(std::mem::take(&mut args.description)).filter(|f| !f.is_empty());
-            args.description = crate::cli::new::description_flag(&t, &mut args.vars, flag);
-            crate::cli::new::warn_unknown_vars(&t, &args.vars);
-            let Some(v) = collect_vars(&t, &args.vars)? else {
-                crate::tui::prompt::report_cancelled("nothing was registered");
-                return Ok(());
-            };
-            (t, v)
-        }
-        None => (registered_stub_template(), HashMap::new()),
-    };
-
     let mut options = RegisterOptions {
         path: args.path,
         template_slug: args.template_slug,
-        vars: collected_vars,
+        vars: args.vars,
         description: args.description,
         apply_structure: args.apply_structure,
         rename: args.rename,
@@ -305,6 +298,30 @@ pub fn run(args: RegisterArgs) -> Result<()> {
         name_date: args.name_date,
         on_pinfo_conflict: PinfoConflict::Abort,
     };
+    // Refused before any question, like a folder that is a project. A path
+    // that is no folder is the engine's to refuse, by that name.
+    if canonical.is_dir() {
+        returning_record(&options, &canonical)?;
+    }
+
+    // The template and its variables are asked for here, before the engine
+    // runs: it never prompts. Without a template, the registered stub.
+    let tmpl = match &options.template_slug {
+        Some(slug) => {
+            let t = template::find_by_slug(slug)?;
+            let flag = Some(std::mem::take(&mut options.description)).filter(|f| !f.is_empty());
+            options.description = crate::cli::new::description_flag(&t, &mut options.vars, flag);
+            crate::cli::new::warn_unknown_vars(&t, &options.vars);
+            let Some(v) = collect_vars(&t, &options.vars)? else {
+                crate::tui::prompt::report_cancelled("nothing was registered");
+                return Ok(());
+            };
+            options.vars = v;
+            t
+        }
+        None => registered_stub_template(),
+    };
+
     if options.rename && !args.yes {
         options.rename = confirm_rename(&canonical, &options, &tmpl, &cfg)?;
     }
@@ -349,7 +366,8 @@ fn confirm_rename(
 /// is its only record. Registering over it would replace the notes, the
 /// todos and the tags, and the ID too when the folder's name holds none, so
 /// it is refused before any question, with `--yes` as without, and the
-/// deliberate way to start over is named. The engine refuses it again at the
+/// deliberate way to start over is named: an unregister alone is not it, since
+/// the next register puts the same record back. The engine refuses it again at the
 /// write (`PinfoConflict::Abort`), for a file that appears in between.
 fn refuse_a_project(canonical: &Path) -> Result<()> {
     let pinfo = project_info::pinfo_path(canonical);
@@ -360,9 +378,11 @@ fn refuse_a_project(canonical: &Path) -> Result<()> {
     let shown = crate::util::paths::display_path(canonical);
     match project_info::read_metadata(canonical) {
         Ok(Some(meta)) => bail!(
-            "{shown} is already a project ({id}), and nothing was written. To register it \
-             again on purpose, run `fastf unregister {id}` first",
-            id = meta.id
+            "{shown} is already a project ({id}), and nothing was written. To start its \
+             record over on purpose, run `fastf unregister {id}`, delete the {aside} it leaves, \
+             then register the folder again",
+            id = meta.id,
+            aside = project_info::SET_ASIDE_FILENAME
         ),
         _ => bail!(
             "{shown} holds a PROJECT_INFO.md fastf cannot read, and nothing was written. To \
@@ -451,7 +471,7 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let id_note = recursive_id_note(&name, &id);
+            let id_note = recursive_id_note(path, &name, &id);
             println!("  {} {}  {}", "+".green().bold(), name, id_note.dimmed());
         }
         println!();

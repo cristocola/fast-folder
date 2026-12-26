@@ -69,15 +69,15 @@ pub fn delete_prompt(names: &[String]) -> String {
 /// The message a mismatched delete confirmation answers with.
 pub const DELETE_MISMATCH: &str = "type delete to confirm — nothing deleted";
 
-/// `Remove PROJECT_INFO.md from '…'? The files stay on disk; fastf just forgets
-/// the project`, or the same over the named folders.
+/// The unregister question, over one project or the named ones: what stays, and
+/// what registering a folder again brings back.
 pub fn unregister_prompt(names: &[String]) -> String {
     match names {
         [name] => format!(
-            "Remove PROJECT_INFO.md from '{name}'? The files stay on disk; fastf just forgets the project"
+            "Unregister '{name}'? The files stay on disk, and registering the folder again brings back its ID, notes and todos"
         ),
         many => format!(
-            "Remove PROJECT_INFO.md from these {} projects? The files stay on disk; fastf just forgets them: {}",
+            "Unregister these {} projects? The files stay on disk, and registering a folder again brings back its ID, notes and todos: {}",
             many.len(),
             name_list(many, 6)
         ),
@@ -166,7 +166,7 @@ mod tests {
         assert!(delete_prompt(&names[..1]).contains("'P1' and everything inside it"));
         assert!(delete_prompt(&names).contains("these 8 projects"));
         assert!(unregister_prompt(&names[..3]).contains("these 3 projects"));
-        assert!(unregister_prompt(&names[..1]).contains("from 'P1'"));
+        assert!(unregister_prompt(&names[..1]).contains("Unregister 'P1'?"));
     }
 
     #[test]

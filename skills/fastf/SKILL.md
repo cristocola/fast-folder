@@ -171,7 +171,7 @@ command is their agreement, except for `fastf delete`.
 | `fastf move ID0047 archive` | moves the project into another configured base | yes |
 | `fastf copy-to ID0047 /mnt/backup` | copies it outside the bases and keeps its ID | yes |
 | `fastf rename ID0047 NEW_NAME` | gives its folder the whole new name | no |
-| `fastf unregister ID0047` | removes `PROJECT_INFO.md` and keeps the other files | no |
+| `fastf unregister ID0047` | takes it out of the library and keeps its files and its record, which `fastf register` puts back | no |
 | `fastf delete ID0047` | deletes the folder with all its files for good | yes |
 
 - `fastf delete` cannot be undone, and the project's notes and lessons leave

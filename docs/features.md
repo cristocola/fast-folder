@@ -141,7 +141,7 @@ Rename a project's folder on disk
 
 ### `fastf unregister`
 
-Forget a project: remove its PROJECT_INFO.md and leave the files
+Forget a project: set its PROJECT_INFO.md aside and leave the files
 
 - `-y`, `--yes` — Skip the confirmation prompt (for scripts)
 
@@ -461,7 +461,7 @@ they work. A command with no key is in the command palette.
 - **Rename folder** — `r` — change the folder's name on disk (project list, detail pane, desk, project actions)
 - **Move to another base** — `m` — move this project — or every marked one — into a different mounted base (project list, detail pane, desk, project actions)
 - **Copy to a folder** — `C` — copy this project — or every marked one — to a folder outside your bases, keeping its ID (project list, detail pane, desk, project actions)
-- **Unregister (keep files)** — `u` — remove its PROJECT_INFO.md; the files stay on disk — every marked one, if any (project list, detail pane, desk, project actions)
+- **Unregister (keep files)** — `u` — forget the project; its files and notes stay in the folder — every marked one, if any (project list, detail pane, desk, project actions)
 - **Delete folder permanently** — `D` — delete the project and everything inside it — every marked one, if any; it asks for the word delete (project list, detail pane, desk, project actions)
 - **Show metadata** — `M` — the project's frontmatter and variables, read-only (project list, detail pane, desk, project actions)
 - **Show notes** — `J` — every note ever added to this project (project list, detail pane, desk, project actions)

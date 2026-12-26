@@ -113,8 +113,8 @@ pub struct RegisterPreview {
     /// The template's display name, or `(registered)`.
     pub template: String,
     pub id: String,
-    /// Where the ID came from: an `ID####` token in the folder name, or the
-    /// counter. Worth saying, because recovering one is the whole reason
+    /// Where the ID came from: the record an unregister left, an `ID####`
+    /// token in the folder name, or the counter. Worth saying, because recovering one is the whole reason
     /// register looks at a folder name at all.
     pub id_note: &'static str,
     pub created: String,

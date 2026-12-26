@@ -543,7 +543,12 @@ fn core_asks_again_only_through_fs_retry() {
 /// under `src/core` is named here with what it renames.
 #[test]
 fn core_renames_a_folder_through_rename_dir() {
-    const NOT_A_FOLDER: [(&str, &str, &str); 4] = [
+    const NOT_A_FOLDER: [(&str, &str, &str); 5] = [
+        (
+            "project_info.rs",
+            "fs_retry::rename(",
+            "the record file, set aside and put back",
+        ),
         (
             "assets.rs",
             "fs_retry::rename(",

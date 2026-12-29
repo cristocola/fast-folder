@@ -354,9 +354,30 @@ fn preview_register(
     if crate::core::project_info::pinfo_path(&canonical).exists() {
         return Err(PreviewRefusal::on(
             REGISTER_PATH,
-            "this folder is already a project; unregister it first to register it again"
-                .to_string(),
+            "this folder is already a project".to_string(),
         ));
+    }
+    if let Some(record) =
+        crate::core::operations::returning_record(&request.options(&canonical), &canonical)
+            .map_err(|error| PreviewRefusal::on(REGISTER_PATH, format!("{error:#}")))?
+    {
+        return Ok(Preview::Register(Box::new(RegisterPreview {
+            template: if record.template_name.is_empty() {
+                record.template
+            } else {
+                record.template_name
+            },
+            id: record.id,
+            id_note: "put back, with its notes, todos and tags",
+            created: record
+                .created
+                .get(..10)
+                .unwrap_or(&record.created)
+                .to_string(),
+            rename: None,
+            apply_structure: false,
+            path: canonical,
+        })));
     }
     let cfg = Config::load().map_err(PreviewRefusal::anywhere)?;
     let (template, has_template) = match &request.template_slug {
@@ -425,7 +446,7 @@ fn preview_recursive(
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let note = reg::recursive_id_note(&name, &id);
+            let note = reg::recursive_id_note(path, &name, &id);
             (name, note)
         })
         .collect();
@@ -812,5 +833,47 @@ mod tests {
         };
         let (_, desired) = preview.rename.expect("a rename");
         assert_eq!(desired, "2024-06-15_ID0001");
+    }
+
+    /// A folder whose record an unregister set aside previews that record, not
+    /// one a register would write new, and an answer that asks for another is
+    /// refused where the path was typed.
+    #[test]
+    fn a_register_preview_shows_the_record_it_puts_back() {
+        let (_guard, sandbox) = crate::util::test_env::EnvGuard::sandbox();
+        let folder = sandbox.path().join("Old_Shoot");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(
+            folder.join(crate::core::project_info::SET_ASIDE_FILENAME),
+            "---\nid: ID0042\ntemplate: general\ntemplate_name: General\n\
+             created: 2025-03-04T00:00:00Z\n---\n",
+        )
+        .unwrap();
+        let mut request = crate::tui::app::register::Request {
+            path: folder,
+            template_slug: None,
+            vars: Default::default(),
+            apply_structure: false,
+            rename: false,
+            use_today: false,
+            created_override: None,
+            name_date: None,
+            recursive: false,
+            description: String::new(),
+        };
+        let Ok(Preview::Register(shown)) = preview(&Request::Register(request.clone())) else {
+            panic!("a preview");
+        };
+        assert_eq!(
+            (shown.id.as_str(), shown.template.as_str()),
+            ("ID0042", "General")
+        );
+        assert_eq!(shown.created, "2025-03-04");
+
+        request.rename = true;
+        let Err(refusal) = preview(&Request::Register(request)) else {
+            panic!("a rename was offered for a record that comes back as it was");
+        };
+        assert_eq!(refusal.field, Some(REGISTER_PATH));
     }
 }

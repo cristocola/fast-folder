@@ -481,6 +481,78 @@ fn interrupted_staged_move_never_loses_data_at_any_failpoint() {
     }
 }
 
+/// **A moved copy that was unregistered is somebody's folder**, not fastf's own
+/// unfinished copy: without its `PROJECT_INFO.md` it looked like one, and
+/// reconcile removed the folder with the record unregister had kept in it.
+#[cfg(debug_assertions)]
+#[test]
+fn reconcile_keeps_a_moved_copy_that_was_unregistered() {
+    for point in [
+        "move:after-publish-write",
+        "move:after-commit-before-source-removal",
+    ] {
+        let (tmp1, tmp2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (old_base, new_base) = (tmp1.path(), tmp2.path());
+        write_project(old_base, "proj_a", "ID0001", "gen", "2026-01-01T00:00:00Z");
+        let cfg = cfg_for(old_base, &[new_base]);
+        let project = discover(&cfg).remove(0);
+        let new_path = new_base.join("proj_a");
+        let progress = Mutex::new(Progress::new(&[]));
+        let cancel = AtomicBool::new(false);
+        crate::util::faults::with_thread_fault(point, || {
+            staged_copy_verify_commit(&project, new_base, &new_path, &progress, &cancel)
+        })
+        .unwrap();
+        fs::write(new_path.join("added.txt"), "after the move").unwrap();
+
+        project_info::set_aside(&new_path).unwrap();
+        let record = fs::read(project_info::set_aside_path(&new_path)).unwrap();
+        for pass in 1..=2 {
+            let report = provisioning::reconcile_unlocked(&cfg);
+            assert_eq!(report.rolled_back, 0, "[{point}] pass {pass}: {report:?}");
+            assert!(
+                report
+                    .unrecoverable
+                    .iter()
+                    .any(|line| line.contains("PROJECT_INFO.unregistered.md")),
+                "[{point}] pass {pass} says why: {report:?}"
+            );
+            assert_eq!(
+                fs::read(project_info::set_aside_path(&new_path)).unwrap(),
+                record,
+                "[{point}] pass {pass}"
+            );
+            assert!(new_path.join("added.txt").is_file(), "[{point}]");
+            assert!(project_info::pinfo_path(&project.path).is_file());
+        }
+    }
+}
+
+/// The other way round: a set-aside record the original holds too came with the
+/// copy, so a move that stopped before its publish still leaves nothing behind.
+#[cfg(debug_assertions)]
+#[test]
+fn an_unfinished_copy_of_a_folder_with_a_set_aside_record_is_removed() {
+    let (tmp1, tmp2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (old_base, new_base) = (tmp1.path(), tmp2.path());
+    write_project(old_base, "proj_a", "ID0001", "gen", "2026-01-01T00:00:00Z");
+    let source = old_base.join("proj_a");
+    let live = project_info::pinfo_path(&source);
+    fs::copy(&live, project_info::set_aside_path(&source)).unwrap();
+    let cfg = cfg_for(old_base, &[new_base]);
+    let project = discover(&cfg).remove(0);
+    let new_path = new_base.join("proj_a");
+    let progress = Mutex::new(Progress::new(&[]));
+    let cancel = AtomicBool::new(false);
+    let result = crate::util::faults::with_thread_fault("move:after-verify", || {
+        staged_copy_verify_commit(&project, new_base, &new_path, &progress, &cancel)
+    });
+    assert!(result.is_err());
+    assert!(!new_path.exists(), "the unfinished copy went");
+    assert!(live.is_file() && project_info::set_aside_path(&source).is_file());
+    assert_eq!(v2_transaction_count(new_base), 0);
+}
+
 /// **A removal stopped part of the way never leaves a husk** — here by a
 /// read-only folder inside the project. A husk would still hold
 /// `PROJECT_INFO.md` and be listed as the project, most of it gone; the

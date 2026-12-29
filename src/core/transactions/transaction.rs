@@ -338,7 +338,13 @@ impl MoveTransaction {
     pub fn publication(&self) -> Publication {
         let pinfo = crate::core::project_info::pinfo_path(&self.final_path());
         match crate::util::paths::presence(&pinfo) {
-            crate::util::paths::Presence::Absent => return Publication::NotPublished,
+            crate::util::paths::Presence::Absent => {
+                return match self.unregistered_since() {
+                    Ok(true) => Publication::Published,
+                    Ok(false) => Publication::NotPublished,
+                    Err(error) => Publication::Unknown(error.to_string()),
+                };
+            }
             crate::util::paths::Presence::Unknown(error) => {
                 return Publication::Unknown(error.to_string());
             }
@@ -354,6 +360,26 @@ impl MoveTransaction {
             }
             Err(_) => Publication::NotPublished,
         }
+    }
+
+    /// Whether the copy at the final path was published and then unregistered:
+    /// it holds a set-aside record, and that record did not come with the copy.
+    /// It came with it only when the original is a project holding the same one
+    /// (or the start of it, in a copy that was killed while writing it).
+    fn unregistered_since(&self) -> std::io::Result<bool> {
+        let set_aside =
+            |folder: &Path| match fs::read(crate::core::project_info::set_aside_path(folder)) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(error) => Err(error),
+            };
+        let Some(here) = set_aside(&self.final_path())? else {
+            return Ok(false);
+        };
+        let source = self.source_path();
+        let came_with_the_copy = crate::core::project_info::pinfo_path(&source).is_file()
+            && set_aside(&source)?.is_some_and(|there| there.starts_with(&here));
+        Ok(!came_with_the_copy)
     }
 
     /// Move into place any file a cloud mount uploaded to a 3.12.0 record's

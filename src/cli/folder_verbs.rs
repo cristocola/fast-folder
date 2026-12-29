@@ -152,6 +152,10 @@ pub fn unregister(query: &str, yes: bool) -> Result<()> {
         project.id,
         display_path(&project.path)
     );
+    println!(
+        "  Its record is kept there as {}, and `fastf register` puts it back",
+        crate::core::project_info::SET_ASIDE_FILENAME
+    );
     Ok(())
 }
 

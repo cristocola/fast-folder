@@ -293,6 +293,20 @@ transform, so it uses `slugify_folder_name` (`sanitize_name` keeps spaces).
 `parse_id_token(name, prefix)` is register's;
 `naming::id_value` is prefix-agnostic trailing digits. Do not swap them.
 
+**Unregister renames the record, it never deletes it**: the notes, todos and tags
+exist nowhere else. `project_info::SET_ASIDE_FILENAME` is the name it keeps, in
+the same folder, so it travels with the files and no store beside them can go
+stale. Register puts that file back as it was (`operations::returning_record`,
+which the previews ask too), whatever the folder's name says about an ID. An
+option that would write another record is refused with `Abort`; under `Skip`, a
+bulk register, the options are for the folders with no record. Neither verb
+writes over a record or passes one it cannot read. **Unregister writes the
+project's number into the counters first**: the floor reads it from the projects
+fastf can see, and a number minted again would keep the record from coming back.
+**A set-aside record is not fastf's unfinished copy**: a move's or a copy's
+destination that holds one the original does not was published and unregistered
+since (`MoveTransaction::publication`), and nothing removes it.
+
 **A project's number is written down, not re-derived.** `Metadata.id_number`
 holds what the counter minted; `Project::number()` prefers it and falls back to
 `id_value` for older files. `Counters::format_id` is lossy (prefix `20` with two
@@ -908,6 +922,7 @@ destination):
 | Copying, ReadyToCommit | R present | report |
 | Copying | S ours; F absent, or fastf's own unfinished in-place copy (no readable identity) | discard, F included |
 | Copying (in place) | F holds our `PROJECT_INFO.md` | published an instant before the crash: as CleanupPending |
+| Copying (in place) | F holds a set-aside record that did not come with the copy | published and unregistered since: report |
 | Copying | otherwise | report |
 | ReadyToCommit (in place) | any | never written by this version: report |
 | ReadyToCommit | T, no F | discard |

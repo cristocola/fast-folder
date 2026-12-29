@@ -564,7 +564,11 @@ fn rename_unregister_and_delete_act_on_disk_with_yes() {
     assert!(beta.is_dir(), "the files stay");
     assert!(
         !beta.join("PROJECT_INFO.md").exists(),
-        "only the record goes"
+        "the folder is no project any more"
+    );
+    assert!(
+        beta.join("PROJECT_INFO.unregistered.md").is_file(),
+        "the record is kept beside the files"
     );
     let err = sb.fails(&["path", "ID0002"]);
     assert!(

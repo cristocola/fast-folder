@@ -30,7 +30,7 @@ use crate::core::library::{Project, is_hidden_name};
 use crate::core::naming::parse_id_token;
 use crate::core::operations::{
     PinfoConflict, RegisterOptions, register, registered_stub_template, registration_name,
-    registration_vars, require_listable, resolve_created,
+    registration_vars, require_listable, resolve_created, returning_record,
 };
 use crate::core::project_info;
 use crate::core::template::{self, IdConfig, Template};
@@ -239,12 +239,41 @@ pub fn recursive_targets(base: &Path) -> Result<Vec<PathBuf>> {
     Ok(targets)
 }
 
-/// What would happen to one bulk-registered folder's ID: recovered from its
-/// name and written the way the run writes it, or minted.
-pub fn recursive_id_note(name: &str, id: &IdConfig) -> String {
-    match parse_id_token(name, &id.prefix) {
+/// What would happen to one bulk-registered folder's ID: put back with the
+/// record an unregister left there, recovered from its name and written the way
+/// the run writes it, or minted. `Err` is why the run would skip the folder.
+pub fn recursive_id_note(path: &Path, name: &str, id: &IdConfig) -> Result<String, String> {
+    match project_info::read_set_aside(path) {
+        Ok(Some(record)) => return Ok(format!("put back {}", record.id)),
+        Err(_) => {
+            return Err(format!(
+                "its {} cannot be read",
+                project_info::SET_ASIDE_FILENAME
+            ));
+        }
+        Ok(None) => {}
+    }
+    Ok(match parse_id_token(name, &id.prefix) {
         Some(v) => format!("recover {}", Counters::format_id(&id.prefix, id.digits, v)),
         None => "mint new ID".to_string(),
+    })
+}
+
+/// How many folders a bulk register would take and how many it would skip, over
+/// the notes [`recursive_id_note`] gave: the one count both previews end with.
+pub fn recursive_summary<'a>(
+    notes: impl IntoIterator<Item = &'a Result<String, String>>,
+) -> String {
+    let (taken, skipped) = notes
+        .into_iter()
+        .fold((0, 0), |(taken, skipped), note| match note {
+            Ok(_) => (taken + 1, skipped),
+            Err(_) => (taken, skipped + 1),
+        });
+    let s = crate::util::plural::s(taken);
+    match skipped {
+        0 => format!("{taken} folder{s} would be registered"),
+        n => format!("{taken} folder{s} would be registered, {n} skipped"),
     }
 }
 
@@ -275,28 +304,10 @@ pub fn run(args: RegisterArgs) -> Result<()> {
 
     let cfg = Config::load()?;
 
-    // The template and its variables are asked for here, before the engine
-    // runs: it never prompts. Without a template, the registered stub.
-    let mut args = args;
-    let (tmpl, collected_vars) = match &args.template_slug {
-        Some(slug) => {
-            let t = template::find_by_slug(slug)?;
-            let flag = Some(std::mem::take(&mut args.description)).filter(|f| !f.is_empty());
-            args.description = crate::cli::new::description_flag(&t, &mut args.vars, flag);
-            crate::cli::new::warn_unknown_vars(&t, &args.vars);
-            let Some(v) = collect_vars(&t, &args.vars)? else {
-                crate::tui::prompt::report_cancelled("nothing was registered");
-                return Ok(());
-            };
-            (t, v)
-        }
-        None => (registered_stub_template(), HashMap::new()),
-    };
-
     let mut options = RegisterOptions {
         path: args.path,
         template_slug: args.template_slug,
-        vars: collected_vars,
+        vars: args.vars,
         description: args.description,
         apply_structure: args.apply_structure,
         rename: args.rename,
@@ -305,6 +316,30 @@ pub fn run(args: RegisterArgs) -> Result<()> {
         name_date: args.name_date,
         on_pinfo_conflict: PinfoConflict::Abort,
     };
+    // Refused before any question, like a folder that is a project. A path
+    // that is no folder is the engine's to refuse, by that name.
+    if canonical.is_dir() {
+        returning_record(&options, &canonical)?;
+    }
+
+    // The template and its variables are asked for here, before the engine
+    // runs: it never prompts. Without a template, the registered stub.
+    let tmpl = match &options.template_slug {
+        Some(slug) => {
+            let t = template::find_by_slug(slug)?;
+            let flag = Some(std::mem::take(&mut options.description)).filter(|f| !f.is_empty());
+            options.description = crate::cli::new::description_flag(&t, &mut options.vars, flag);
+            crate::cli::new::warn_unknown_vars(&t, &options.vars);
+            let Some(v) = collect_vars(&t, &options.vars)? else {
+                crate::tui::prompt::report_cancelled("nothing was registered");
+                return Ok(());
+            };
+            options.vars = v;
+            t
+        }
+        None => registered_stub_template(),
+    };
+
     if options.rename && !args.yes {
         options.rename = confirm_rename(&canonical, &options, &tmpl, &cfg)?;
     }
@@ -318,7 +353,7 @@ pub fn run(args: RegisterArgs) -> Result<()> {
     for warning in outcome.warnings() {
         eprintln!("{} {warning}", "warning:".yellow().bold());
     }
-    print_registered(&outcome.project);
+    print_registered(&outcome.project, outcome.put_back);
     Ok(())
 }
 
@@ -349,7 +384,8 @@ fn confirm_rename(
 /// is its only record. Registering over it would replace the notes, the
 /// todos and the tags, and the ID too when the folder's name holds none, so
 /// it is refused before any question, with `--yes` as without, and the
-/// deliberate way to start over is named. The engine refuses it again at the
+/// deliberate way to start over is named: an unregister alone is not it, since
+/// the next register puts the same record back. The engine refuses it again at the
 /// write (`PinfoConflict::Abort`), for a file that appears in between.
 fn refuse_a_project(canonical: &Path) -> Result<()> {
     let pinfo = project_info::pinfo_path(canonical);
@@ -360,9 +396,11 @@ fn refuse_a_project(canonical: &Path) -> Result<()> {
     let shown = crate::util::paths::display_path(canonical);
     match project_info::read_metadata(canonical) {
         Ok(Some(meta)) => bail!(
-            "{shown} is already a project ({id}), and nothing was written. To register it \
-             again on purpose, run `fastf unregister {id}` first",
-            id = meta.id
+            "{shown} is already a project ({id}), and nothing was written. To start its \
+             record over on purpose, run `fastf unregister {id}`, delete the {aside} it leaves, \
+             then register the folder again",
+            id = meta.id,
+            aside = project_info::SET_ASIDE_FILENAME
         ),
         _ => bail!(
             "{shown} holds a PROJECT_INFO.md fastf cannot read, and nothing was written. To \
@@ -372,11 +410,17 @@ fn refuse_a_project(canonical: &Path) -> Result<()> {
 }
 
 /// Success summary — mirrors `render::print_success` layout.
-fn print_registered(project: &Project) {
+fn print_registered(project: &Project, put_back: bool) {
     println!("\n{}  {}", "✓".green().bold(), "Project registered".bold());
     println!("  {} {}", "Template:".dimmed(), project.template_name);
     println!("  {} {}", "ID:".dimmed(), project.id);
     println!("  {} {}", "Created:".dimmed(), project.created);
+    if put_back {
+        println!(
+            "  {} put back, with its notes, todos and tags",
+            "Record:".dimmed()
+        );
+    }
     println!();
     let parent_display = project
         .path
@@ -446,21 +490,21 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
         );
         println!();
         let id = recursive_id(args.template_slug.as_deref());
+        let mut notes = Vec::with_capacity(targets.len());
         for path in &targets {
             let name = path
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let id_note = recursive_id_note(&name, &id);
-            println!("  {} {}  {}", "+".green().bold(), name, id_note.dimmed());
+            let id_note = recursive_id_note(path, &name, &id);
+            match &id_note {
+                Ok(note) => println!("  {} {}  {}", "+".green().bold(), name, note.dimmed()),
+                Err(why) => println!("  {} {}  {}", "skip".yellow().bold(), name, why.dimmed()),
+            }
+            notes.push(id_note);
         }
         println!();
-        println!(
-            "  {} {} folder{} would be registered",
-            "Summary:".bold(),
-            targets.len(),
-            crate::util::plural::s(targets.len())
-        );
+        println!("  {} {}", "Summary:".bold(), recursive_summary(&notes));
         return Ok(());
     }
 
@@ -481,10 +525,15 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
         }) {
             Ok(outcome) => {
                 println!(
-                    "  {} {}  {}",
+                    "  {} {}  {}{}",
                     "✓".green().bold(),
                     outcome.project.id.green(),
-                    outcome.project.name
+                    outcome.project.name,
+                    if outcome.put_back {
+                        "  put back".dimmed()
+                    } else {
+                        "".normal()
+                    }
                 );
                 registered += 1;
             }

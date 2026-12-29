@@ -23,7 +23,7 @@ expression: frame
 "│                 │ r      Rename folder               change the folder's nam…  │                 │"
 "│                 │ m      Move to another base        no other base is mounte…  │                 │"
 "│                 │ C      Copy to a folder            copy this project — or …  │                 │"
-"│                 │ u      Unregister (keep files)     remove its PROJECT_INFO…  │                 │"
+"│                 │ u      Unregister (keep files)     forget the project; its…  │                 │"
 "│                 │ D      Delete folder permanently   delete the project and …  │                 │"
 "│                 │ M      Show metadata               the project's frontmatt…  │                 │"
 "│                 │ J      Show notes                  every note ever added t…  │                 │"

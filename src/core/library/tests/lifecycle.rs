@@ -269,10 +269,15 @@ fn unregister_and_delete_guard_rails() {
     let cfg = cfg_for(base, &[]);
     let project = discover(&cfg).remove(0);
 
-    // Unregister removes only the metadata file.
+    // Unregister renames the metadata file and touches nothing else.
+    let record = fs::read(project_info::pinfo_path(&project.path)).unwrap();
     unregister_project_unlocked(&project).unwrap();
     assert!(project.path.join("keep.txt").is_file());
     assert!(!project_info::pinfo_path(&project.path).exists());
+    assert_eq!(
+        fs::read(project_info::set_aside_path(&project.path)).unwrap(),
+        record
+    );
     // Double-unregister is a clean error.
     assert!(unregister_project_unlocked(&project).is_err());
 

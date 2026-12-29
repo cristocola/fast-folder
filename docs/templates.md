@@ -264,7 +264,7 @@ From the guided app it is `T` then `I`: a form for the source folder, the slug a
 
 ## Reserved filename
 
-`PROJECT_INFO.md` at the project root is reserved. fastf generates it on every `fastf new` and `fastf register`, and templates that try to declare their own root-level file with that name have the entry silently stripped. A nested `docs/PROJECT_INFO.md` is fine. If you want a custom notes file in your template, pick another name such as `NOTES.md`.
+`PROJECT_INFO.md` at the project root is reserved. fastf generates it on every `fastf new` and `fastf register`, and templates that try to declare their own root-level file with that name have the entry silently stripped. `PROJECT_INFO.unregistered.md`, the record of an unregistered project, is reserved the same way. A nested `docs/PROJECT_INFO.md` is fine. If you want a custom notes file in your template, pick another name such as `NOTES.md`.
 
 ## Starter todos
 

@@ -262,7 +262,7 @@ pub fn file_from(edit: &FileEdit) -> Result<FileEntry, String> {
     }
     if crate::core::project_info::path_is_reserved(&path) {
         return Err(format!(
-            "'{path}' is reserved by fastf — every new project gets one automatically"
+            "'{path}' is reserved by fastf for a project's own record"
         ));
     }
     let body = edit.body.text();

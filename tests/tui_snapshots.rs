@@ -1263,10 +1263,14 @@ mod flows {
             Msg::Previewed(Box::new(Preview::Recursive(RecursivePreview {
                 base: PathBuf::from("/mnt/archive"),
                 rows: vec![
-                    ("Old_Shoot".to_string(), "mint new ID".to_string()),
+                    ("Old_Shoot".to_string(), Ok("mint new ID".to_string())),
                     (
                         "2024-02-02_Wedding_ID0042".to_string(),
-                        "recover ID0042".to_string(),
+                        Ok("recover ID0042".to_string()),
+                    ),
+                    (
+                        "Side_Job".to_string(),
+                        Err("its PROJECT_INFO.unregistered.md cannot be read".to_string()),
                     ),
                 ],
             }))),

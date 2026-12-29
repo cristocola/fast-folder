@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::core::config::Config;
+use crate::core::counter::Counters;
 use crate::core::holders::{self, Folder, Guard, Verb};
 use crate::core::project_info;
 
@@ -17,8 +18,9 @@ use crate::core::assets;
 // Unregister / delete / rename
 // ---------------------------------------------------------------------------
 
-/// Unregister a project: remove its `PROJECT_INFO.md` so it stops being a
-/// project. The folder and everything else inside it are untouched.
+/// Unregister a project: set its `PROJECT_INFO.md` aside, under
+/// [`project_info::SET_ASIDE_FILENAME`], so the folder stops being a project.
+/// Everything else inside it is untouched.
 ///
 /// **Mutates without holding [`crate::util::lockfile::DataLock`]**, which the
 /// name is there to admit. Applications call
@@ -32,11 +34,16 @@ pub fn unregister_project_unlocked(project: &Project) -> Result<()> {
 
 /// Application entry point for unregistering. Configuration and project
 /// identity are reloaded while holding the mutation lock, so a stale cache or
-/// configuration change cannot authorize removal of a different metadata file.
+/// configuration change cannot set another project's record aside.
 pub fn unregister_project_configured(project: &Project) -> Result<()> {
     let _data_lock = crate::util::lockfile::DataLock::acquire()?;
     let config = Config::load()?;
     let project = revalidate_project(&config, project)?;
+    // The counter learns a number from the projects it can see, and this one is
+    // about to leave their sight: minted again, its record could not come back.
+    if let Some(number) = project.number() {
+        Counters::record(&config, &project.base, number);
+    }
     unregister_project_inner(&project)
 }
 
@@ -48,7 +55,7 @@ pub(crate) fn unregister_project_inner(project: &Project) -> Result<()> {
             project.name
         );
     }
-    crate::util::fs_retry::remove_file(&pinfo)?;
+    project_info::set_aside(&project.path)?;
     remove_from_base_cache(project);
     Ok(())
 }

@@ -345,10 +345,10 @@ enum Commands {
         force: bool,
     },
 
-    /// Forget a project: remove its PROJECT_INFO.md and leave the files
+    /// Forget a project: set its PROJECT_INFO.md aside and leave the files
     #[command(
-        after_help = "Only PROJECT_INFO.md is removed — the folder and everything else in it stay\n\
-        exactly where they are. `fastf register` brings it back.\n\n\
+        after_help = "Only PROJECT_INFO.md changes: it is renamed to PROJECT_INFO.unregistered.md in\n\
+        the same folder. `fastf register` puts it back with its ID, notes, todos and tags.\n\n\
         Examples:\n  \
             fastf unregister ID0047\n  \
             fastf unregister ID0047 --yes           # no confirmation (for scripts)"
@@ -485,6 +485,9 @@ enum Commands {
             The ID is recovered from an `ID####` token in the folder name when present\n\
             (so a folder named `..._ID0030` keeps ID 30); otherwise a fresh ID is\n\
             minted from the self-healing counter.\n\n\
+            A folder that was unregistered holds its old record in\n\
+            PROJECT_INFO.unregistered.md. That record is put back as it was, with\n\
+            its ID, notes, todos and tags.\n\n\
             With --template: prompts for that template's variables, writes a full\n\
             metadata file (frontmatter + tags incl. tag_from auto-derivation), and\n\
             optionally fills missing template structure (--apply) or renames the\n\

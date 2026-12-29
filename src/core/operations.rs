@@ -168,6 +168,8 @@ pub struct RegisterOutcome {
     pub project: Project,
     pub renamed_to: Option<String>,
     pub pinfo_written: bool,
+    /// The record is the one an unregister set aside, not a new one.
+    pub put_back: bool,
     pub applied: bool,
     /// A registration is already committed when either optional follow-up
     /// fails, so partial outcomes are returned rather than disguised as total
@@ -214,6 +216,9 @@ pub fn register(options: RegisterOptions) -> Result<RegisterOutcome> {
         }
 
         let counters = Counters::load()?;
+        if let Some(record) = returning_record(&options, &canonical)? {
+            return put_back_registration(&config, &counters, base, canonical, record);
+        }
         let (template, raw_values) = registration_template(&options)?;
         let description = description_for(&options.description)?;
 
@@ -330,8 +335,7 @@ fn existing_registration(
     if pinfo_exists {
         match conflict {
             PinfoConflict::Abort => bail!(
-                "{} already exists — this folder is already a project; `fastf unregister` it \
-                 first to register it again",
+                "{} already exists — this folder is already a project",
                 crate::util::paths::display_path(&pinfo)
             ),
             PinfoConflict::Skip => {
@@ -348,6 +352,7 @@ fn existing_registration(
                     project,
                     renamed_to: None,
                     pinfo_written: false,
+                    put_back: false,
                     applied: false,
                     rename_error: None,
                     apply_error: None,
@@ -356,6 +361,94 @@ fn existing_registration(
         }
     }
     Ok(None)
+}
+
+/// The record this register puts back: the one an unregister left in the
+/// folder, or `None` when there is none.
+///
+/// It comes back as it was, so what would write another record is refused
+/// rather than dropped. A bulk register (`Skip`) asks for every folder at
+/// once, and there the options are for the folders with no record of their own.
+pub fn returning_record(
+    options: &RegisterOptions,
+    canonical: &Path,
+) -> Result<Option<project_info::Metadata>> {
+    let Some(record) = project_info::read_set_aside(canonical)? else {
+        return Ok(None);
+    };
+    let asks_for_another = options.template_slug.is_some()
+        || !options.vars.is_empty()
+        || !options.description.trim().is_empty()
+        || options.rename
+        || options.use_today
+        || options.created_override.is_some();
+    if asks_for_another && options.on_pinfo_conflict == PinfoConflict::Abort {
+        bail!(
+            "this folder was {id} before it was unregistered, and registering it puts that \
+             record back as it was. Register it with no template, variables, description, date \
+             or rename, and change the project afterwards. To start a new record instead, \
+             delete {path} first",
+            id = record.id,
+            path = crate::util::paths::display_path(&project_info::set_aside_path(canonical))
+        );
+    }
+    Ok(Some(record))
+}
+
+/// Give the folder back the record its unregister set aside.
+fn put_back_registration(
+    config: &Config,
+    counters: &Counters,
+    base: PathBuf,
+    canonical: PathBuf,
+    record: project_info::Metadata,
+) -> Result<RegisterOutcome> {
+    // The set-aside file is what asks for this ID, so the refusal names it.
+    if let Some(holder) = id_holder(config, &record.id, &canonical) {
+        bail!(
+            "this folder was {id} before it was unregistered, and that ID is already used by \
+             {holder}, so its record was not put back. To register this folder as a project of \
+             its own, move or delete {aside} first",
+            id = record.id,
+            holder = crate::util::paths::display_path(&holder),
+            aside = crate::util::paths::display_path(&project_info::set_aside_path(&canonical))
+        );
+    }
+    let pinfo = project_info::pinfo_path(&canonical);
+    let (folder, path) = (
+        record.folder.clone(),
+        crate::util::paths::display_path(&canonical),
+    );
+    let moved = record.path != path;
+    let project = library::project_from_meta(record, &base, &canonical);
+    project_info::put_back(&canonical)?;
+    // Discovery never reads `folder` or `path`, so a failure here is a
+    // warning: the project is already back.
+    if (moved || folder != project.name)
+        && let Err(error) = project_info::write_frontmatter(&pinfo, |meta| {
+            meta.folder = project.name.clone();
+            meta.path = path;
+        })
+    {
+        crate::util::diag::warn(format!(
+            "could not update PROJECT_INFO.md folder/path: {error:#}"
+        ));
+    }
+    if let Some(number) = project.number()
+        && number > counters.get()
+    {
+        Counters::record(config, &base, number);
+    }
+    library::cache_upsert(&base, &project);
+    Ok(RegisterOutcome {
+        project,
+        renamed_to: None,
+        pinfo_written: true,
+        put_back: true,
+        applied: false,
+        rename_error: None,
+        apply_error: None,
+    })
 }
 
 /// The template a register uses — the stub without `--template` — and the
@@ -387,22 +480,29 @@ fn registration_id(
         None => Counters::next_value(config, counters)?,
     };
     let id = Counters::format_id(&template.id.prefix, template.id.digits, id_value);
+    if let Some(holder) = id_holder(config, &id, canonical) {
+        bail!(
+            "project ID {} is already used by {}; refusing duplicate registration",
+            id,
+            crate::util::paths::display_path(&holder)
+        );
+    }
+    Ok((id_value, id))
+}
 
+/// The other project that holds `id`, in any base that answers.
+fn id_holder(config: &Config, id: &str, canonical: &Path) -> Option<PathBuf> {
     for configured in config.answering_bases() {
         let Ok(configured) = crate::util::paths::canonical(&configured) else {
             continue;
         };
         for existing in library::scan_base(&configured) {
             if existing.id == id && existing.path != canonical {
-                bail!(
-                    "project ID {} is already used by {}; refusing duplicate registration",
-                    id,
-                    crate::util::paths::display_path(&existing.path)
-                );
+                return Some(existing.path);
             }
         }
     }
-    Ok((id_value, id))
+    None
 }
 
 /// The plan's variables: the template's rendered values — or, without one,
@@ -509,6 +609,7 @@ fn registration_follow_ups(
         project: registered,
         renamed_to: None,
         pinfo_written: true,
+        put_back: false,
         applied: false,
         rename_error: None,
         apply_error: None,

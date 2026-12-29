@@ -850,3 +850,230 @@ fn an_unknown_config_key_is_named_as_it_was_typed() {
         );
     }
 }
+
+/// A folder fastf registered, so its record holds the path as fastf writes it.
+/// A planted one holds the temporary folder's own spelling, which on Windows
+/// may be a short name and on any system may run through a link, and a record
+/// put back has that corrected.
+fn registered(sb: &Sandbox, name: &str) -> std::path::PathBuf {
+    let dir = sb.base.join(name);
+    fs::create_dir(&dir).unwrap();
+    sb.ok(&["register", &dir.display().to_string()]);
+    dir
+}
+
+/// **Unregistering keeps the record, and registering puts it back.** The notes,
+/// todos, tags and description live only in `PROJECT_INFO.md`, so the round
+/// trip gives back the same bytes, and the ID too when the folder's name holds
+/// none.
+#[test]
+fn a_register_puts_back_what_an_unregister_set_aside() {
+    let sb = Sandbox::new();
+    let project = registered(&sb, "Alpha");
+    sb.ok(&["note", "add", "ID0001", "call the client"]);
+    sb.ok(&["todo", "add", "ID0001", "send the draft"]);
+    sb.ok(&["tag", "add", "ID0001", "urgent"]);
+    sb.ok(&["desc", "ID0001", "the spring job"]);
+    let live = project.join("PROJECT_INFO.md");
+    let aside = project.join("PROJECT_INFO.unregistered.md");
+    let before = fs::read(&live).unwrap();
+
+    let out = sb.ok(&["unregister", "ID0001", "--yes"]);
+    assert!(
+        out.contains("PROJECT_INFO.unregistered.md"),
+        "it says where the record is: {out}"
+    );
+    assert!(!live.exists());
+    assert_eq!(fs::read(&aside).unwrap(), before);
+    sb.fails(&["path", "ID0001"]);
+
+    let out = sb.ok(&["register", &project.display().to_string()]);
+    assert!(
+        out.contains("ID0001") && out.contains("Registered project"),
+        "{out}"
+    );
+    assert!(
+        out.contains("put back"),
+        "it says the record is the old one: {out}"
+    );
+    assert_eq!(fs::read(&live).unwrap(), before);
+    assert!(!aside.exists(), "one record, in one place");
+    assert!(sb.ok(&["path", "ID0001"]).contains("Alpha"));
+}
+
+/// A folder renamed or moved by hand while it was unregistered comes back
+/// under the name it has now, and its record says so.
+#[test]
+fn a_record_put_back_follows_a_folder_renamed_meanwhile() {
+    let sb = Sandbox::new();
+    let project = sb.plant_project(&sb.base, "Alpha", "ID0007");
+    sb.ok(&["note", "add", "ID0007", "call the client"]);
+    sb.ok(&["unregister", "ID0007", "--yes"]);
+    let renamed = sb.base.join("Beta");
+    fs::rename(&project, &renamed).unwrap();
+
+    sb.ok(&["register", &renamed.display().to_string()]);
+    let record = fs::read_to_string(renamed.join("PROJECT_INFO.md")).unwrap();
+    assert!(record.contains("folder: Beta"), "{record}");
+    assert!(record.contains("call the client"), "{record}");
+    assert!(sb.ok(&["path", "ID0007"]).contains("Beta"));
+}
+
+/// The record comes back as it was, so an option that would write another is
+/// refused before any question, and the refusal names the file to delete for a
+/// new record. Deleting it is then all a fresh register needs.
+#[test]
+fn a_register_that_asks_for_another_record_is_refused() {
+    let sb = Sandbox::new();
+    let project = sb.plant_project(&sb.base, "Alpha", "ID0007");
+    sb.ok(&["unregister", "ID0007", "--yes"]);
+    let aside = project.join("PROJECT_INFO.unregistered.md");
+    let before = fs::read(&aside).unwrap();
+    let path = project.display().to_string();
+
+    let attempts: [&[&str]; 6] = [
+        &["--template", "general"],
+        &["--artist=X"],
+        &["--description", "another"],
+        &["--created", "2024-06-15"],
+        &["--use-today"],
+        &["--rename", "--yes"],
+    ];
+    for extra in attempts {
+        let mut args = vec!["register", path.as_str()];
+        args.extend_from_slice(extra);
+        let err = sb.fails(&args);
+        assert!(
+            err.contains("ID0007") && err.contains("PROJECT_INFO.unregistered.md"),
+            "{extra:?}: {err}"
+        );
+        assert_eq!(fs::read(&aside).unwrap(), before, "{extra:?}");
+        assert!(!project.join("PROJECT_INFO.md").exists(), "{extra:?}");
+    }
+
+    fs::remove_file(&aside).unwrap();
+    sb.ok(&["register", &path, "--description", "another"]);
+    let record = fs::read_to_string(project.join("PROJECT_INFO.md")).unwrap();
+    assert!(record.contains("another"), "{record}");
+}
+
+/// Neither verb loses a record to another one: an unregister does not write
+/// over an earlier record, and a register does not pass one it cannot read.
+#[test]
+fn a_record_in_the_way_or_unreadable_stops_the_verb() {
+    let sb = Sandbox::new();
+    let project = sb.plant_project(&sb.base, "Alpha", "ID0007");
+    let live = project.join("PROJECT_INFO.md");
+    let aside = project.join("PROJECT_INFO.unregistered.md");
+    let before = fs::read(&live).unwrap();
+    fs::write(&aside, "an earlier record").unwrap();
+
+    let err = sb.fails(&["unregister", "ID0007", "--yes"]);
+    assert!(err.contains("PROJECT_INFO.unregistered.md"), "{err}");
+    assert_eq!(fs::read(&live).unwrap(), before);
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "an earlier record");
+
+    fs::remove_file(&live).unwrap();
+    let err = sb.fails(&["register", &project.display().to_string()]);
+    assert!(
+        err.contains("PROJECT_INFO.unregistered.md") && err.contains("cannot read"),
+        "{err}"
+    );
+    assert!(!live.exists());
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "an earlier record");
+}
+
+/// A record whose ID another project took meanwhile is not put back, or two
+/// projects would answer to one ID. The refusal names the file that stands in
+/// the way, and with it gone the folder registers as a project of its own.
+#[test]
+fn a_record_is_not_put_back_over_a_taken_id() {
+    let sb = Sandbox::new();
+    let project = sb.plant_project(&sb.base, "Alpha", "ID0007");
+    sb.ok(&["unregister", "ID0007", "--yes"]);
+    sb.plant_project(&sb.base, "Other", "ID0007");
+
+    let err = sb.fails(&["register", &project.display().to_string()]);
+    assert!(err.contains("already used by"), "{err}");
+    assert!(err.contains("PROJECT_INFO.unregistered.md"), "{err}");
+    let aside = project.join("PROJECT_INFO.unregistered.md");
+    assert!(aside.is_file());
+    assert!(!project.join("PROJECT_INFO.md").exists());
+
+    fs::remove_file(&aside).unwrap();
+    let out = sb.ok(&["register", &project.display().to_string()]);
+    assert!(out.contains("ID0008") && !out.contains("put back"), "{out}");
+}
+
+/// A project copied in by hand may hold a number above the counter, which then
+/// follows the projects it sees. Unregistered, it is not seen, so its number is
+/// written down first: a new project would take it, and the record could not come
+/// back.
+#[test]
+fn an_unregistered_projects_id_is_not_given_to_a_new_one() {
+    let sb = Sandbox::new();
+    let project = sb.plant_project(&sb.base, "Alpha", "ID0007");
+    sb.ok(&["unregister", "ID0007", "--yes"]);
+
+    let next = sb.base.join("Beta");
+    fs::create_dir(&next).unwrap();
+    let out = sb.ok(&["register", &next.display().to_string()]);
+    assert!(out.contains("ID0008"), "{out}");
+    let out = sb.ok(&["register", &project.display().to_string()]);
+    assert!(out.contains("ID0007") && out.contains("put back"), "{out}");
+}
+
+/// A bulk register puts records back and registers the rest, and its options
+/// are for the rest. The dry run says which is which.
+#[test]
+fn a_bulk_register_puts_records_back_and_registers_the_rest() {
+    let sb = Sandbox::new();
+    let project = registered(&sb, "Alpha");
+    let before = fs::read(project.join("PROJECT_INFO.md")).unwrap();
+    sb.ok(&["unregister", "ID0001", "--yes"]);
+    fs::create_dir(sb.base.join("Beta")).unwrap();
+    let base = sb.base.display().to_string();
+
+    let shown = sb.ok(&["register", &base, "--recursive", "--dry-run"]);
+    assert!(shown.contains("put back ID0001"), "{shown}");
+    assert!(shown.contains("mint new ID"), "{shown}");
+
+    let out = sb.ok(&["register", &base, "--recursive", "--use-today"]);
+    let said = |name: &str| out.lines().find(|line| line.contains(name)).unwrap_or("");
+    assert!(said("Alpha").contains("put back"), "{out}");
+    assert!(!said("Beta").contains("put back"), "{out}");
+    assert_eq!(fs::read(project.join("PROJECT_INFO.md")).unwrap(), before);
+    assert!(sb.base.join("Beta/PROJECT_INFO.md").is_file());
+}
+
+/// The dry run counts what the run would register: a folder whose earlier
+/// record cannot be read is listed as skipped and counted apart.
+#[test]
+fn a_bulk_dry_run_counts_a_folder_it_would_skip_apart() {
+    let sb = Sandbox::new();
+    for name in ["Alpha", "Beta"] {
+        fs::create_dir(sb.base.join(name)).unwrap();
+    }
+    fs::write(
+        sb.base.join("Alpha/PROJECT_INFO.unregistered.md"),
+        "not a record",
+    )
+    .unwrap();
+    let base = sb.base.display().to_string();
+
+    let shown = sb.ok(&["register", &base, "--recursive", "--dry-run"]);
+    assert!(
+        shown.contains("1 folder would be registered, 1 skipped"),
+        "{shown}"
+    );
+    let out = sb.ok(&["register", &base, "--recursive"]);
+    assert!(out.contains("Registered 1 folder, skipped 1"), "{out}");
+}
+
+/// `fastf register --help` says what happens to a folder that was a project
+/// before, since it is the page `fastf unregister --help` sends a reader to.
+#[test]
+fn the_register_help_says_a_record_is_put_back() {
+    let out = Sandbox::new().ok(&["register", "--help"]);
+    assert!(out.contains("PROJECT_INFO.unregistered.md"), "{out}");
+}

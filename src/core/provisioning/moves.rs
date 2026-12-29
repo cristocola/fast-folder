@@ -300,7 +300,9 @@ fn reconcile_transaction(
     // published, whatever the record says: a copy made in its final place is
     // published the moment that file lands, and a crash right after leaves
     // `Copying`; a record on a cloud mount may hold the phase the mount
-    // managed to upload rather than the one fastf reached.
+    // managed to upload rather than the one fastf reached. One unregistered
+    // since is published too, and is reported below: it is not this project
+    // any more, and it is nobody's unfinished copy.
     let phase = if (journal.phase == MovePhase::ReadyToCommit
         && found.retired_exists
         && !found.staging_exists
@@ -625,6 +627,12 @@ fn moved_copy_is_not_ours(
         }
         return;
     }
+    let unregistered = crate::core::project_info::set_aside_path(&found.final_path);
+    let aside = if unregistered.is_file() {
+        format!("; its record is in {}", shown(&unregistered))
+    } else {
+        String::new()
+    };
     let whole = if found.retired_exists {
         format!(
             "; the original's retired copy at {} may be the only one left — \
@@ -637,6 +645,12 @@ fn moved_copy_is_not_ours(
     };
     let record = if found.retired_exists {
         String::new()
+    } else if found.source_exists {
+        format!(
+            " The original is still at {}, so there is nothing left to finish: delete \
+             the move's record once you have looked.",
+            shown(&found.source)
+        )
     } else {
         " Neither it nor the original is where the move left them, so there is \
          nothing left to finish: delete the move's record once you have looked."
@@ -655,7 +669,7 @@ fn moved_copy_is_not_ours(
     }
     report.unrecoverable.push(format!(
         "{subject}: the moved copy at {} is not this project any more \
-         ({error:#}){whole}. fastf changed nothing.{record}",
+         ({error:#}){aside}{whole}. fastf changed nothing.{record}",
         shown(&found.final_path)
     ));
 }

@@ -1054,7 +1054,7 @@ pub static COMMANDS: &[Command] = &[
     cmd!(
         Unregister,
         "Unregister (keep files)",
-        "remove its PROJECT_INFO.md; the files stay on disk — every marked one, if any",
+        "forget the project; its files and notes stay in the folder — every marked one, if any",
         ACTIONS,
         [Key::ch('u')],
         Project,

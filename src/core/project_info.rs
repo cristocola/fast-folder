@@ -93,8 +93,9 @@ pub fn pinfo_path(dir: &Path) -> std::path::PathBuf {
 }
 
 /// True when `path` (a template file's project-relative path) collides with
-/// the reserved auto-gen filename, or with the name an unregistered record keeps.
-/// Compared case-insensitively on the final path component so `notes/PROJECT_INFO.md` is fine but `PROJECT_INFO.md` at the root is not.
+/// the reserved auto-gen filename, or with the name an unregistered record
+/// keeps. Compared case-insensitively, at the project root only, so
+/// `notes/PROJECT_INFO.md` is fine but `PROJECT_INFO.md` is not.
 pub fn path_is_reserved(path: &str) -> bool {
     // Templates always use `/` separators, but accept `\` defensively in case
     // a user-edited YAML used backslashes.

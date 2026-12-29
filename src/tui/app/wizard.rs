@@ -114,8 +114,8 @@ pub struct RegisterPreview {
     pub template: String,
     pub id: String,
     /// Where the ID came from: the record an unregister left, an `ID####`
-    /// token in the folder name, or the counter. Worth saying, because recovering one is the whole reason
-    /// register looks at a folder name at all.
+    /// token in the folder name, or the counter. Worth saying, because
+    /// recovering one is the whole reason register looks at a folder name.
     pub id_note: &'static str,
     pub created: String,
     /// `(current name, name after the rename)` when one would happen.
@@ -143,8 +143,8 @@ pub struct FromFolderPreview {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecursivePreview {
     pub base: PathBuf,
-    /// `(folder name, what happens to its ID)`.
-    pub rows: Vec<(String, String)>,
+    /// `(folder name, what happens to its ID, or why it is skipped)`.
+    pub rows: Vec<(String, Result<String, String>)>,
 }
 
 /// The answer a worker computed for the flow that is open.

@@ -475,8 +475,12 @@ fn recursive_preview_lines<'a>(
         return;
     }
     for (name, note) in &recursive.rows {
+        let (mark, note) = match note {
+            Ok(note) => (Span::styled(" + ", theme.good()), note.clone()),
+            Err(why) => (Span::styled(" - ", theme.warn()), format!("skip: {why}")),
+        };
         lines.push(Line::from(vec![
-            Span::styled(" + ", theme.good()),
+            mark,
             Span::styled(name.clone(), theme.text()),
             Span::styled(format!("   {note}"), theme.dim()),
         ]));
@@ -484,9 +488,8 @@ fn recursive_preview_lines<'a>(
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
         format!(
-            " {} folder{} would be registered",
-            recursive.rows.len(),
-            crate::util::plural::s(recursive.rows.len())
+            " {}",
+            crate::cli::register::recursive_summary(recursive.rows.iter().map(|(_, note)| note))
         ),
         theme.good(),
     )));

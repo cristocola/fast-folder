@@ -241,21 +241,39 @@ pub fn recursive_targets(base: &Path) -> Result<Vec<PathBuf>> {
 
 /// What would happen to one bulk-registered folder's ID: put back with the
 /// record an unregister left there, recovered from its name and written the way
-/// the run writes it, or minted.
-pub fn recursive_id_note(path: &Path, name: &str, id: &IdConfig) -> String {
+/// the run writes it, or minted. `Err` is why the run would skip the folder.
+pub fn recursive_id_note(path: &Path, name: &str, id: &IdConfig) -> Result<String, String> {
     match project_info::read_set_aside(path) {
-        Ok(Some(record)) => return format!("put back {}", record.id),
+        Ok(Some(record)) => return Ok(format!("put back {}", record.id)),
         Err(_) => {
-            return format!(
-                "skip: its {} cannot be read",
+            return Err(format!(
+                "its {} cannot be read",
                 project_info::SET_ASIDE_FILENAME
-            );
+            ));
         }
         Ok(None) => {}
     }
-    match parse_id_token(name, &id.prefix) {
+    Ok(match parse_id_token(name, &id.prefix) {
         Some(v) => format!("recover {}", Counters::format_id(&id.prefix, id.digits, v)),
         None => "mint new ID".to_string(),
+    })
+}
+
+/// How many folders a bulk register would take and how many it would skip, over
+/// the notes [`recursive_id_note`] gave: the one count both previews end with.
+pub fn recursive_summary<'a>(
+    notes: impl IntoIterator<Item = &'a Result<String, String>>,
+) -> String {
+    let (taken, skipped) = notes
+        .into_iter()
+        .fold((0, 0), |(taken, skipped), note| match note {
+            Ok(_) => (taken + 1, skipped),
+            Err(_) => (taken, skipped + 1),
+        });
+    let s = crate::util::plural::s(taken);
+    match skipped {
+        0 => format!("{taken} folder{s} would be registered"),
+        n => format!("{taken} folder{s} would be registered, {n} skipped"),
     }
 }
 
@@ -335,7 +353,7 @@ pub fn run(args: RegisterArgs) -> Result<()> {
     for warning in outcome.warnings() {
         eprintln!("{} {warning}", "warning:".yellow().bold());
     }
-    print_registered(&outcome.project);
+    print_registered(&outcome.project, outcome.put_back);
     Ok(())
 }
 
@@ -392,11 +410,17 @@ fn refuse_a_project(canonical: &Path) -> Result<()> {
 }
 
 /// Success summary — mirrors `render::print_success` layout.
-fn print_registered(project: &Project) {
+fn print_registered(project: &Project, put_back: bool) {
     println!("\n{}  {}", "✓".green().bold(), "Project registered".bold());
     println!("  {} {}", "Template:".dimmed(), project.template_name);
     println!("  {} {}", "ID:".dimmed(), project.id);
     println!("  {} {}", "Created:".dimmed(), project.created);
+    if put_back {
+        println!(
+            "  {} put back, with its notes, todos and tags",
+            "Record:".dimmed()
+        );
+    }
     println!();
     let parent_display = project
         .path
@@ -466,21 +490,21 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
         );
         println!();
         let id = recursive_id(args.template_slug.as_deref());
+        let mut notes = Vec::with_capacity(targets.len());
         for path in &targets {
             let name = path
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let id_note = recursive_id_note(path, &name, &id);
-            println!("  {} {}  {}", "+".green().bold(), name, id_note.dimmed());
+            match &id_note {
+                Ok(note) => println!("  {} {}  {}", "+".green().bold(), name, note.dimmed()),
+                Err(why) => println!("  {} {}  {}", "skip".yellow().bold(), name, why.dimmed()),
+            }
+            notes.push(id_note);
         }
         println!();
-        println!(
-            "  {} {} folder{} would be registered",
-            "Summary:".bold(),
-            targets.len(),
-            crate::util::plural::s(targets.len())
-        );
+        println!("  {} {}", "Summary:".bold(), recursive_summary(&notes));
         return Ok(());
     }
 
@@ -501,10 +525,15 @@ pub fn run_recursive(args: RecursiveArgs) -> Result<()> {
         }) {
             Ok(outcome) => {
                 println!(
-                    "  {} {}  {}",
+                    "  {} {}  {}{}",
                     "✓".green().bold(),
                     outcome.project.id.green(),
-                    outcome.project.name
+                    outcome.project.name,
+                    if outcome.put_back {
+                        "  put back".dimmed()
+                    } else {
+                        "".normal()
+                    }
                 );
                 registered += 1;
             }

@@ -836,7 +836,7 @@ fastf never lists a folder whose name starts with a dot, so `register` refuses o
 
 A folder that already holds a `PROJECT_INFO.md` is already a project, and `register` refuses it with or without `--yes`. That file is the project's only record of its notes, todos and tags. To start a project's record over on purpose, run `fastf unregister` on it and delete the `PROJECT_INFO.unregistered.md` it leaves. Then `register` the folder again.
 
-A folder that was a project before holds its old record in `PROJECT_INFO.unregistered.md`. `register` puts that record back as it was, with the same ID. It refuses a template, a variable, a description, a date or `--rename` there, because each asks for a different record. `--recursive` puts such records back too, and its options apply to the other folders.
+A folder that was a project before holds its old record in `PROJECT_INFO.unregistered.md`. `register` puts that record back as it was, with the same ID. It refuses a template, a variable, a description, a date or `--rename` there, because each asks for a different record. It also refuses when another project has that ID by now, as after a copy made by hand. The message then names the file to move or delete. `--recursive` puts such records back too, and its options apply to the other folders.
 
 The ID is recovered from an `ID####` token in the folder name when present (a folder named `..._ID0030` keeps ID 30). Otherwise a fresh ID is minted from the self-healing counter. The `created` timestamp defaults to the folder's filesystem creation time, falling back to mtime on filesystems without birth time.
 

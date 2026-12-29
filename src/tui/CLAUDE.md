@@ -749,8 +749,8 @@ path once `Msg::Discovered` contains it.
 
 Register differs only in which questions apply: the scope field hides the three
 that `RegisterFlags::validate` refuses for bulk registration.
-`cli::register::{plan_rename, recursive_targets, recursive_id_note}` are the
-print-free halves both surfaces preview from.
+`cli::register::{plan_rename, recursive_targets, recursive_id_note,
+recursive_summary}` are the print-free halves both surfaces preview from.
 
 ## Three tabs
 

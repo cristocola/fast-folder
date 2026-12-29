@@ -17,8 +17,9 @@ use crate::core::assets;
 // Unregister / delete / rename
 // ---------------------------------------------------------------------------
 
-/// Unregister a project: remove its `PROJECT_INFO.md` so it stops being a
-/// project. The folder and everything else inside it are untouched.
+/// Unregister a project: set its `PROJECT_INFO.md` aside, under
+/// [`project_info::SET_ASIDE_FILENAME`], so the folder stops being a project.
+/// Everything else inside it is untouched.
 ///
 /// **Mutates without holding [`crate::util::lockfile::DataLock`]**, which the
 /// name is there to admit. Applications call
@@ -32,7 +33,7 @@ pub fn unregister_project_unlocked(project: &Project) -> Result<()> {
 
 /// Application entry point for unregistering. Configuration and project
 /// identity are reloaded while holding the mutation lock, so a stale cache or
-/// configuration change cannot authorize removal of a different metadata file.
+/// configuration change cannot set another project's record aside.
 pub fn unregister_project_configured(project: &Project) -> Result<()> {
     let _data_lock = crate::util::lockfile::DataLock::acquire()?;
     let config = Config::load()?;

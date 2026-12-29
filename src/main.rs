@@ -485,6 +485,9 @@ enum Commands {
             The ID is recovered from an `ID####` token in the folder name when present\n\
             (so a folder named `..._ID0030` keeps ID 30); otherwise a fresh ID is\n\
             minted from the self-healing counter.\n\n\
+            A folder that was unregistered holds its old record in\n\
+            PROJECT_INFO.unregistered.md. That record is put back as it was, with\n\
+            its ID, notes, todos and tags.\n\n\
             With --template: prompts for that template's variables, writes a full\n\
             metadata file (frontmatter + tags incl. tag_from auto-derivation), and\n\
             optionally fills missing template structure (--apply) or renames the\n\

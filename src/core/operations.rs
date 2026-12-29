@@ -168,6 +168,8 @@ pub struct RegisterOutcome {
     pub project: Project,
     pub renamed_to: Option<String>,
     pub pinfo_written: bool,
+    /// The record is the one an unregister set aside, not a new one.
+    pub put_back: bool,
     pub applied: bool,
     /// A registration is already committed when either optional follow-up
     /// fails, so partial outcomes are returned rather than disguised as total
@@ -350,6 +352,7 @@ fn existing_registration(
                     project,
                     renamed_to: None,
                     pinfo_written: false,
+                    put_back: false,
                     applied: false,
                     rename_error: None,
                     apply_error: None,
@@ -400,7 +403,17 @@ fn put_back_registration(
     canonical: PathBuf,
     record: project_info::Metadata,
 ) -> Result<RegisterOutcome> {
-    refuse_a_taken_id(config, &record.id, &canonical)?;
+    // The set-aside file is what asks for this ID, so the refusal names it.
+    if let Some(holder) = id_holder(config, &record.id, &canonical) {
+        bail!(
+            "this folder was {id} before it was unregistered, and that ID is already used by \
+             {holder}, so its record was not put back. To register this folder as a project of \
+             its own, move or delete {aside} first",
+            id = record.id,
+            holder = crate::util::paths::display_path(&holder),
+            aside = crate::util::paths::display_path(&project_info::set_aside_path(&canonical))
+        );
+    }
     let pinfo = project_info::pinfo_path(&canonical);
     let (folder, path) = (
         record.folder.clone(),
@@ -431,6 +444,7 @@ fn put_back_registration(
         project,
         renamed_to: None,
         pinfo_written: true,
+        put_back: true,
         applied: false,
         rename_error: None,
         apply_error: None,
@@ -466,27 +480,29 @@ fn registration_id(
         None => Counters::next_value(config, counters)?,
     };
     let id = Counters::format_id(&template.id.prefix, template.id.digits, id_value);
-    refuse_a_taken_id(config, &id, canonical)?;
+    if let Some(holder) = id_holder(config, &id, canonical) {
+        bail!(
+            "project ID {} is already used by {}; refusing duplicate registration",
+            id,
+            crate::util::paths::display_path(&holder)
+        );
+    }
     Ok((id_value, id))
 }
 
-/// Refuse an id another project holds, in any base that answers.
-fn refuse_a_taken_id(config: &Config, id: &str, canonical: &Path) -> Result<()> {
+/// The other project that holds `id`, in any base that answers.
+fn id_holder(config: &Config, id: &str, canonical: &Path) -> Option<PathBuf> {
     for configured in config.answering_bases() {
         let Ok(configured) = crate::util::paths::canonical(&configured) else {
             continue;
         };
         for existing in library::scan_base(&configured) {
             if existing.id == id && existing.path != canonical {
-                bail!(
-                    "project ID {} is already used by {}; refusing duplicate registration",
-                    id,
-                    crate::util::paths::display_path(&existing.path)
-                );
+                return Some(existing.path);
             }
         }
     }
-    Ok(())
+    None
 }
 
 /// The plan's variables: the template's rendered values — or, without one,
@@ -593,6 +609,7 @@ fn registration_follow_ups(
         project: registered,
         renamed_to: None,
         pinfo_written: true,
+        put_back: false,
         applied: false,
         rename_error: None,
         apply_error: None,

@@ -69,7 +69,8 @@ pub(crate) fn set_aside(dir: &Path) -> Result<()> {
     let aside = set_aside_path(dir);
     if crate::core::assets::entry_exists(&aside)? {
         anyhow::bail!(
-            "{} already exists, from an earlier unregister, and nothing was changed. Move or \
+            "{} already exists, from an earlier unregister, and nothing was changed. It may \
+             hold notes that PROJECT_INFO.md does not, so keep what you need of it, move or \
              delete that file, then unregister again",
             crate::util::paths::display_path(&aside)
         );

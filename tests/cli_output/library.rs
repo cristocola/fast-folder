@@ -1005,6 +1005,24 @@ fn a_record_is_not_put_back_over_a_taken_id() {
     assert!(out.contains("ID0008") && !out.contains("put back"), "{out}");
 }
 
+/// A project copied in by hand may hold a number above the counter, which then
+/// follows the projects it sees. Unregistered, it is not seen, so its number is
+/// written down first: a new project would take it, and the record could not come
+/// back.
+#[test]
+fn an_unregistered_projects_id_is_not_given_to_a_new_one() {
+    let sb = Sandbox::new();
+    let project = sb.plant_project(&sb.base, "Alpha", "ID0007");
+    sb.ok(&["unregister", "ID0007", "--yes"]);
+
+    let next = sb.base.join("Beta");
+    fs::create_dir(&next).unwrap();
+    let out = sb.ok(&["register", &next.display().to_string()]);
+    assert!(out.contains("ID0008"), "{out}");
+    let out = sb.ok(&["register", &project.display().to_string()]);
+    assert!(out.contains("ID0007") && out.contains("put back"), "{out}");
+}
+
 /// A bulk register puts records back and registers the rest, and its options
 /// are for the rest. The dry run says which is which.
 #[test]

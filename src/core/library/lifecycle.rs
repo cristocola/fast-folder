@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::core::config::Config;
+use crate::core::counter::Counters;
 use crate::core::holders::{self, Folder, Guard, Verb};
 use crate::core::project_info;
 
@@ -38,6 +39,11 @@ pub fn unregister_project_configured(project: &Project) -> Result<()> {
     let _data_lock = crate::util::lockfile::DataLock::acquire()?;
     let config = Config::load()?;
     let project = revalidate_project(&config, project)?;
+    // The counter learns a number from the projects it can see, and this one is
+    // about to leave their sight: minted again, its record could not come back.
+    if let Some(number) = project.number() {
+        Counters::record(&config, &project.base, number);
+    }
     unregister_project_inner(&project)
 }
 
